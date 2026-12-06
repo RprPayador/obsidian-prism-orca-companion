@@ -1,0 +1,428 @@
+/* Obsidian Prism Route B-CDP — Zero-Veil Obsidian/Crystal Glass Surface System for Orca Desktop v1.4.287
+ * Calibrated directly against installed Orca v1.4.287 renderer CSS/JSX (client-CWiHwToo.css, native-chat-appearance-style-DiRHRLS8.css).
+ * Performance Iron Law: ZERO blur filters on scrolling or full-window containers.
+ * Security Iron Law: NEVER touches security-dialog custom properties or .plugin-security-chrome; modals and popovers stay opaque.
+ */
+
+/* ============================================================================
+ * Theme Tokens (4 calibrated palettes matching obsidian-prism-orca themes)
+ * ============================================================================ */
+
+html[data-orca-prism="1"],
+html[data-orca-prism="1"][data-orca-prism-theme="obsidian-dark"] {
+  --op-base-bg: #0B0B0E;
+  --op-fg: #F2F2F5;
+  --op-muted-fg: #9EA3B4;
+  --op-accent: #669DF6;
+  --op-chat-canvas: rgba(11, 11, 14, 0.34);
+  --op-shell-bg: rgba(11, 11, 14, 0.38);
+  --op-left-sidebar: rgba(9, 9, 11, 0.62);
+  --op-left-border: rgba(218, 228, 255, 0.10);
+  --op-tab-bar: rgba(8, 9, 12, 0.68);
+  --op-tab-active: rgba(19, 22, 30, 0.84);
+  --op-right-sidebar: rgba(11, 12, 16, 0.66);
+  --op-activity-bar: rgba(9, 10, 14, 0.72);
+  --op-status-bar: rgba(11, 12, 16, 0.68);
+  --op-user-bubble: rgba(26, 30, 41, 0.80);
+  --op-assistant-card: rgba(15, 17, 23, 0.68);
+  --op-code-block: rgba(13, 15, 20, 0.86);
+  --op-inline-code: rgba(26, 30, 41, 0.84);
+  --op-composer: rgba(19, 21, 28, 0.88);
+  --op-monaco: rgba(14, 14, 17, 0.88);
+  --op-modal-solid: #17181E;
+  --op-hairline: rgba(218, 228, 255, 0.12);
+  --op-specular-top: rgba(255, 255, 255, 0.08);
+  --op-card-shadow: 0 8px 26px rgba(0, 0, 0, 0.34);
+  --op-ripple-ink: #92949C;
+  --op-ripple-wave: #D6DAE4;
+  /* Synchronized real Orca foreground/chrome tokens for >=10:1 WCAG legibility across explicit & auto themes */
+  --background: #0B0B0E;
+  --foreground: #F2F2F5;
+  --card: #12141C;
+  --card-foreground: #F2F2F5;
+  --popover: #151822;
+  --popover-foreground: #F2F2F5;
+  --secondary: #1A1E2A;
+  --secondary-foreground: #E6E8F0;
+  --muted: #1A1E29;
+  --muted-foreground: #9EA3B4;
+  --input: #232838;
+  --sidebar-foreground: #C4C4CE;
+  --sidebar-accent-foreground: #F2F2F5;
+  --worktree-sidebar-foreground: #C4C4CE;
+  --worktree-sidebar-accent-foreground: #F2F2F5;
+  --border: #202534;
+  --sidebar-border: #1B1F2B;
+  --worktree-sidebar-border: #1B1F2B;
+  --tab-active-foreground: #F2F2F5;
+  --tab-inactive-foreground: #8A8A98;
+  --primary: #669DF6;
+  --primary-foreground: #0B0B0E;
+}
+
+html[data-orca-prism="1"][data-orca-prism-theme="crystal-light"] {
+  --op-base-bg: #F4F7FB;
+  --op-fg: #0F172A;
+  --op-muted-fg: #4B5B73;
+  --op-accent: #2563EB;
+  --op-chat-canvas: rgba(244, 247, 251, 0.48);
+  --op-shell-bg: rgba(244, 247, 251, 0.52);
+  --op-left-sidebar: rgba(232, 238, 246, 0.66);
+  --op-left-border: rgba(15, 23, 42, 0.11);
+  --op-tab-bar: rgba(230, 237, 247, 0.74);
+  --op-tab-active: rgba(255, 255, 255, 0.88);
+  --op-right-sidebar: rgba(236, 241, 249, 0.72);
+  --op-activity-bar: rgba(228, 235, 245, 0.76);
+  --op-status-bar: rgba(236, 241, 249, 0.74);
+  --op-user-bubble: rgba(255, 255, 255, 0.86);
+  --op-assistant-card: rgba(255, 255, 255, 0.76);
+  --op-code-block: rgba(238, 243, 250, 0.90);
+  --op-inline-code: rgba(234, 241, 251, 0.92);
+  --op-composer: rgba(255, 255, 255, 0.90);
+  --op-monaco: rgba(255, 255, 255, 0.92);
+  --op-modal-solid: #FFFFFF;
+  --op-hairline: rgba(15, 23, 42, 0.11);
+  --op-specular-top: rgba(255, 255, 255, 0.85);
+  --op-card-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+  --op-ripple-ink: #556682;
+  --op-ripple-wave: #2563EB;
+  --background: #F4F7FB;
+  --foreground: #0F172A;
+  --card: #FFFFFF;
+  --card-foreground: #0F172A;
+  --popover: #FFFFFF;
+  --popover-foreground: #0F172A;
+  --secondary: #E4ECF7;
+  --secondary-foreground: #0F172A;
+  --muted: #E4ECF7;
+  --muted-foreground: #4B5B73;
+  --input: #D1DDEC;
+  --sidebar-foreground: #334155;
+  --sidebar-accent-foreground: #0F172A;
+  --worktree-sidebar-foreground: #334155;
+  --worktree-sidebar-accent-foreground: #0F172A;
+  --border: #D5DFEE;
+  --sidebar-border: #D1DDEC;
+  --worktree-sidebar-border: #D1DDEC;
+  --tab-active-foreground: #0F172A;
+  --tab-inactive-foreground: #4B5B73;
+  --primary: #2563EB;
+  --primary-foreground: #FFFFFF;
+}
+
+html[data-orca-prism="1"][data-orca-prism-theme="warm-dark"] {
+  --op-base-bg: #141413;
+  --op-fg: #F2EFE9;
+  --op-muted-fg: #A39E93;
+  --op-accent: #D97757;
+  --op-chat-canvas: rgba(20, 20, 19, 0.36);
+  --op-shell-bg: rgba(20, 20, 19, 0.40);
+  --op-left-sidebar: rgba(16, 16, 15, 0.64);
+  --op-left-border: rgba(245, 240, 230, 0.10);
+  --op-tab-bar: rgba(14, 13, 12, 0.70);
+  --op-tab-active: rgba(27, 25, 23, 0.84);
+  --op-right-sidebar: rgba(18, 17, 16, 0.68);
+  --op-activity-bar: rgba(15, 14, 13, 0.74);
+  --op-status-bar: rgba(18, 17, 16, 0.70);
+  --op-user-bubble: rgba(35, 32, 29, 0.82);
+  --op-assistant-card: rgba(24, 22, 20, 0.70);
+  --op-code-block: rgba(18, 17, 15, 0.86);
+  --op-inline-code: rgba(35, 32, 29, 0.86);
+  --op-composer: rgba(27, 26, 24, 0.88);
+  --op-monaco: rgba(20, 19, 18, 0.88);
+  --op-modal-solid: #191816;
+  --op-hairline: rgba(245, 240, 230, 0.11);
+  --op-specular-top: rgba(255, 245, 230, 0.08);
+  --op-card-shadow: 0 8px 26px rgba(0, 0, 0, 0.36);
+  --op-ripple-ink: #B4AEA2;
+  --op-ripple-wave: #D97757;
+  --background: #141413;
+  --foreground: #F2EFE9;
+  --card: #1B1A18;
+  --card-foreground: #F2EFE9;
+  --popover: #1D1B19;
+  --popover-foreground: #F2EFE9;
+  --secondary: #24221F;
+  --secondary-foreground: #F2EFE9;
+  --muted: #24221F;
+  --muted-foreground: #A39E93;
+  --input: #2F2B27;
+  --sidebar-foreground: #CEC8BC;
+  --sidebar-accent-foreground: #F2EFE9;
+  --worktree-sidebar-foreground: #CEC8BC;
+  --worktree-sidebar-accent-foreground: #F2EFE9;
+  --border: #2B2723;
+  --sidebar-border: #24211E;
+  --worktree-sidebar-border: #24211E;
+  --tab-active-foreground: #F2EFE9;
+  --tab-inactive-foreground: #A39E93;
+  --primary: #D97757;
+  --primary-foreground: #141413;
+}
+
+html[data-orca-prism="1"][data-orca-prism-theme="alabaster-light"] {
+  --op-base-bg: #F6F4EE;
+  --op-fg: #1C1814;
+  --op-muted-fg: #574F45;
+  --op-accent: #C25934;
+  --op-chat-canvas: rgba(246, 244, 238, 0.50);
+  --op-shell-bg: rgba(246, 244, 238, 0.54);
+  --op-left-sidebar: rgba(235, 230, 220, 0.68);
+  --op-left-border: rgba(42, 32, 20, 0.12);
+  --op-tab-bar: rgba(234, 228, 216, 0.76);
+  --op-tab-active: rgba(255, 255, 255, 0.90);
+  --op-right-sidebar: rgba(238, 233, 224, 0.74);
+  --op-activity-bar: rgba(231, 225, 214, 0.78);
+  --op-status-bar: rgba(238, 233, 224, 0.76);
+  --op-user-bubble: rgba(255, 255, 255, 0.88);
+  --op-assistant-card: rgba(255, 254, 250, 0.80);
+  --op-code-block: rgba(241, 236, 226, 0.90);
+  --op-inline-code: rgba(239, 236, 226, 0.92);
+  --op-composer: rgba(255, 255, 255, 0.92);
+  --op-monaco: rgba(255, 255, 255, 0.94);
+  --op-modal-solid: #FDFBF7;
+  --op-hairline: rgba(42, 32, 20, 0.12);
+  --op-specular-top: rgba(255, 255, 255, 0.88);
+  --op-card-shadow: 0 8px 24px rgba(42, 32, 20, 0.08);
+  --op-ripple-ink: #665C4E;
+  --op-ripple-wave: #C25934;
+  --background: #F6F4EE;
+  --foreground: #1C1814;
+  --card: #FDFBF7;
+  --card-foreground: #1C1814;
+  --popover: #FDFBF7;
+  --popover-foreground: #1C1814;
+  --secondary: #E9E2D4;
+  --secondary-foreground: #1C1814;
+  --muted: #EAE3D5;
+  --muted-foreground: #574F45;
+  --input: #D9D0C0;
+  --sidebar-foreground: #3F3830;
+  --sidebar-accent-foreground: #1C1814;
+  --worktree-sidebar-foreground: #3F3830;
+  --worktree-sidebar-accent-foreground: #1C1814;
+  --border: #DDD5C6;
+  --sidebar-border: #D9D0C0;
+  --worktree-sidebar-border: #D9D0C0;
+  --tab-active-foreground: #1C1814;
+  --tab-inactive-foreground: #574F45;
+  --primary: #B54D28;
+  --primary-foreground: #FFFFFF;
+}
+
+/* ============================================================================
+ * Base Layer & Official Video Suppression (Zero Double-Background GPU Waste)
+ * ============================================================================ */
+
+html[data-orca-prism="1"],
+html[data-orca-prism="1"] body {
+  background-color: var(--op-base-bg) !important;
+  background-image: none !important;
+  color: var(--op-fg);
+  isolation: isolate;
+}
+
+html[data-orca-prism="1"] .theme-background-video,
+html[data-orca-prism="1"] .theme-background-video video {
+  display: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+#orca-prism-bg-root {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  contain: strict;
+}
+
+#orca-prism-bg-root canvas {
+  pointer-events: none;
+  display: block;
+}
+
+/* Lift Orca UI shell above z-index: 0 optical canvas while letting it breathe transparently */
+html[data-orca-prism="1"] #root {
+  position: relative;
+  z-index: 1;
+  background: transparent !important;
+  background-color: transparent !important;
+}
+
+/* ============================================================================
+ * Shatter Real Orca v1.4.287 Opaque Shell Wrappers & 80% #161619 Gray Veil (P0-2)
+ * ============================================================================ */
+
+/* Center Native Chat outer shell (.native-chat-pane-shell.bg-chat-canvas) and composer gutter (.bg-chat-pane) stay transparent so WebGL2 horizon glow flows cleanly behind the floating composer card */
+html[data-orca-prism="1"] .native-chat-pane-shell,
+html[data-orca-prism="1"] .native-chat-pane-shell.bg-chat-canvas,
+html[data-orca-prism="1"] [data-terminal-chat-pane] .native-chat-pane-shell,
+html[data-orca-prism="1"] [data-native-chat-root] .bg-chat-canvas,
+html[data-orca-prism="1"] [data-native-chat-root] .bg-chat-pane,
+html[data-orca-prism="1"] [data-native-chat-root] [data-composer-field] {
+  background-color: transparent !important;
+}
+
+html[data-orca-prism="1"] [data-native-chat-root],
+html[data-orca-prism="1"]:is([data-theme-background], [data-window-material]) :is([data-terminal-chat-pane], [data-structured-agent-session-overlay-tab-id], [data-room-overlay-tab-id]) [data-native-chat-root],
+html[data-orca-prism="1"] :is([data-terminal-chat-pane], [data-structured-agent-session-overlay-tab-id], [data-room-overlay-tab-id]) [data-native-chat-root] {
+  background-color: var(--op-chat-canvas) !important;
+  background-image: none !important;
+  color: var(--op-fg);
+}
+
+html[data-orca-prism="1"] [data-terminal-chat-pane],
+html[data-orca-prism="1"] [data-structured-agent-session-overlay-tab-id],
+html[data-orca-prism="1"] [data-room-overlay-tab-id] {
+  background-color: transparent !important;
+}
+
+/* Real Orca terminal tab wrappers (when Orca terminalBackgroundOpacity < 1 or transparent xterm is active) */
+html[data-orca-prism="1"] [data-terminal-tab-id]:not([data-terminal-chat-pane]) {
+  background-color: var(--op-chat-canvas) !important;
+}
+
+html[data-orca-prism="1"] [data-terminal-tab-id] .terminal.xterm,
+html[data-orca-prism="1"] [data-terminal-tab-id] .xterm-viewport,
+html[data-orca-prism="1"] [data-terminal-tab-id] .xterm-scrollable-element {
+  background-color: transparent !important;
+}
+
+/* Real Orca non-terminal tab bodies & pending/empty shell .bg-background wrappers (excluding modals/dialogs/security chrome) */
+html[data-orca-prism="1"] [data-workspace-shell-content],
+html[data-orca-prism="1"] [data-app-page-column],
+html[data-orca-prism="1"] [data-terminal-workbench-container] {
+  background-color: transparent !important;
+}
+
+html[data-orca-prism="1"] [data-tab-group-body-id],
+html[data-orca-prism="1"]:is([data-window-material], [data-theme-background]) [data-tab-group-body-id]:not([data-translucent-tab-body]) {
+  background-color: var(--op-chat-canvas) !important;
+}
+
+html[data-orca-prism="1"] #root .bg-background:not([role="dialog"]):not([role="alertdialog"]):not([role="menu"]):not([role="listbox"]):not(.plugin-security-chrome):not([data-radix-popper-content-wrapper] *):not([role="dialog"] *):not([role="alertdialog"] *):not(.plugin-security-chrome *) {
+  background-color: var(--op-shell-bg) !important;
+}
+
+/* ============================================================================
+ * Unified Translucent Chrome (Left Sidebar, Titlebar Left, Tabs, Right Sidebar, Activity Bar, Status Bar)
+ * ============================================================================ */
+
+/* Single crisp glass scrim on left column — nested sidebar wrappers stay transparent to prevent 3x alpha stacking */
+html[data-orca-prism="1"] [data-app-left-column] {
+  background-color: var(--op-left-sidebar) !important;
+  border-right: 1px solid var(--op-left-border) !important;
+}
+
+html[data-orca-prism="1"] .bg-worktree-sidebar,
+html[data-orca-prism="1"] [data-worktree-sidebar-container] {
+  background-color: var(--op-left-sidebar) !important;
+}
+
+html[data-orca-prism="1"] [data-app-left-column] .bg-worktree-sidebar,
+html[data-orca-prism="1"] [data-app-left-column] [data-worktree-sidebar-container],
+html[data-orca-prism="1"] [data-app-left-column] [data-worktree-sidebar],
+html[data-orca-prism="1"] [data-app-left-column] .worktree-sidebar-scrollbar,
+html[data-orca-prism="1"] [data-app-left-column] .titlebar-left {
+  background: transparent !important;
+  background-color: transparent !important;
+  border-right-color: transparent;
+}
+
+html[data-orca-prism="1"] .titlebar-left,
+html[data-orca-prism="1"] .titlebar-left-floating {
+  background: var(--op-left-sidebar) !important;
+  background-color: var(--op-left-sidebar) !important;
+}
+
+html[data-orca-prism="1"] .titlebar,
+html[data-orca-prism="1"] .bg-tab-bar {
+  background-color: var(--op-tab-bar) !important;
+  border-bottom: 1px solid var(--op-hairline) !important;
+}
+
+html[data-orca-prism="1"] .bg-tab-bar [data-active="true"],
+html[data-orca-prism="1"] .bg-tab-bar [aria-selected="true"],
+html[data-orca-prism="1"] .bg-tab-bar .tab-active {
+  background-color: var(--op-tab-active) !important;
+  border-top: 1px solid var(--op-specular-top);
+  box-shadow: inset 0 -2px 0 var(--op-accent);
+}
+
+/* Real Orca right sidebar wrapper (.bg-sidebar) + side activity bar (.side-activity-bar-windows-inset) */
+html[data-orca-prism="1"] #root .bg-sidebar:not([role="dialog"]):not([role="alertdialog"]):not(.plugin-security-chrome):not([role="dialog"] *):not(.plugin-security-chrome *) {
+  background-color: var(--op-right-sidebar) !important;
+}
+
+html[data-orca-prism="1"] [data-right-sidebar-panel] {
+  background-color: transparent !important;
+}
+
+html[data-orca-prism="1"] #root .side-activity-bar-windows-inset {
+  background-color: var(--op-activity-bar) !important;
+  border-left: 1px solid var(--op-hairline) !important;
+}
+
+html[data-orca-prism="1"] [data-orca-status-bar] {
+  background-color: var(--op-status-bar) !important;
+  border-top: 1px solid var(--op-hairline) !important;
+}
+
+/* ============================================================================
+ * Real Orca v1.4.287 High-Contrast Native Chat Content Surfaces (WCAG >= 9:1 Light / >= 10:1 Dark)
+ * ============================================================================ */
+
+html[data-orca-prism="1"] [data-native-chat-root] .bg-chat-user-surface {
+  background-color: var(--op-user-bubble) !important;
+  border-color: var(--op-hairline);
+  box-shadow: inset 0 1px 0 var(--op-specular-top), var(--op-card-shadow);
+  color: var(--op-fg);
+}
+
+html[data-orca-prism="1"] [data-native-chat-root] [data-native-chat-message-id]:not(:has(.bg-chat-user-surface)) {
+  background-color: var(--op-assistant-card);
+  border-radius: 12px;
+  color: var(--op-fg);
+}
+
+html[data-orca-prism="1"] [data-native-chat-root] [data-native-chat-code-block],
+html[data-orca-prism="1"] [data-native-chat-root] .bg-chat-code-surface,
+html[data-orca-prism="1"] [data-native-chat-root] pre {
+  background-color: var(--op-code-block) !important;
+  border-color: var(--op-hairline);
+  box-shadow: inset 0 1px 0 var(--op-specular-top);
+}
+
+html[data-orca-prism="1"] [data-native-chat-root] code:not(pre code) {
+  background-color: var(--op-inline-code);
+  border: 1px solid var(--op-hairline);
+}
+
+/* Single crisp composer surface — never double-box [data-native-chat-dock] + [data-native-chat-prompt-editor] */
+html[data-orca-prism="1"] [data-native-chat-root] .bg-chat-composer-surface {
+  background-color: var(--op-composer) !important;
+  border-color: var(--op-hairline);
+  box-shadow: inset 0 1px 0 var(--op-specular-top), var(--op-card-shadow);
+}
+
+html[data-orca-prism="1"] .monaco-editor,
+html[data-orca-prism="1"] .monaco-editor .monaco-editor-background {
+  background-color: var(--op-monaco) !important;
+}
+
+/* ============================================================================
+ * Opaque Modal / Menu Protection (Dialogs Stay Solid; .plugin-security-chrome 100% Untouched — P2-3)
+ * ============================================================================ */
+
+html[data-orca-prism="1"] [role="dialog"]:not(.plugin-security-chrome):not(:has(.plugin-security-chrome)),
+html[data-orca-prism="1"] [role="alertdialog"]:not(.plugin-security-chrome):not(:has(.plugin-security-chrome)),
+html[data-orca-prism="1"] [role="menu"]:not(.plugin-security-chrome),
+html[data-orca-prism="1"] [role="listbox"]:not(.plugin-security-chrome):not([data-worktree-sidebar]):not([data-app-left-column] *),
+html[data-orca-prism="1"] [data-radix-popper-content-wrapper] > div:not(.plugin-security-chrome) {
+  background-color: var(--op-modal-solid);
+  border: 1px solid var(--op-hairline);
+  box-shadow: var(--op-card-shadow);
+}

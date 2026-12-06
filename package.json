@@ -1,0 +1,24 @@
+{
+  "name": "obsidian-prism-orca-companion",
+  "version": "1.0.0",
+  "description": "Zero-patch, reversible Route B-CDP companion for Orca Desktop v1.4.287 — native HiDPI WebGL2 flowing code, zero-veil obsidian/crystal glass surfaces, and global 5-mascot stage.",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "test:gates": "node --test test/gates/*.test.mjs",
+    "probe:compat": "node scripts/probe-orca-compat.mjs",
+    "verify:visual": "node scripts/verify-visual-harness.mjs",
+    "verify:real-orca": "node scripts/verify-real-orca-live.mjs",
+    "verify:ecosystem": "node scripts/verify-ecosystem-real-orca.mjs",
+    "install:companion": "node cli/install.mjs",
+    "uninstall:companion": "node cli/uninstall.mjs",
+    "toggle": "node cli/toggle.mjs",
+    "status": "node cli/status.mjs",
+    "daemon": "node src/daemon/orca-companion-daemon.mjs"
+  },
+  "dependencies": {},
+  "devDependencies": {}
+}

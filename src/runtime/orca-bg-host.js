@@ -1,0 +1,1423 @@
+// Obsidian Prism Route B-CDP — Native HiDPI WebGL2 Flowing Code & Horizon Glow Host for Orca Desktop v1.4.287
+// Uses verbatim vendor/ripple-core.js + src/runtime/ripple-worker.js (OffscreenCanvas worker + main-thread fallback)
+// Zero innerHTML writes. Strict 4-state FPS + 120ms wheel freeze + 0fps blur/modal/reduced sleep + 0x0 hidden VRAM release.
+(function (root) {
+  'use strict';
+  const G = root || (typeof globalThis !== 'undefined' ? globalThis : window);
+  if (!G) return;
+
+  const M = Math;
+  const { max, min, floor, round, ceil, hypot, pow } = M;
+
+  const BG_ROOT_ID = 'orca-prism-bg-root';
+  const GLASS_STYLE_ID = 'orca-prism-glass';
+  const INTRO_MS = 1400;
+  const AURA_IDLE_MS = 1200;
+  const WHEEL_FREEZE_MS = 120;
+  const RESIZE_DEBOUNCE_MS = 120;
+  const RECT_CACHE_MS = 1000;
+  const ACTIVE_MIN_GAP_MS = 33;     // ~30fps smooth balanced interactive ripples (low integrated-GPU load)
+  const CALM_IDLE_GAP_MS = 64;      // ~15.5fps serene flowing-code ambient (~38% fewer idle GPU submits)
+  const TYPING_YIELD_MS = 650;      // Passive IME / keyboard typing-yield window (gives Windows DWM & TextInputHost.exe GPU priority)
+  const TYPING_YIELD_GAP_MS = 100;  // ~10fps gentle background pacing while typing (never freezes to 0fps)
+  const IDLE_GLOW_MIN_GAP_MS = 96;  // Skip redundant glow submits during calm idle / typing yield when pointer aura is inactive
+  const FIELD_DPR_CAP = 1.0;        // Crisp 1:1 WebGL2 glyph backing store (-36% GPU fragment load vs 1.25 DPR)
+  const GLOW_DPR_CAP = 0.65;
+
+  const CLICK_EXCLUDE_SELECTOR =
+    'button, a, input, textarea, select, [contenteditable="true"], [data-native-chat-prompt-editor], .monaco-editor, .xterm, [role="dialog"], [role="menu"]';
+
+  const THEMES = Object.freeze({
+    'obsidian-dark': Object.freeze({
+      dark: true,
+      palette: 'obsidian',
+      lightPreset: 'crystal',
+      background: '#0B0B0E',
+      ink: Object.freeze([146, 148, 156]),
+      wave: Object.freeze([214, 218, 228]),
+    }),
+    'crystal-light': Object.freeze({
+      dark: false,
+      palette: 'obsidian',
+      lightPreset: 'crystal',
+      background: '#F4F7FB',
+      ink: Object.freeze([85, 102, 130]),
+      wave: Object.freeze([37, 99, 235]),
+    }),
+    'warm-dark': Object.freeze({
+      dark: true,
+      palette: 'warm',
+      lightPreset: 'alabaster',
+      background: '#141413',
+      ink: Object.freeze([180, 174, 162]),
+      wave: Object.freeze([217, 119, 87]),
+    }),
+    'alabaster-light': Object.freeze({
+      dark: false,
+      palette: 'warm',
+      lightPreset: 'alabaster',
+      background: '#F6F4EE',
+      ink: Object.freeze([102, 92, 78]),
+      wave: Object.freeze([194, 89, 52]),
+    }),
+  });
+
+  const ACCENT_WAVE_DARK = Object.freeze({
+    cobalt: [102, 157, 246],
+    iris: [165, 138, 248],
+    amber: [242, 184, 75],
+    mono: [203, 213, 225],
+  });
+  const ACCENT_WAVE_LIGHT = Object.freeze({
+    cobalt: [37, 99, 235],
+    iris: [124, 58, 237],
+    amber: [217, 119, 6],
+    mono: [51, 65, 85],
+  });
+
+  const isFn = (v) => typeof v === 'function';
+  const clamp = (v, lo, hi) => max(lo, min(hi, v));
+  const safeTry = (fn) => { try { return fn(); } catch { return undefined; } };
+
+  function hasHtmlDarkClass(htmlEl) {
+    if (!htmlEl) return null;
+    if (htmlEl.classList && isFn(htmlEl.classList.contains)) {
+      if (htmlEl.classList.contains('dark')) return true;
+      if (htmlEl.classList.contains('light') || htmlEl.classList.contains('native-shell')) return false;
+    }
+    const cls = String(htmlEl.className || '').split(/\s+/).filter(Boolean);
+    if (cls.includes('dark')) return true;
+    if (cls.includes('light') || cls.includes('native-shell')) return false;
+    return null;
+  }
+
+  function resolveAutoOrcaTheme(settingsObj, htmlEl, winObj, fallbackTheme = 'obsidian-dark') {
+    const s = settingsObj && typeof settingsObj === 'object' ? settingsObj : {};
+    let isDark = null;
+    if (s.theme === 'dark') isDark = true;
+    else if (s.theme === 'light') isDark = false;
+    if (isDark === null) isDark = hasHtmlDarkClass(htmlEl);
+    if (isDark === null) {
+      try {
+        if (isFn(winObj?.matchMedia)) {
+          isDark = Boolean(winObj.matchMedia('(prefers-color-scheme: dark)')?.matches);
+        }
+      } catch {}
+    }
+    if (isDark === null) isDark = fallbackTheme !== 'crystal-light' && fallbackTheme !== 'alabaster-light';
+
+    const presetRaw = String(
+      (isDark ? (s.pluginAppThemeDark || s.pluginAppTheme) : (s.pluginAppThemeLight || s.pluginAppTheme)) || ''
+    ).trim().toLowerCase();
+
+    if (isDark) {
+      if (/(?:warm|claude|terracotta)/.test(presetRaw)) return 'warm-dark';
+      return 'obsidian-dark';
+    }
+    if (/(?:alabaster|warm|claude|terracotta)/.test(presetRaw)) return 'alabaster-light';
+    return 'crystal-light';
+  }
+
+  function resolveThemeSpec(themeKey, accentTone) {
+    const key = Object.prototype.hasOwnProperty.call(THEMES, themeKey) ? themeKey : 'obsidian-dark';
+    const base = THEMES[key];
+    const accent = String(accentTone || 'follow').trim().toLowerCase();
+    const bank = base.dark ? ACCENT_WAVE_DARK : ACCENT_WAVE_LIGHT;
+    const wave = Object.prototype.hasOwnProperty.call(bank, accent) ? bank[accent] : base.wave;
+    let spectrum = 'default';
+    if (accent === 'mono' || accent === 'cobalt' || accent === 'iris' || accent === 'amber') {
+      spectrum = accent;
+    } else if (base.palette === 'warm') {
+      spectrum = 'warm';
+    }
+    return {
+      key,
+      dark: base.dark,
+      background: base.background,
+      ink: [base.ink[0], base.ink[1], base.ink[2]],
+      wave: [wave[0], wave[1], wave[2]],
+      spectrum,
+    };
+  }
+
+  function resolveAmbientOpacity(amb) {
+    if (amb <= 0.001) return 0;
+    if (amb >= 0.999) return 1;
+    if (amb <= 0.35) return +(0.38 * (amb / 0.35)).toFixed(4);
+    if (amb <= 0.7) return +(0.38 + (0.72 - 0.38) * ((amb - 0.35) / 0.35)).toFixed(4);
+    return +(0.72 + (1 - 0.72) * ((amb - 0.7) / 0.3)).toFixed(4);
+  }
+
+  function mountOrcaBgHost(initialOpts = {}) {
+    const doc = initialOpts.document || (typeof document !== 'undefined' ? document : null);
+    const win = initialOpts.window || doc?.defaultView || (typeof window !== 'undefined' ? window : G);
+    const core = initialOpts.rippleCore || G.__agCsRippleCore || null;
+    const workerMod = initialOpts.rippleWorker !== undefined ? initialOpts.rippleWorker : G.__agPrismRippleWorker || null;
+
+    if (!doc || !doc.body || !core) {
+      throw new Error('mountOrcaBgHost requires document.body and verbatim ripple-core.js (__agCsRippleCore)');
+    }
+
+    const opts = {
+      theme: 'obsidian-dark',
+      perfMode: 'balanced', // balanced (20-24fps calm) | eco (0fps calm) | quality
+      ambientIntensity: 100,
+      accentTone: 'follow',
+      homeGlow: true,
+      homeRipple: true,
+      semantic: 'none',
+      reach: core.DEFAULT_HORIZON_AURA ? core.DEFAULT_HORIZON_AURA.reach : 0.47,
+      allowWorker: true,
+      prefer2D: false,
+      fontFamily: 'Consolas, "Cascadia Mono", ui-monospace, monospace',
+      glassCssText: null,
+      wheelFreezeEnabled: false,
+      ...initialOpts,
+    };
+
+    const CW = core.RIPPLE.cellWidth;
+    const CH = core.RIPPLE.cellHeight;
+    const html = doc.documentElement;
+    const nowOf = () => (win?.performance && isFn(win.performance.now) ? win.performance.now() : Date.now());
+    const reqAF = (fn) => (isFn(win?.requestAnimationFrame) ? win.requestAnimationFrame(fn) : 0);
+    const cancelAF = (id) => { if (id && isFn(win?.cancelAnimationFrame)) win.cancelAnimationFrame(id); return 0; };
+    const setT = (fn, ms) => (isFn(win?.setTimeout) ? win.setTimeout(fn, ms) : setTimeout(fn, ms));
+    const clrT = (id) => { if (id) (isFn(win?.clearTimeout) ? win.clearTimeout(id) : clearTimeout(id)); return 0; };
+
+    // Remove stale mount if any
+    safeTry(() => doc.getElementById(BG_ROOT_ID)?.remove());
+
+    // Inject glass CSS if supplied (zero innerHTML: textContent only)
+    let injectedStyleEl = null;
+    if (typeof opts.glassCssText === 'string' && opts.glassCssText.length > 0 && doc.head) {
+      safeTry(() => doc.getElementById(GLASS_STYLE_ID)?.remove());
+      injectedStyleEl = doc.createElement('style');
+      injectedStyleEl.id = GLASS_STYLE_ID;
+      injectedStyleEl.setAttribute('data-orca-prism-style', '1');
+      injectedStyleEl.textContent = opts.glassCssText;
+      doc.head.appendChild(injectedStyleEl);
+    }
+
+    // Tag html attributes (cleaned up 100% on dispose)
+    const setHtmlAttr = (k, v) => {
+      if (!html) return;
+      if (v == null) {
+        if (html.hasAttribute(k)) html.removeAttribute(k);
+      } else if (html.getAttribute(k) !== String(v)) {
+        html.setAttribute(k, String(v));
+      }
+    };
+    let requestedTheme = opts.theme === 'auto' ? 'auto' : (Object.prototype.hasOwnProperty.call(THEMES, opts.theme) ? opts.theme : 'obsidian-dark');
+    let resolvedTheme = requestedTheme === 'auto' ? resolveAutoOrcaTheme(null, html, win, 'obsidian-dark') : requestedTheme;
+    let orcaSettingsCache = {};
+    let lastHtmlDark = hasHtmlDarkClass(html);
+    setHtmlAttr('data-orca-prism', '1');
+    setHtmlAttr('data-orca-prism-theme', resolvedTheme);
+
+    // Pause any official .theme-background-video <video> elements to prevent double GPU decode
+    const pausedVideos = new Set();
+    const suppressHostVideos = () => {
+      safeTry(() => {
+        const vids = doc.querySelectorAll('.theme-background-video video');
+        for (const v of vids) {
+          if (v && !v.paused && isFn(v.pause)) {
+            v.pause();
+            v.setAttribute('data-orca-prism-paused-video', '1');
+            pausedVideos.add(v);
+          }
+        }
+      });
+    };
+    suppressHostVideos();
+
+    // Build fixed optical host container
+    const host = doc.createElement('div');
+    host.id = BG_ROOT_ID;
+    host.setAttribute('aria-hidden', 'true');
+    host.setAttribute('data-orca-prism-managed', '1');
+    host.style.cssText = 'position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;contain:strict;';
+
+    const mkCanvas = (cls, zIdx) => {
+      const c = doc.createElement('canvas');
+      c.className = cls;
+      c.setAttribute('aria-hidden', 'true');
+      c.style.cssText = `position:absolute;inset:0;display:block;pointer-events:none;z-index:${zIdx};`;
+      return c;
+    };
+    let glowCanvas = mkCanvas('ag-cs-brand-glow', 0);
+    glowCanvas.style.width = '100%';
+    glowCanvas.style.height = '100%';
+    let fieldCanvas = mkCanvas('ag-cs-ripple-canvas', 1);
+    host.appendChild(glowCanvas);
+    host.appendChild(fieldCanvas);
+    if (doc.body.firstChild) doc.body.insertBefore(host, doc.body.firstChild);
+    else doc.body.appendChild(host);
+
+    // Runtime state & telemetry
+    let disposed = false;
+    let cssW = 0;
+    let cssH = 0;
+    let cols = 0;
+    let rows = 0;
+    let dpr = 1;
+    let glowDpr = 0.65;
+    let waves = core.createWaveField(0, 0);
+    let field = null;
+    let glow = null;
+    let glowWorkerFailed = false;
+    let fieldWorkerFailed = false;
+
+    let rafId = 0;
+    let idleTimerId = 0;
+    let wheelTimerId = 0;
+    let resizeTimerId = 0;
+    let bodyMoTimerId = 0;
+
+    let mountedAt = nowOf();
+    let prevClock = mountedAt;
+    let animMs = 0;
+    let lastDrawClock = 0;
+    let lastGlowDrawClock = 0;
+    let wheelFreezeUntil = 0;
+    let typingYieldUntil = 0;
+    let tideAt = 0;
+    let tideReach = opts.reach;
+    let tideStrength = 1;
+
+    let windowActive = true;
+    let modalOpen = false;
+    let reduceVisualEffects = false;
+    let reducedMotion = false;
+    let sleeping = false;
+    let vramReleased = false;
+    let firstFramePending = true;
+    let drawnOnce = false;
+    let glowClearedZero = false;
+    let lastVisKey = '';
+
+    // Cached pointer/aura state (zero per-frame allocations)
+    const auraState = { x: 0, y: 0, active: false, f: 0 };
+    const auraPayload = { x: 0, y: 0, radius: 230, strength: 0, active: false };
+    const fieldPalReuse = {
+      ink: [146, 148, 156],
+      wave: [214, 218, 228],
+      dark: true,
+      fontFamily: opts.fontFamily,
+      conv: false,
+      alphaScale: 1,
+      nebulaLiftScale: 1,
+      auraLiftScale: 1,
+      prismStrength: 1,
+      ambientIntensity: 1,
+      spectrum: 'default',
+      nebula: undefined,
+      aura: auraPayload,
+      auraPhase: 0,
+    };
+
+    let themeSpec = resolveThemeSpec(resolvedTheme, opts.accentTone);
+    let lastPtrX = null;
+    let lastPtrY = null;
+    let lastPtrClock = 0;
+    let lastAuraMove = 0;
+    let auraWakeAt = 0;
+    let ptrCarry = 0;
+    let cachedRect = null;
+    let cachedRectAt = 0;
+
+    const stats = {
+      rafCalls: 0,
+      drawCalls: 0,
+      activeDraws: 0,
+      calmIdleDraws: 0,
+      sleepTransitions: 0,
+      wheelFreezeCount: 0,
+      typingYieldCount: 0,
+      glowSkips: 0,
+      vramReleaseCount: 0,
+      resizeExecutions: 0,
+      workerUpgradeCount: 0,
+    };
+
+    const isWorkerInst = (inst) => inst && inst.mode === 'worker-webgl2';
+    const parseAmb = () => (isFn(core.parseAmbientScale) ? core.parseAmbientScale(opts.ambientIntensity) : clamp(Number(opts.ambientIntensity) / 100, 0, 1));
+
+    const resolveFieldDpr = () => {
+      const raw = Number(win?.devicePixelRatio) || 1;
+      const cap = opts.perfMode === 'eco' ? 1.0 : FIELD_DPR_CAP;
+      return clamp(raw, 0.5, cap);
+    };
+
+    const resolveGlowDprVal = () => {
+      const raw = Number(win?.devicePixelRatio) || 1;
+      const scale = opts.perfMode === 'eco' ? 0.5 : GLOW_DPR_CAP;
+      return clamp(+(raw * scale).toFixed(3), 0.45, GLOW_DPR_CAP);
+    };
+
+    const checkMediaReducedMotion = () => {
+      try {
+        if (isFn(win?.matchMedia)) {
+          return Boolean(win.matchMedia('(prefers-reduced-motion: reduce)')?.matches);
+        }
+      } catch {}
+      return false;
+    };
+    reducedMotion = checkMediaReducedMotion();
+
+    const isVisibleDialogNode = (el) => {
+      if (!el || el.hidden) return false;
+      if (el.getAttribute?.('aria-hidden') === 'true') return false;
+      const st = el.style;
+      if (st && (st.display === 'none' || st.visibility === 'hidden')) return false;
+      return true;
+    };
+
+    // O(1) check via real Orca body attributes + direct-child portal scan only (no full-document querySelectorAll storm — P1-3)
+    const detectModalOpen = () => {
+      try {
+        if (doc.body && (doc.body.hasAttribute('data-modal-overlay-open') || doc.body.hasAttribute('data-onboarding-overlay-open'))) {
+          return true;
+        }
+        const kids = doc.body?.children;
+        if (kids) {
+          for (let i = 0; i < kids.length; i += 1) {
+            const el = kids[i];
+            if (!el || el.id === 'root' || el.id === BG_ROOT_ID || el.id === 'orca-prism-mascot-host') continue;
+            const role = el.getAttribute?.('role');
+            if ((role === 'dialog' || role === 'alertdialog') && isVisibleDialogNode(el)) return true;
+            if (isFn(el.querySelector)) {
+              const nested = el.querySelector('[role="dialog"], [role="alertdialog"]');
+              if (nested && isVisibleDialogNode(nested)) return true;
+            }
+          }
+        }
+      } catch {}
+      return false;
+    };
+    modalOpen = detectModalOpen();
+
+    const isHardSleeping = () => {
+      if (disposed) return true;
+      const amb = parseAmb();
+      return Boolean(
+        doc.hidden ||
+        !windowActive ||
+        modalOpen ||
+        reduceVisualEffects ||
+        reducedMotion ||
+        amb <= 0.001 ||
+        (!opts.homeRipple && !opts.homeGlow)
+      );
+    };
+
+    const isWheelFrozenAt = (now) => wheelFreezeUntil > now;
+    const isTypingYieldActiveAt = (now) => opts.perfMode !== 'quality' && typingYieldUntil > now;
+
+    function syncCanvasVisibility(amb) {
+      const op = resolveAmbientOpacity(amb);
+      const off = amb <= 0.001;
+      const key = `${opts.homeGlow ? 1 : 0}|${opts.homeRipple ? 1 : 0}|${off ? 1 : 0}|${op}`;
+      if (key === lastVisKey) return;
+      lastVisKey = key;
+      if (glowCanvas) {
+        glowCanvas.style.display = opts.homeGlow ? 'block' : 'none';
+        glowCanvas.style.visibility = off ? 'hidden' : 'visible';
+        glowCanvas.style.opacity = off ? '0' : String(op);
+      }
+      if (fieldCanvas) {
+        fieldCanvas.style.display = opts.homeRipple ? 'block' : 'none';
+        fieldCanvas.style.visibility = off ? 'hidden' : 'visible';
+        fieldCanvas.style.opacity = off ? '0' : '1';
+      }
+    }
+
+    function swapCanvasEl(oldEl, cls, zIdx, isGlow) {
+      const next = mkCanvas(cls, zIdx);
+      if (isGlow) {
+        next.style.width = '100%';
+        next.style.height = '100%';
+      }
+      if (oldEl && oldEl.parentNode) {
+        oldEl.parentNode.replaceChild(next, oldEl);
+      } else {
+        if (isGlow && fieldCanvas && fieldCanvas.parentNode === host) host.insertBefore(next, fieldCanvas);
+        else host.appendChild(next);
+      }
+      lastVisKey = '';
+      syncCanvasVisibility(parseAmb());
+      return next;
+    }
+
+    const swapGlowCanvas = () => { glowCanvas = swapCanvasEl(glowCanvas, 'ag-cs-brand-glow', 0, true); return glowCanvas; };
+    const swapFieldCanvas = () => { fieldCanvas = swapCanvasEl(fieldCanvas, 'ag-cs-ripple-canvas', 1, false); return fieldCanvas; };
+
+    function mountGlow(sw = false) {
+      if (disposed || !glowCanvas) return;
+      if (sw) {
+        safeTry(() => glow?.dispose?.(true));
+        swapGlowCanvas();
+      }
+      const useWorker = Boolean(opts.allowWorker && !opts.prefer2D && !glowWorkerFailed && workerMod && isFn(workerMod.mountManagedGlow));
+      if (useWorker) {
+        glow = workerMod.mountManagedGlow({
+          getCanvas: () => glowCanvas,
+          swapCanvas: swapGlowCanvas,
+          rippleCore: core,
+          doc,
+          prefer2D: Boolean(opts.prefer2D),
+          allowWorker: !glowWorkerFailed,
+          onContextLost: (ev) => {
+            // Deduplicate worker contextlost (P1-4): ripple-worker already calls onFallbackDone before onContextLost({ fromWorker: true })
+            if (disposed || (ev && ev.fromWorker && glowWorkerFailed)) return;
+            glowWorkerFailed = true;
+            mountGlow(true);
+            wake(true);
+          },
+          onFallbackDone: () => {
+            glowWorkerFailed = true;
+            if (!disposed && glowCanvas) {
+              safeTry(() => glow?.dispose?.());
+              mountGlow(true);
+              if (cssW > 0 && cssH > 0) glow?.resize?.(cssW, cssH, glowDpr);
+              wake(true);
+            }
+          },
+          onUpgradeReady: () => {
+            if (!disposed && !glowWorkerFailed && glow?.mode === 'webgl2') {
+              stats.workerUpgradeCount += 1;
+              mountGlow(true);
+              if (cssW > 0 && cssH > 0) glow?.resize?.(cssW, cssH, glowDpr);
+              wake(true);
+            }
+          },
+        });
+      } else {
+        glow = core.mountBrandHorizonGlow(glowCanvas, {
+          prefer2D: Boolean(opts.prefer2D),
+          width: cssW,
+          height: cssH,
+          dpr: glowDpr,
+          reach: opts.reach,
+          semantic: opts.semantic,
+          ambientIntensity: parseAmb(),
+          onContextLost: () => { if (!disposed) { mountGlow(true); wake(true); } },
+        });
+      }
+      if (cssW > 0 && cssH > 0 && glow?.resize) {
+        glow.resize(cssW, cssH, glowDpr);
+      }
+    }
+
+    function applyFieldCanvasCssSize(c, r, skipBacking) {
+      if (!fieldCanvas) return;
+      if (!skipBacking && !isWorkerInst(field)) {
+        fieldCanvas.width = round(c * CW * dpr);
+        fieldCanvas.height = round(r * CH * dpr);
+      }
+      fieldCanvas.style.width = `${c * CW}px`;
+      fieldCanvas.style.height = `${r * CH}px`;
+    }
+
+    function mountField(c, r, sw = false) {
+      if (disposed || !fieldCanvas || c <= 0 || r <= 0) return;
+      if (sw) {
+        safeTry(() => field?.dispose?.(true));
+        swapFieldCanvas();
+      }
+      const useWorker = Boolean(opts.allowWorker && !opts.prefer2D && !fieldWorkerFailed && workerMod && isFn(workerMod.mountManagedField));
+      if (useWorker) {
+        applyFieldCanvasCssSize(c, r, true);
+        field = workerMod.mountManagedField({
+          getCanvas: () => fieldCanvas,
+          swapCanvas: () => { swapFieldCanvas(); applyFieldCanvasCssSize(c, r, false); return fieldCanvas; },
+          cols: c,
+          rows: r,
+          dpr,
+          waves,
+          rippleCore: core,
+          doc,
+          prefer2D: Boolean(opts.prefer2D),
+          allowWorker: !fieldWorkerFailed,
+          onContextLost: (ev) => {
+            // Deduplicate worker contextlost (P1-4): ripple-worker already calls onFallbackDone before onContextLost({ fromWorker: true })
+            if (disposed || (ev && ev.fromWorker && fieldWorkerFailed)) return;
+            fieldWorkerFailed = true;
+            mountField(cols, rows, true);
+            wake(true);
+          },
+          onFallbackDone: () => {
+            fieldWorkerFailed = true;
+            if (disposed) return null;
+            safeTry(() => field?.dispose?.());
+            mountField(cols, rows, true);
+            firstFramePending = true;
+            wake(true);
+            return field;
+          },
+          onUpgradeReady: () => {
+            if (!disposed && !fieldWorkerFailed && field?.mode === 'webgl2' && cols > 0 && rows > 0) {
+              stats.workerUpgradeCount += 1;
+              mountField(cols, rows, true);
+              firstFramePending = true;
+              wake(true);
+            }
+          },
+        });
+        if (field && !isWorkerInst(field)) applyFieldCanvasCssSize(c, r, false);
+      } else {
+        applyFieldCanvasCssSize(c, r, false);
+        field = core.createGlyphField(fieldCanvas, c, r, waves, {
+          prefer2D: Boolean(opts.prefer2D),
+          onContextLost: () => { if (!disposed) { mountField(cols, rows, true); wake(true); } },
+        });
+      }
+    }
+
+    function stopTimers() {
+      rafId = cancelAF(rafId);
+      idleTimerId = clrT(idleTimerId);
+    }
+
+    function enterSleep(reason = 'sleep') {
+      stopTimers();
+      if (!sleeping) {
+        sleeping = true;
+        stats.sleepTransitions += 1;
+        safeTry(() => glow?.setPaused?.(true));
+        setHtmlAttr('data-orca-prism-sleep', '1');
+        setHtmlAttr('data-ag-cs-win-blur', reason === 'blur' || reason === 'hidden' ? '1' : null);
+      }
+    }
+
+    function reclaimVram() {
+      resizeTimerId = clrT(resizeTimerId);
+      wheelTimerId = clrT(wheelTimerId);
+      enterSleep('hidden');
+      if (vramReleased) return;
+      safeTry(() => glow?.releaseBackingStore?.());
+      safeTry(() => field?.releaseBackingStore?.());
+      if (fieldCanvas && !isWorkerInst(field)) {
+        fieldCanvas.width = 0;
+        fieldCanvas.height = 0;
+      }
+      if (glowCanvas && !isWorkerInst(glow)) {
+        glowCanvas.width = 0;
+        glowCanvas.height = 0;
+      }
+      vramReleased = true;
+      firstFramePending = true;
+      drawnOnce = false;
+      lastGlowDrawClock = 0;
+      stats.vramReleaseCount += 1;
+      setHtmlAttr('data-orca-prism-vram-released', '1');
+    }
+
+    function getViewportDims() {
+      const w = max(0, round(Number(opts.width ?? win?.innerWidth ?? html?.clientWidth ?? 0)));
+      const h = max(0, round(Number(opts.height ?? win?.innerHeight ?? html?.clientHeight ?? 0)));
+      return { w, h };
+    }
+
+    function layout(force = false) {
+      if (disposed) return;
+      if (doc.hidden) {
+        reclaimVram();
+        return;
+      }
+      const { w, h } = getViewportDims();
+      if (w <= 0 || h <= 0) return;
+
+      const nextDpr = resolveFieldDpr();
+      const nextGlowDpr = resolveGlowDprVal();
+      const nextCols = ceil(w / CW);
+      const nextRows = ceil(h / CH);
+      const changed = force || vramReleased || w !== cssW || h !== cssH || nextDpr !== dpr || nextGlowDpr !== glowDpr || nextCols !== cols || nextRows !== rows;
+      if (!changed && field && glow) return;
+
+      stats.resizeExecutions += 1;
+      cssW = w;
+      cssH = h;
+      cols = nextCols;
+      rows = nextRows;
+      dpr = nextDpr;
+      glowDpr = nextGlowDpr;
+      vramReleased = false;
+      cachedRect = null;
+      firstFramePending = true;
+      lastGlowDrawClock = 0;
+      setHtmlAttr('data-orca-prism-vram-released', null);
+
+      if (!glow) mountGlow(false);
+      else safeTry(() => glow.resize?.(cssW, cssH, glowDpr));
+
+      const needNewWaves = !waves || waves.cols !== cols || waves.rows !== rows;
+      if (needNewWaves) waves = core.createWaveField(cols, rows);
+
+      if (field && isFn(field.resize) && field.mode !== 'none') {
+        applyFieldCanvasCssSize(cols, rows, false);
+        field.resize(cols, rows, waves, dpr);
+      } else {
+        mountField(cols, rows, false);
+      }
+
+      syncCanvasVisibility(parseAmb());
+    }
+
+    function isActiveMotion(now) {
+      if (waves && waves.active && waves.active()) return true;
+      if (field && isFn(field.busy) && field.busy()) return true;
+      if (auraState.active && lastAuraMove > 0 && now - lastAuraMove < AURA_IDLE_MS) return true;
+      if (tideAt > 0 && now - tideAt < 480) return true;
+      if (now - mountedAt < INTRO_MS) return true;
+      return false;
+    }
+
+    function drawFrame(ts) {
+      rafId = 0;
+      if (disposed) return;
+      if (doc.hidden) return reclaimVram();
+      const now = typeof ts === 'number' && Number.isFinite(ts) ? ts : nowOf();
+      if (isWheelFrozenAt(now)) {
+        stopTimers();
+        return;
+      }
+      if (isHardSleeping()) {
+        if (!drawnOnce && !doc.hidden && cssW > 0 && cssH > 0 && parseAmb() > 0.001) {
+          // Render one static snapshot if reducedMotion was on from initial boot
+          renderNow(now, true);
+        }
+        return enterSleep(windowActive ? 'sleep' : 'blur');
+      }
+      if (vramReleased || cssW <= 0 || cssH <= 0) layout(true);
+      if (cssW <= 0 || cssH <= 0) return;
+
+      const active = isActiveMotion(now);
+      const typingYield = isTypingYieldActiveAt(now);
+      const baseGap = active ? ACTIVE_MIN_GAP_MS : CALM_IDLE_GAP_MS;
+      const minGap = typingYield ? max(baseGap, TYPING_YIELD_GAP_MS) : baseGap;
+
+      if (drawnOnce && !firstFramePending && lastDrawClock > 0 && now - lastDrawClock < minGap) {
+        const rem = ceil(minGap - (now - lastDrawClock));
+        idleTimerId = clrT(idleTimerId);
+        // Compensate for ~16ms rAF latency so calm (64ms -> ~15.6fps) and typing-yield (100ms -> ~10fps) land on target cadence
+        const delay = rem > 20 ? max(4, rem - 16) : max(4, rem);
+        idleTimerId = setT(() => { idleTimerId = 0; wake(); }, delay);
+        return;
+      }
+
+      renderNow(now, false);
+
+      // Decide next frame schedule
+      if (disposed || doc.hidden || isHardSleeping() || isWheelFrozenAt(nowOf())) {
+        if (doc.hidden) reclaimVram();
+        else enterSleep(windowActive ? 'sleep' : 'blur');
+        return;
+      }
+
+      const stillActive = isActiveMotion(now);
+      const stillYielding = isTypingYieldActiveAt(now);
+      if (stillYielding) {
+        idleTimerId = clrT(idleTimerId);
+        idleTimerId = setT(() => { idleTimerId = 0; wake(); }, max(4, TYPING_YIELD_GAP_MS - 16));
+      } else if (stillActive) {
+        scheduleNextRaf();
+      } else if (opts.perfMode === 'eco') {
+        enterSleep('eco-idle');
+      } else {
+        idleTimerId = clrT(idleTimerId);
+        idleTimerId = setT(() => { idleTimerId = 0; wake(); }, max(4, CALM_IDLE_GAP_MS - 16));
+      }
+    }
+
+    function renderNow(now, stillOverride) {
+      const still = Boolean(stillOverride || reducedMotion || reduceVisualEffects);
+      const dtMs = still ? 0 : clamp(now - prevClock, 0, 50);
+      prevClock = now;
+      animMs += dtMs;
+      lastDrawClock = now;
+      firstFramePending = false;
+
+      if (waves && dtMs > 0) waves.advance(clamp(dtMs / 1000, 0, 0.05), 12);
+
+      // Tide swell curve
+      const te = tideAt > 0 ? now - tideAt : -1;
+      const inTide = !still && te >= 0 && te < 480;
+      if (tideAt > 0 && !inTide) {
+        tideAt = 0;
+        tideReach = opts.reach;
+        tideStrength = 1;
+      } else if (inTide) {
+        const e = 1 - pow(1 - clamp(te / 480, 0, 1), 2.2);
+        tideReach = +(0.2 + (opts.reach - 0.2) * e).toFixed(4);
+        tideStrength = +(0.32 + 0.68 * e).toFixed(4);
+      } else {
+        tideReach = opts.reach;
+        tideStrength = 1;
+      }
+
+      const amb = parseAmb();
+      syncCanvasVisibility(amb);
+
+      if (amb <= 0.001 && auraState.active) {
+        auraState.active = false;
+        auraState.f = 0;
+      }
+      if (!still && amb > 0.001 && auraState.active && lastAuraMove > 0) {
+        const age = max(0, now - lastAuraMove);
+        if (age >= AURA_IDLE_MS) {
+          auraState.active = false;
+          auraState.f = 0;
+        } else {
+          const u = age <= 750 ? 1 : (AURA_IDLE_MS - age) / 450;
+          const ramp = auraWakeAt && now - auraWakeAt < 180 ? clamp((now - auraWakeAt) / 180, 0.12, 1) : 1;
+          auraState.f = u * u * (3 - 2 * u) * ramp;
+        }
+      }
+
+      const auraOn = Boolean(auraState.active && auraState.f > 0.005 && !still && amb > 0.001);
+      auraPayload.x = auraOn ? auraState.x : 0;
+      auraPayload.y = auraOn ? auraState.y : 0;
+      auraPayload.strength = auraOn ? amb * auraState.f : 0;
+      auraPayload.active = auraOn;
+
+      fieldPalReuse.ink = themeSpec.ink;
+      fieldPalReuse.wave = themeSpec.wave;
+      fieldPalReuse.dark = themeSpec.dark;
+      fieldPalReuse.fontFamily = opts.fontFamily;
+      fieldPalReuse.alphaScale = resolveAmbientOpacity(amb);
+      fieldPalReuse.prismStrength = amb * (themeSpec.spectrum === 'mono' ? 0.45 : 1);
+      fieldPalReuse.ambientIntensity = amb;
+      fieldPalReuse.spectrum = themeSpec.spectrum;
+      fieldPalReuse.nebula = amb <= 0.001 ? false : undefined;
+      fieldPalReuse.auraPhase = animMs * 0.0006;
+
+      if (glow && opts.homeGlow) {
+        if (amb <= 0.001) {
+          if (!glowClearedZero) {
+            safeTry(() => glow.clear?.());
+            glowClearedZero = true;
+            lastGlowDrawClock = 0;
+          }
+        } else {
+          glowClearedZero = false;
+          const typingYield = isTypingYieldActiveAt(now);
+          const calmOrYieldIdle = opts.perfMode !== 'quality' && !auraOn && !inTide && (!isActiveMotion(now) || typingYield);
+          const skipGlow = Boolean(
+            !still &&
+            drawnOnce &&
+            calmOrYieldIdle &&
+            lastGlowDrawClock > 0 &&
+            now - lastGlowDrawClock < IDLE_GLOW_MIN_GAP_MS
+          );
+          if (skipGlow) {
+            stats.glowSkips += 1;
+          } else {
+            lastGlowDrawClock = now;
+            safeTry(() => glow.draw?.(animMs, {
+              dark: themeSpec.dark,
+              still,
+              strength: tideStrength,
+              reach: tideReach,
+              ambientIntensity: amb,
+              spectrum: themeSpec.spectrum,
+              semantic: opts.semantic,
+            }));
+          }
+        }
+      }
+
+      if (field && opts.homeRipple) {
+        safeTry(() => field.draw?.(animMs, fieldPalReuse, still));
+      }
+
+      drawnOnce = true;
+      stats.drawCalls += 1;
+      if (isActiveMotion(now)) stats.activeDraws += 1;
+      else stats.calmIdleDraws += 1;
+    }
+
+    function scheduleNextRaf() {
+      if (rafId || disposed || doc.hidden || isHardSleeping() || isWheelFrozenAt(nowOf())) return;
+      stats.rafCalls += 1;
+      rafId = reqAF(drawFrame);
+      if (!rafId) {
+        // Environment without rAF fallback
+        renderNow(nowOf(), true);
+      }
+    }
+
+    function wake(immediate = false) {
+      if (disposed) return;
+      idleTimerId = clrT(idleTimerId);
+      if (doc.hidden) return reclaimVram();
+      const now = nowOf();
+      if (isWheelFrozenAt(now)) return;
+      if (isHardSleeping()) return enterSleep(windowActive ? 'sleep' : 'blur');
+
+      if (vramReleased || cssW <= 0 || cssH <= 0) layout(true);
+      if (sleeping) {
+        sleeping = false;
+        prevClock = now;
+        setHtmlAttr('data-orca-prism-sleep', null);
+        setHtmlAttr('data-ag-cs-win-blur', null);
+      }
+      if (immediate) {
+        rafId = cancelAF(rafId);
+        firstFramePending = true;
+        drawFrame(now);
+        return;
+      }
+      scheduleNextRaf();
+    }
+
+    // --- Event Listeners (all passive, clean removal on dispose) ---
+
+    const getCanvasRect = (now) => {
+      if (!cachedRect || now - cachedRectAt > RECT_CACHE_MS) {
+        cachedRectAt = now;
+        cachedRect = fieldCanvas && isFn(fieldCanvas.getBoundingClientRect)
+          ? fieldCanvas.getBoundingClientRect()
+          : { left: 0, top: 0, width: cssW, height: cssH };
+      }
+      return cachedRect;
+    };
+
+    const isInsideDialog = (target) => Boolean(target && isFn(target.closest) && target.closest('[role="dialog"], [role="alertdialog"]'));
+
+    const onPointerMove = (ev) => {
+      if (disposed || isHardSleeping() || isWheelFrozenAt(nowOf())) return;
+      if (isInsideDialog(ev.target)) return;
+      const now = nowOf();
+      const r = getCanvasRect(now);
+      const x = ev.clientX - (r.left || 0);
+      const y = ev.clientY - (r.top || 0);
+      if (x < 0 || y < 0 || x > (r.width || cssW) || y > (r.height || cssH)) {
+        lastPtrX = lastPtrY = null;
+        ptrCarry = 0;
+        if (auraState.active) {
+          auraState.active = false;
+          firstFramePending = true;
+          wake();
+        }
+        return;
+      }
+      if (lastPtrX !== null && lastPtrY !== null && lastPtrClock > 0) {
+        const dist = hypot(x - lastPtrX, y - lastPtrY);
+        const dtSec = max(0.004, (now - lastPtrClock) / 1000);
+        const spd = dist / dtSec;
+        if (spd >= 220) {
+          ptrCarry += dist;
+          if (ptrCarry >= 42) {
+            ptrCarry = min(20, ptrCarry - 42);
+            waves?.skimmer?.(floor(x / CW), floor(y / CH), clamp((spd - 220) / 1800, 0.05, 1));
+          }
+        } else {
+          ptrCarry *= 0.85;
+        }
+      }
+      lastPtrX = x;
+      lastPtrY = y;
+      lastPtrClock = now;
+      lastAuraMove = now;
+      if (parseAmb() > 0.001) {
+        if (!auraState.active || sleeping) auraWakeAt = now;
+        auraState.x = x;
+        auraState.y = y;
+        auraState.active = true;
+        auraState.f = 1;
+        wake();
+      }
+    };
+
+    const onPointerLeave = () => {
+      lastPtrX = lastPtrY = null;
+      ptrCarry = 0;
+      if (auraState.active) {
+        auraState.active = false;
+        firstFramePending = true;
+        wake();
+      }
+    };
+
+    const onPointerDown = (ev) => {
+      if (disposed || ev.button !== 0 || isHardSleeping() || isWheelFrozenAt(nowOf())) return;
+      const target = ev.target;
+      if (target && isFn(target.closest) && target.closest(CLICK_EXCLUDE_SELECTOR)) return;
+      const now = nowOf();
+      const r = getCanvasRect(now);
+      const x = ev.clientX - (r.left || 0);
+      const y = ev.clientY - (r.top || 0);
+      if (x < 0 || y < 0 || x > (r.width || cssW) || y > (r.height || cssH)) return;
+      if (sleeping) prevClock = now;
+      waves?.disturb?.(floor(x / CW), floor(y / CH));
+      safeTry(() => field?.invalidate?.());
+      wake(true);
+    };
+
+    const onWheel = () => {
+      if (disposed || !opts.wheelFreezeEnabled) return;
+      const now = nowOf();
+      const wasFrozen = isWheelFrozenAt(now);
+      wheelFreezeUntil = now + WHEEL_FREEZE_MS;
+      if (!wasFrozen) {
+        stats.wheelFreezeCount += 1;
+        setHtmlAttr('data-orca-prism-wheel-freeze', '1');
+        safeTry(() => glow?.setPaused?.(true));
+      }
+      stopTimers();
+      wheelTimerId = clrT(wheelTimerId);
+      wheelTimerId = setT(() => {
+        wheelTimerId = 0;
+        wheelFreezeUntil = 0;
+        setHtmlAttr('data-orca-prism-wheel-freeze', null);
+        if (!disposed && !doc.hidden && !isHardSleeping()) {
+          prevClock = nowOf();
+          wake();
+        }
+      }, WHEEL_FREEZE_MS);
+    };
+
+    const onVisibilityChange = () => {
+      if (disposed) return;
+      if (doc.hidden) {
+        reclaimVram();
+        return;
+      }
+      layout(true);
+      if (!isHardSleeping()) wake(true);
+      else enterSleep('sleep');
+    };
+
+    const setWindowActiveState = (active) => {
+      const next = Boolean(active);
+      if (windowActive === next) return;
+      windowActive = next;
+      if (!windowActive) {
+        enterSleep('blur');
+      } else {
+        onVisibilityChange();
+      }
+    };
+
+    const onBlur = () => setWindowActiveState(false);
+    const onFocus = () => setWindowActiveState(true);
+
+    const scheduleResize = () => {
+      if (disposed) return;
+      if (doc.hidden) return reclaimVram();
+      cachedRect = null;
+      resizeTimerId = clrT(resizeTimerId);
+      resizeTimerId = setT(() => {
+        resizeTimerId = 0;
+        if (disposed) return;
+        if (doc.hidden) return reclaimVram();
+        layout(false);
+        if (!isHardSleeping() && !isWheelFrozenAt(nowOf())) wake(true);
+      }, RESIZE_DEBOUNCE_MS);
+    };
+
+    const onTypingActivity = () => {
+      if (disposed) return;
+      const now = nowOf();
+      const wasYielding = typingYieldUntil > now;
+      typingYieldUntil = now + TYPING_YIELD_MS;
+      if (!wasYielding) {
+        stats.typingYieldCount += 1;
+      }
+    };
+
+    const cleanupFns = [];
+    const bind = (target, event, handler, listenerOpts) => {
+      if (!target || !isFn(target.addEventListener)) return;
+      target.addEventListener(event, handler, listenerOpts);
+      cleanupFns.push(() => safeTry(() => target.removeEventListener(event, handler, listenerOpts)));
+    };
+
+    bind(win, 'pointermove', onPointerMove, { passive: true });
+    bind(win, 'pointerdown', onPointerDown, { passive: true });
+    bind(doc, 'pointerleave', onPointerLeave, { passive: true });
+    bind(win, 'wheel', onWheel, { passive: true });
+    bind(doc, 'keydown', onTypingActivity, { passive: true });
+    bind(doc, 'compositionstart', onTypingActivity, { passive: true });
+    bind(doc, 'compositionupdate', onTypingActivity, { passive: true });
+    bind(doc, 'input', onTypingActivity, { passive: true });
+    bind(doc, 'visibilitychange', onVisibilityChange);
+    bind(win, 'blur', onBlur);
+    bind(win, 'focus', onFocus);
+    bind(win, 'resize', scheduleResize, { passive: true });
+
+    // Reduced-motion media query listener
+    safeTry(() => {
+      const mq = isFn(win?.matchMedia) ? win.matchMedia('(prefers-reduced-motion: reduce)') : null;
+      if (mq && isFn(mq.addEventListener)) {
+        const onMq = (e) => {
+          reducedMotion = Boolean(e.matches);
+          if (reducedMotion) enterSleep('reduced-motion');
+          else wake(true);
+        };
+        mq.addEventListener('change', onMq);
+        cleanupFns.push(() => safeTry(() => mq.removeEventListener('change', onMq)));
+      }
+    });
+
+    // ResizeObserver on documentElement (120ms debounced)
+    let ro = null;
+    if (isFn(win?.ResizeObserver) && html) {
+      ro = new win.ResizeObserver(() => scheduleResize());
+      ro.observe(html);
+      cleanupFns.push(() => safeTry(() => ro.disconnect()));
+    }
+
+    // Helper to apply a resolved theme & notify subscribers (e.g., mascotDock) (P1-1)
+    function applyResolvedTheme(nextTheme, triggerRender = true) {
+      const valid = Object.prototype.hasOwnProperty.call(THEMES, nextTheme) ? nextTheme : 'obsidian-dark';
+      if (resolvedTheme === valid && html?.getAttribute('data-orca-prism-theme') === valid) return false;
+      resolvedTheme = valid;
+      setHtmlAttr('data-orca-prism-theme', resolvedTheme);
+      themeSpec = resolveThemeSpec(resolvedTheme, opts.accentTone);
+      if (isFn(opts.onThemeChange)) safeTry(() => opts.onThemeChange(resolvedTheme));
+      if (triggerRender && !disposed) {
+        safeTry(() => field?.invalidate?.());
+        safeTry(() => glow?.invalidate?.());
+        firstFramePending = true;
+        lastGlowDrawClock = 0;
+        if (!doc.hidden && !isHardSleeping()) wake(true);
+      }
+      return true;
+    }
+
+    // Lightweight subtree:false body observer watching Orca native modal attributes + direct-child portals/videos (P1-3)
+    let bodyMo = null;
+    const flushBodyMutations = (checkVideos) => {
+      if (disposed) return;
+      const nextModal = detectModalOpen();
+      if (nextModal !== modalOpen) {
+        modalOpen = nextModal;
+        if (modalOpen) enterSleep('modal');
+        else wake(true);
+      }
+      if (checkVideos) suppressHostVideos();
+    };
+    if (isFn(win?.MutationObserver) && doc.body) {
+      let pendingVideoCheck = false;
+      bodyMo = new win.MutationObserver((records) => {
+        if (disposed) return;
+        const list = Array.isArray(records) ? records : [];
+        const hasChildList = list.length === 0 || list.some((r) => r && r.type === 'childList');
+        if (hasChildList) pendingVideoCheck = true;
+        if (bodyMoTimerId) return;
+        // Immediate check when native modal attributes flip; coalesce rapid direct-child mutations to 50ms
+        const attrFlip = list.some((r) => r && r.type === 'attributes');
+        if (attrFlip) {
+          flushBodyMutations(pendingVideoCheck);
+          pendingVideoCheck = false;
+          return;
+        }
+        bodyMoTimerId = setT(() => {
+          bodyMoTimerId = 0;
+          const vChk = pendingVideoCheck;
+          pendingVideoCheck = false;
+          flushBodyMutations(vChk);
+        }, 50);
+      });
+      bodyMo.observe(doc.body, {
+        childList: true,
+        subtree: false,
+        attributes: true,
+        attributeFilter: ['data-modal-overlay-open', 'data-onboarding-overlay-open'],
+      });
+      cleanupFns.push(() => safeTry(() => bodyMo.disconnect()));
+    }
+
+    // Lightweight html.class observer for real Orca .dark polarity flips (P1-1)
+    let htmlThemeMo = null;
+    if (isFn(win?.MutationObserver) && html) {
+      htmlThemeMo = new win.MutationObserver(() => {
+        if (disposed) return;
+        const curDark =
+          (html.classList && isFn(html.classList.contains))
+            ? Boolean(html.classList.contains('dark'))
+            : String(html.className || '').split(/\s+/).includes('dark');
+        if (curDark === lastHtmlDark) return;
+        lastHtmlDark = curDark;
+        if (requestedTheme === 'auto') {
+          const liveSettings = { ...orcaSettingsCache, theme: curDark ? 'dark' : 'light' };
+          applyResolvedTheme(resolveAutoOrcaTheme(liveSettings, html, win, resolvedTheme), true);
+        } else {
+          // Preserve user's obsidian/warm family while honoring live Orca dark/light toggle
+          const isWarmFamily = resolvedTheme === 'warm-dark' || resolvedTheme === 'alabaster-light';
+          const mapped = curDark
+            ? (isWarmFamily ? 'warm-dark' : 'obsidian-dark')
+            : (isWarmFamily ? 'alabaster-light' : 'crystal-light');
+          applyResolvedTheme(mapped, true);
+        }
+      });
+      htmlThemeMo.observe(html, { attributes: true, attributeFilter: ['class'], subtree: false });
+      cleanupFns.push(() => safeTry(() => htmlThemeMo.disconnect()));
+    }
+
+    // Orca Native IPC Bridges (safe fallback when running outside Orca)
+    const api = win?.api || null;
+    if (api?.ui) {
+      safeTry(() => {
+        if (isFn(api.ui.isWindowActive)) {
+          Promise.resolve(api.ui.isWindowActive()).then((act) => {
+            if (!disposed && typeof act === 'boolean') setWindowActiveState(act);
+          }).catch(() => {});
+        }
+      });
+      safeTry(() => {
+        if (isFn(api.ui.onWindowActiveChanged)) {
+          const unsub = api.ui.onWindowActiveChanged((act) => {
+            if (!disposed) setWindowActiveState(Boolean(act));
+          });
+          if (isFn(unsub)) cleanupFns.push(() => safeTry(unsub));
+        }
+      });
+    }
+
+    const applyOrcaSettingsObj = (s, isLiveChange = false) => {
+      if (!s || typeof s !== 'object' || disposed) return;
+      const prevThemeSig = `${orcaSettingsCache.theme || ''}|${orcaSettingsCache.pluginAppTheme || ''}|${orcaSettingsCache.pluginAppThemeDark || ''}|${orcaSettingsCache.pluginAppThemeLight || ''}`;
+      orcaSettingsCache = { ...orcaSettingsCache, ...s };
+      if (typeof s.reduceVisualEffects === 'boolean') {
+        const changed = reduceVisualEffects !== s.reduceVisualEffects;
+        reduceVisualEffects = s.reduceVisualEffects;
+        if (changed) {
+          if (reduceVisualEffects) enterSleep('reduce-visual-effects');
+          else wake(true);
+        }
+      }
+      const nextThemeSig = `${orcaSettingsCache.theme || ''}|${orcaSettingsCache.pluginAppTheme || ''}|${orcaSettingsCache.pluginAppThemeDark || ''}|${orcaSettingsCache.pluginAppThemeLight || ''}`;
+      const hasThemeField =
+        'theme' in s || 'pluginAppTheme' in s || 'pluginAppThemeDark' in s || 'pluginAppThemeLight' in s;
+      if (hasThemeField && (requestedTheme === 'auto' || (isLiveChange && nextThemeSig !== prevThemeSig))) {
+        const synced = resolveAutoOrcaTheme(orcaSettingsCache, html, win, resolvedTheme);
+        applyResolvedTheme(synced, true);
+      }
+    };
+
+    if (api?.settings) {
+      safeTry(() => {
+        if (isFn(api.settings.get)) {
+          Promise.resolve(api.settings.get()).then((s) => applyOrcaSettingsObj(s, false)).catch(() => {});
+        }
+      });
+      safeTry(() => {
+        if (isFn(api.settings.onChanged)) {
+          const unsub = api.settings.onChanged((s) => applyOrcaSettingsObj(s, true));
+          if (isFn(unsub)) cleanupFns.push(() => safeTry(unsub));
+        }
+      });
+    }
+
+    // Initial layout & warm render
+    layout(true);
+    if (!doc.hidden && !isHardSleeping()) {
+      wake(true);
+    } else if (doc.hidden) {
+      reclaimVram();
+    } else {
+      enterSleep('init');
+    }
+
+    function updateConfig(patch = {}) {
+      if (disposed || !patch || typeof patch !== 'object') return;
+      let needLayout = false;
+      if (typeof patch.theme === 'string') {
+        lastHtmlDark = hasHtmlDarkClass(html);
+        if (patch.theme === 'auto') {
+          requestedTheme = 'auto';
+          resolvedTheme = resolveAutoOrcaTheme(orcaSettingsCache, html, win, resolvedTheme);
+          opts.theme = 'auto';
+          setHtmlAttr('data-orca-prism-theme', resolvedTheme);
+          if (isFn(opts.onThemeChange)) safeTry(() => opts.onThemeChange(resolvedTheme));
+        } else if (Object.prototype.hasOwnProperty.call(THEMES, patch.theme)) {
+          requestedTheme = patch.theme;
+          resolvedTheme = patch.theme;
+          opts.theme = patch.theme;
+          setHtmlAttr('data-orca-prism-theme', resolvedTheme);
+          if (isFn(opts.onThemeChange)) safeTry(() => opts.onThemeChange(resolvedTheme));
+        }
+      }
+      if (typeof patch.accentTone === 'string') opts.accentTone = patch.accentTone;
+      if (typeof patch.perfMode === 'string' && ['balanced', 'eco', 'quality'].includes(patch.perfMode)) {
+        if (opts.perfMode !== patch.perfMode) {
+          opts.perfMode = patch.perfMode;
+          needLayout = true;
+        }
+      }
+      if (patch.ambientIntensity !== undefined) opts.ambientIntensity = Number(patch.ambientIntensity);
+      if (patch.homeGlow !== undefined) opts.homeGlow = Boolean(patch.homeGlow);
+      if (patch.homeRipple !== undefined) opts.homeRipple = Boolean(patch.homeRipple);
+      if (typeof patch.semantic === 'string') opts.semantic = patch.semantic;
+      if (typeof patch.reduceVisualEffects === 'boolean') reduceVisualEffects = patch.reduceVisualEffects;
+      if (typeof patch.wheelFreezeEnabled === 'boolean') {
+        opts.wheelFreezeEnabled = patch.wheelFreezeEnabled;
+        if (!opts.wheelFreezeEnabled) {
+          wheelTimerId = clrT(wheelTimerId);
+          wheelFreezeUntil = 0;
+          setHtmlAttr('data-orca-prism-wheel-freeze', null);
+        }
+      }
+
+      themeSpec = resolveThemeSpec(resolvedTheme, opts.accentTone);
+      lastVisKey = '';
+      syncCanvasVisibility(parseAmb());
+      if (needLayout) layout(true);
+      safeTry(() => field?.invalidate?.());
+      safeTry(() => glow?.invalidate?.());
+      firstFramePending = true;
+      lastGlowDrawClock = 0;
+      if (doc.hidden) reclaimVram();
+      else if (isHardSleeping()) enterSleep('config');
+      else wake(true);
+    }
+
+    function triggerTideSwell() {
+      if (disposed || doc.hidden || isHardSleeping()) return;
+      tideAt = nowOf();
+      tideReach = 0.2;
+      tideStrength = 0.32;
+      safeTry(() => field?.triggerTideSwell?.());
+      safeTry(() => field?.invalidate?.());
+      wake(true);
+    }
+
+    function triggerLiftoffBurst(nx = 0.5, ny = 0.72) {
+      if (disposed || doc.hidden || isHardSleeping()) return;
+      safeTry(() => field?.triggerLiftoffBurst?.(clamp(nx, 0.05, 0.95), clamp(ny, 0.05, 0.95)));
+      safeTry(() => field?.invalidate?.());
+      wake(true);
+    }
+
+    function disturbPx(pxX, pxY, waveOpts) {
+      if (disposed || !waves || cols <= 0 || rows <= 0) return;
+      if (sleeping) prevClock = nowOf();
+      waves.disturb(floor(pxX / CW), floor(pxY / CH), waveOpts);
+      safeTry(() => field?.invalidate?.());
+      wake(true);
+    }
+
+    function dispose() {
+      if (disposed) return;
+      disposed = true;
+      stopTimers();
+      wheelTimerId = clrT(wheelTimerId);
+      resizeTimerId = clrT(resizeTimerId);
+      bodyMoTimerId = clrT(bodyMoTimerId);
+      typingYieldUntil = 0;
+      for (const fn of cleanupFns) safeTry(fn);
+      cleanupFns.length = 0;
+
+      safeTry(() => field?.dispose?.());
+      safeTry(() => glow?.dispose?.());
+      field = null;
+      glow = null;
+      safeTry(() => host.remove());
+      if (injectedStyleEl) {
+        safeTry(() => injectedStyleEl.remove());
+        injectedStyleEl = null;
+      } else {
+        safeTry(() => doc.getElementById(GLASS_STYLE_ID)?.remove());
+      }
+
+      // Restore any official background videos we paused
+      for (const v of pausedVideos) {
+        safeTry(() => {
+          v.removeAttribute('data-orca-prism-paused-video');
+          if (isFn(v.play)) v.play()?.catch?.(() => {});
+        });
+      }
+      pausedVideos.clear();
+
+      setHtmlAttr('data-orca-prism', null);
+      setHtmlAttr('data-orca-prism-theme', null);
+      setHtmlAttr('data-orca-prism-sleep', null);
+      setHtmlAttr('data-orca-prism-wheel-freeze', null);
+      setHtmlAttr('data-orca-prism-vram-released', null);
+      setHtmlAttr('data-ag-cs-win-blur', null);
+    }
+
+    return {
+      host,
+      getGlowCanvas: () => glowCanvas,
+      getFieldCanvas: () => fieldCanvas,
+      updateConfig,
+      setTheme: (t) => updateConfig({ theme: t }),
+      setPerfMode: (m) => updateConfig({ perfMode: m }),
+      setSemantic: (s) => updateConfig({ semantic: s }),
+      setAmbientIntensity: (v) => updateConfig({ ambientIntensity: v }),
+      setWindowActive: setWindowActiveState,
+      triggerTideSwell,
+      triggerLiftoffBurst,
+      disturbPx,
+      layout,
+      wake,
+      reclaimVram,
+      getStats: () => ({
+        ...stats,
+        disposed,
+        sleeping,
+        windowActive,
+        modalOpen,
+        reduceVisualEffects,
+        reducedMotion,
+        wheelFreezeEnabled: Boolean(opts.wheelFreezeEnabled),
+        wheelFrozen: isWheelFrozenAt(nowOf()),
+        typingYieldActive: isTypingYieldActiveAt(nowOf()),
+        typingYieldCount: stats.typingYieldCount,
+        vramReleased,
+        width: cssW,
+        height: cssH,
+        cols,
+        rows,
+        dpr,
+        glowDpr,
+        fieldMode: field ? field.mode : 'none',
+        glowMode: glow ? glow.mode : 'none',
+        fieldBusy: Boolean(field && isFn(field.busy) && field.busy()),
+        fieldCanvasWidth: isWorkerInst(field) && isFn(field.getBufferSize)
+          ? field.getBufferSize().width
+          : (fieldCanvas ? fieldCanvas.width : 0),
+        fieldCanvasHeight: isWorkerInst(field) && isFn(field.getBufferSize)
+          ? field.getBufferSize().height
+          : (fieldCanvas ? fieldCanvas.height : 0),
+        glowCanvasWidth: isWorkerInst(glow) && isFn(glow.getBufferSize)
+          ? glow.getBufferSize().width
+          : (glowCanvas ? glowCanvas.width : 0),
+        glowCanvasHeight: isWorkerInst(glow) && isFn(glow.getBufferSize)
+          ? glow.getBufferSize().height
+          : (glowCanvas ? glowCanvas.height : 0),
+        theme: resolvedTheme,
+        requestedTheme,
+        perfMode: opts.perfMode,
+        semantic: opts.semantic,
+        ambientIntensity: opts.ambientIntensity,
+        workerPostMessages:
+          (isFn(glow?.getStats) ? glow.getStats().postMessageCount || 0 : 0),
+      }),
+      dispose,
+    };
+  }
+
+  const api = {
+    BG_ROOT_ID,
+    GLASS_STYLE_ID,
+    THEMES,
+    WHEEL_FREEZE_MS,
+    ACTIVE_MIN_GAP_MS,
+    CALM_IDLE_GAP_MS,
+    TYPING_YIELD_MS,
+    TYPING_YIELD_GAP_MS,
+    RESIZE_DEBOUNCE_MS,
+    FIELD_DPR_CAP,
+    GLOW_DPR_CAP,
+    CLICK_EXCLUDE_SELECTOR,
+    resolveThemeSpec,
+    resolveAutoOrcaTheme,
+    mountOrcaBgHost,
+  };
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  G.__orcaPrismBgHost = api;
+})(typeof globalThis !== 'undefined' ? globalThis : window);

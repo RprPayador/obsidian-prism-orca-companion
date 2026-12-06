@@ -1,0 +1,13 @@
+# Local companion runtime state & machine-specific shortcut backups
+.daemon.pid
+.companion-config.json
+.patched-shortcuts.json
+
+# Generated verification outputs & artifacts
+output/
+
+# Dependencies & OS / log clutter
+node_modules/
+*.log
+.DS_Store
+Thumbs.db
