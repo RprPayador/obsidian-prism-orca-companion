@@ -1,4 +1,4 @@
-// Obsidian Prism Orca Companion — Verified Orca Desktop v1.4.287-v1.4.294 Live Data & Interaction Bridge
+// Obsidian Prism Orca Companion — Verified Orca Desktop v1.4.287-v1.4.295 Live Data & Interaction Bridge
 // Zero external dependencies. Dual Node (CommonJS module.exports) + Browser/Electron (window.__ORCA_PRISM_BRIDGE__).
 // Event-driven subscriptions ONLY (zero per-frame DOM polling). Never calls popout-gated revealAgent.
 (function (root) {
@@ -367,9 +367,17 @@
   function resolveBotOwnerForWorktree(state, worktreeId, bots) {
     if (!worktreeId || !Array.isArray(bots) || bots.length === 0) return null;
     const botByFolderId = new Map();
+    const botById = new Map();
     for (let i = 0; i < bots.length; i += 1) {
       const b = bots[i];
-      if (b && b.folderWorkspaceId) {
+      if (!b) continue;
+      if (b.id) {
+        const rawBid = String(b.id).trim();
+        const normBid = normalizeBotSidebarId(rawBid);
+        if (rawBid) botById.set(rawBid, b);
+        if (normBid && !botById.has(normBid)) botById.set(normBid, b);
+      }
+      if (b.folderWorkspaceId) {
         const rawFid = String(b.folderWorkspaceId).trim();
         const strippedFid = stripWorkspacePrefix(rawFid);
         if (rawFid) botByFolderId.set(rawFid, b);
@@ -380,6 +388,20 @@
     const strippedWt = stripWorkspacePrefix(rawWt);
     if (botByFolderId.has(rawWt)) return botByFolderId.get(rawWt);
     if (botByFolderId.has(strippedWt)) return botByFolderId.get(strippedWt);
+
+    const matchStampedBotOwner = (rec) => {
+      const ownerBid = rec?.botOwner?.botId ? String(rec.botOwner.botId).trim() : '';
+      if (!ownerBid) return null;
+      return botById.get(ownerBid) || botById.get(normalizeBotSidebarId(ownerBid)) || null;
+    };
+
+    const allFolders = new Map();
+    for (const f of state?.folderWorkspaces || []) {
+      if (!f || !f.id) continue;
+      allFolders.set(f.id, f);
+      const sf = stripWorkspacePrefix(f.id);
+      if (sf && !allFolders.has(sf)) allFolders.set(sf, f);
+    }
 
     const allWts = new Map();
     const byRepo = state?.worktreesByRepo || {};
@@ -403,6 +425,13 @@
       if (curStripped) seen.add(curStripped);
       if (botByFolderId.has(cur)) return botByFolderId.get(cur);
       if (curStripped && botByFolderId.has(curStripped)) return botByFolderId.get(curStripped);
+      // Orca v1.4.295: durable Worktree.botOwner / FolderWorkspace.botOwner stamp on created/handed-over workspaces
+      const stampedBot =
+        matchStampedBotOwner(allWts.get(cur)) ||
+        (curStripped ? matchStampedBotOwner(allWts.get(curStripped)) : null) ||
+        matchStampedBotOwner(allFolders.get(cur)) ||
+        (curStripped ? matchStampedBotOwner(allFolders.get(curStripped)) : null);
+      if (stampedBot) return stampedBot;
       const lineageParent =
         state?.worktreeLineageById?.[cur]?.parentWorktreeId ||
         (curStripped ? state?.worktreeLineageById?.[curStripped]?.parentWorktreeId : null) ||
@@ -441,14 +470,16 @@
       rootEl.querySelector('[data-composer-control="model"] [data-composer-label]')
     );
     if (!lbl) return null;
-    // Orca v1.4.294 NativeChatSessionOptionPickerTrigger renders multi-span labels:
-    // <span class="truncate text-chat-foreground">{model}</span> + optional "· {agent}" + "· {effort}"
+    // Orca v1.4.294-v1.4.295 NativeChatSessionOptionPickerTrigger renders multi-span labels:
+    // v1.4.294: <span class="truncate text-chat-foreground">{model}</span> + optional "· {agent}" + "· {effort}"
+    // v1.4.295: <span data-agent-icon="..."/> + <span class="truncate text-chat-foreground">{model}</span> + optional "{effort}"
     const primarySpan = isFn(lbl.querySelector)
       ? safeTry(() => lbl.querySelector('.truncate.text-chat-foreground, span.truncate'))
       : null;
     const rawPrimary = primarySpan && primarySpan.textContent ? String(primarySpan.textContent).trim() : '';
     const rawFull = lbl.textContent ? String(lbl.textContent).trim() : '';
-    const candidate = rawPrimary || (rawFull.includes('·') ? rawFull.split(/\s*·\s*/)[0] : rawFull);
+    const rawCandidate = rawPrimary || (rawFull.includes('·') ? rawFull.split(/\s*·\s*/)[0] : rawFull);
+    const candidate = rawCandidate.replace(/\s+\(default\)$/i, '').trim();
     return sanitizeResolvedModelLabel(candidate);
   }
 
@@ -1787,8 +1818,15 @@
     const p1 = cleanCandidateTitle(orch?.taskTitle) || cleanCandidateTitle(orch?.displayName);
     if (p1) return sanitizeTargetText(p1, 48);
 
-    // Priority 2: Explicit user custom tab title
+    // Priority 2: Explicit user custom tab title (Orca v1.4.295: host user rename conversationNameSource==='user' outranks legacy tab.customLabel)
+    const userNamedHostTitle =
+      structuredStatus?.conversationNameSource === 'user'
+        ? cleanCandidateTitle(structuredStatus?.conversationName)
+        : opts?.namingSnapshot?.conversationNameSource === 'user'
+        ? cleanCandidateTitle(opts?.namingSnapshot?.conversationName)
+        : '';
     const p2 =
+      userNamedHostTitle ||
       cleanCandidateTitle(matchedUnified?.customLabel) ||
       cleanCandidateTitle(matchedUnified?.customTitle) ||
       cleanCandidateTitle(matchedTerm?.customTitle);
@@ -2007,10 +2045,60 @@
 
   function extractBotEntryCardSurface(entryEl) {
     if (!entryEl) return null;
+    if (isFn(entryEl.querySelectorAll)) {
+      const surfaces = safeTry(() => Array.from(entryEl.querySelectorAll('[data-worktree-card-surface]'))) || [];
+      for (let i = 0; i < surfaces.length; i += 1) {
+        if (!findClosestAncestor(surfaces[i], '[data-bot-sidebar-line]')) {
+          return surfaces[i];
+        }
+      }
+    }
     const card = isFn(entryEl.querySelector)
       ? safeTry(() => entryEl.querySelector('[data-worktree-card-surface]'))
       : null;
     return card || entryEl;
+  }
+
+  // Orca v1.4.295: workspaces created by or handed over to a Bot render under [data-bot-sidebar-list]
+  // inside <div data-bot-sidebar-line="<hostIdentity>"> when hidden from Projects. Match strictly by exact worktree ID!
+  function findBotSidebarLineForWorktree(botListEl, wtCandidates) {
+    if (!botListEl || !Array.isArray(wtCandidates) || wtCandidates.length === 0) return null;
+    const lines = isFn(botListEl.querySelectorAll)
+      ? safeTry(() => Array.from(botListEl.querySelectorAll('[data-bot-sidebar-line]'))) || []
+      : [];
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[i];
+      const attr = String(safeTry(() => line.getAttribute?.('data-bot-sidebar-line')) || '').trim();
+      const attrStripped = stripWorkspacePrefix(attr);
+      let matched = false;
+      for (let wi = 0; wi < wtCandidates.length; wi += 1) {
+        const cand = wtCandidates[wi];
+        if (!cand) continue;
+        if (
+          attr === cand ||
+          attrStripped === cand ||
+          attr === `local/${cand}` ||
+          attr.endsWith(`/${cand}`)
+        ) {
+          matched = true;
+          break;
+        }
+        if (
+          isFn(line.querySelector) &&
+          safeTry(() => line.querySelector(`[data-worktree-id="${cssEscape(cand)}"]`))
+        ) {
+          matched = true;
+          break;
+        }
+      }
+      if (matched) {
+        const surf = isFn(line.querySelector)
+          ? safeTry(() => line.querySelector('[data-worktree-card-surface]'))
+          : null;
+        return surf || line;
+      }
+    }
+    return null;
   }
 
   function findBotSidebarEntryCard(scrollerEl, opts = {}) {
@@ -2216,6 +2304,17 @@
         // Priority 2: Worktree card surface inside [data-worktree-sidebar] (supports both classic & v1.4.294 minimal v2 cards + multi-repo folders)
         if (!rowEl && wtCandidates.length > 0) {
           rowEl = queryWtEl(' [data-worktree-card-surface]') || queryWtEl('');
+        }
+
+        // Priority 2b (v1.4.295): Workspaces created by / handed over to a Bot and nested under [data-bot-sidebar-line]
+        // (strictly matches ONLY the workspace's own [data-bot-sidebar-line] row, NEVER the Bot's own header card!)
+        if (!rowEl && wtCandidates.length > 0) {
+          const botListEl = safeTry(() => d.querySelector('[data-bot-sidebar-list]')) || null;
+          const nestedLine = findBotSidebarLineForWorktree(botListEl, wtCandidates);
+          if (nestedLine) {
+            rowEl = nestedLine;
+            scrollerEl = botListEl;
+          }
         }
 
         // Priority 3: Repo header fallback inside [data-worktree-sidebar]
@@ -3385,6 +3484,10 @@
           doc.querySelector(`[data-worktree-sidebar] [data-worktree-id="${cssEscape(wtCands[wi])}"]`)
         );
       if (wtCard) break;
+    }
+    if (!wtCard) {
+      const botListEl = safeTry(() => doc.querySelector('[data-bot-sidebar-list]')) || null;
+      wtCard = findBotSidebarLineForWorktree(botListEl, wtCands);
     }
     if (!wtCard) return false;
     if (isFn(wtCard.click)) safeTry(() => wtCard.click());
@@ -4591,6 +4694,7 @@
     intersectRects,
     isElementVisiblyPainted,
     findBotSidebarEntryCard,
+    findBotSidebarLineForWorktree,
     resolveHighlightAnchorsForConversation,
     discoverLiveConversations,
     getVisibleActivePaneKeys,

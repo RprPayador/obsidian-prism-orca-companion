@@ -90,7 +90,7 @@
       shortBadge: 'Ge',
       primaryRegex: /gemini|gemma/i,
       regex: /gemini|\bneon\b|gemma/i,
-      agentHintRegex: /\b(?:gemini|antigravity|agy|gemma)\b/i,
+      agentHintRegex: /(?:^|[^a-z0-9])(?:gemini|antigravity|agy|gemma)(?:$|[^a-z0-9]|[_-])/i,
       crystalShape: '4-point prismatic starburst crystal',
       shimmerStyle: 'prismaticGlint',
       trailStyle: 'prismaticSand',
@@ -374,7 +374,7 @@
       displayName: 'GLM / Zhipu',
       shortBadge: 'GL',
       regex: /chatglm|zhipu|codegeex|(?:^|[^a-z0-9])glm(?:$|[^a-z0-9]|[-_.\s]?\d)/i,
-      agentHintRegex: /\b(?:glm|zhipu|chatglm|codegeex)\b/i,
+      agentHintRegex: /\b(?:glm|zhipu|chatglm|codegeex|zcode|z\.?ai)\b/i,
       crystalShape: 'Jade-cyan beveled prism bar',
       shimmerStyle: 'prismSweep',
       trailStyle: 'jadeShardSand',
@@ -515,7 +515,7 @@
       displayName: 'Llama / Meta',
       shortBadge: 'Ll',
       regex: /llama|(?:^|[^a-z0-9])meta(?:$|[^a-z0-9])/i,
-      agentHintRegex: /\b(?:llama|meta)\b/i,
+      agentHintRegex: /\b(?:llama|meta|muse)\b/i,
       crystalShape: 'Ice-blue twin chevron feather crystal',
       shimmerStyle: 'featherDrift',
       trailStyle: 'frostFeatherSand',
@@ -934,7 +934,7 @@
         s = rhs;
       }
     }
-    s = s.replace(/\s+/g, ' ').trim();
+    s = s.replace(/\s+\(default\)$/i, '').replace(/\s+/g, ' ').trim();
     return s || fb;
   }
 

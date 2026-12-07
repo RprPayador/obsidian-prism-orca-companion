@@ -1,5 +1,5 @@
-/* Obsidian Prism Route B-CDP — Zero-Veil Obsidian/Crystal Glass Surface System for Orca Desktop v1.4.287-v1.4.294
- * Calibrated directly against installed Orca v1.4.287 and v1.4.294 renderer CSS/JSX (shell-card, rounded pill tabs, auto-hide app rail, Settings card).
+/* Obsidian Prism Route B-CDP — Zero-Veil Obsidian/Crystal Glass Surface System for Orca Desktop v1.4.287-v1.4.295
+ * Calibrated directly against installed Orca v1.4.287, v1.4.294 and v1.4.295 renderer CSS/JSX (shell-card, pane-matched rounded pill tabs, auto-hide app rail, split terminal status pills, media viewer scrim, Settings card).
  * Performance Iron Law: ZERO blur filters on scrolling or full-window containers.
  * Security Iron Law: NEVER touches security-dialog custom properties or .plugin-security-chrome; modals and popovers stay opaque.
  */
@@ -78,8 +78,27 @@ html[data-orca-prism="1"][data-orca-prism-theme="obsidian-dark"] {
   --worktree-sidebar-border: #1B1F2B;
   --tab-active-foreground: #F2F2F5;
   --tab-inactive-foreground: #8A8A98;
+  --tab-strip-divider: rgba(218, 228, 255, 0.16);
   --primary: #669DF6;
   --primary-foreground: #0B0B0E;
+  --op-warning: #FBBF24;
+  --op-warning-text: #FCD34D;
+  --op-warning-bg: rgba(251, 191, 36, 0.14);
+  --op-warning-border: rgba(251, 191, 36, 0.34);
+  --op-danger: #FF6B73;
+  --op-danger-bg: rgba(255, 107, 115, 0.14);
+  --op-danger-border: rgba(255, 107, 115, 0.32);
+  --media-scrim: rgba(8, 8, 12, 0.72);
+  --media-canvas: #0E0F14;
+  --media-canvas-foreground: #F2F2F5;
+  --media-surface: rgba(23, 24, 30, 0.90);
+  --media-surface-hover: rgba(34, 39, 56, 0.96);
+  --media-surface-border: rgba(218, 228, 255, 0.16);
+  --media-paper: #17181E;
+  --media-paper-foreground: #F2F2F5;
+  --media-paper-muted: #B0B6C8;
+  --media-paper-border: rgba(218, 228, 255, 0.14);
+  --media-paper-hover: #222738;
 }
 
 html[data-orca-prism="1"][data-orca-prism-theme="crystal-light"] {
@@ -150,8 +169,27 @@ html[data-orca-prism="1"][data-orca-prism-theme="crystal-light"] {
   --worktree-sidebar-border: #D1DDEC;
   --tab-active-foreground: #0F172A;
   --tab-inactive-foreground: #4B5B73;
+  --tab-strip-divider: rgba(15, 23, 42, 0.14);
   --primary: #2563EB;
   --primary-foreground: #FFFFFF;
+  --op-warning: #B45309;
+  --op-warning-text: #92400E;
+  --op-warning-bg: rgba(180, 83, 9, 0.11);
+  --op-warning-border: rgba(180, 83, 9, 0.28);
+  --op-danger: #C81E1E;
+  --op-danger-bg: rgba(200, 30, 30, 0.11);
+  --op-danger-border: rgba(200, 30, 30, 0.28);
+  --media-scrim: rgba(240, 244, 250, 0.78);
+  --media-canvas: #F4F7FB;
+  --media-canvas-foreground: #0F172A;
+  --media-surface: rgba(255, 255, 255, 0.92);
+  --media-surface-hover: rgba(232, 238, 248, 0.96);
+  --media-surface-border: rgba(15, 23, 42, 0.14);
+  --media-paper: #FFFFFF;
+  --media-paper-foreground: #0F172A;
+  --media-paper-muted: #475569;
+  --media-paper-border: #D5DFEE;
+  --media-paper-hover: #EEF3FA;
 }
 
 html[data-orca-prism="1"][data-orca-prism-theme="warm-dark"] {
@@ -222,8 +260,27 @@ html[data-orca-prism="1"][data-orca-prism-theme="warm-dark"] {
   --worktree-sidebar-border: #24211E;
   --tab-active-foreground: #F2EFE9;
   --tab-inactive-foreground: #A39E93;
+  --tab-strip-divider: rgba(245, 240, 230, 0.15);
   --primary: #D97757;
   --primary-foreground: #141413;
+  --op-warning: #F59E0B;
+  --op-warning-text: #FCD34D;
+  --op-warning-bg: rgba(245, 158, 11, 0.14);
+  --op-warning-border: rgba(245, 158, 11, 0.34);
+  --op-danger: #FF7070;
+  --op-danger-bg: rgba(255, 112, 112, 0.14);
+  --op-danger-border: rgba(255, 112, 112, 0.32);
+  --media-scrim: rgba(14, 13, 12, 0.72);
+  --media-canvas: #141413;
+  --media-canvas-foreground: #F2EFE9;
+  --media-surface: rgba(25, 24, 22, 0.90);
+  --media-surface-hover: rgba(44, 41, 37, 0.96);
+  --media-surface-border: rgba(245, 240, 230, 0.16);
+  --media-paper: #191816;
+  --media-paper-foreground: #F2EFE9;
+  --media-paper-muted: #B8B2A6;
+  --media-paper-border: rgba(245, 240, 230, 0.14);
+  --media-paper-hover: #2C2925;
 }
 
 html[data-orca-prism="1"][data-orca-prism-theme="alabaster-light"] {
@@ -294,8 +351,27 @@ html[data-orca-prism="1"][data-orca-prism-theme="alabaster-light"] {
   --worktree-sidebar-border: #D9D0C0;
   --tab-active-foreground: #1C1814;
   --tab-inactive-foreground: #574F45;
+  --tab-strip-divider: rgba(42, 32, 20, 0.15);
   --primary: #B54D28;
   --primary-foreground: #FFFFFF;
+  --op-warning: #B45309;
+  --op-warning-text: #854D0E;
+  --op-warning-bg: rgba(180, 83, 9, 0.11);
+  --op-warning-border: rgba(180, 83, 9, 0.28);
+  --op-danger: #B91C1C;
+  --op-danger-bg: rgba(185, 28, 28, 0.11);
+  --op-danger-border: rgba(185, 28, 28, 0.28);
+  --media-scrim: rgba(246, 244, 238, 0.78);
+  --media-canvas: #F6F4EE;
+  --media-canvas-foreground: #1C1814;
+  --media-surface: rgba(253, 251, 247, 0.92);
+  --media-surface-hover: rgba(235, 230, 220, 0.96);
+  --media-surface-border: rgba(42, 32, 20, 0.15);
+  --media-paper: #FDFBF7;
+  --media-paper-foreground: #1C1814;
+  --media-paper-muted: #574F45;
+  --media-paper-border: #DDD5C6;
+  --media-paper-hover: #EFE9DC;
 }
 
 /* ============================================================================
@@ -381,6 +457,27 @@ html[data-orca-prism="1"] [data-terminal-tab-id] .terminal.xterm,
 html[data-orca-prism="1"] [data-terminal-tab-id] .xterm-viewport,
 html[data-orca-prism="1"] [data-terminal-tab-id] .xterm-scrollable-element {
   background-color: transparent !important;
+}
+
+/* Real Orca v1.4.295 split terminal inactive pane status pills (Needs input / Failed) — synchronized WCAG AA contrast without leaking into .plugin-security-chrome */
+html[data-orca-prism="1"] .pane-title-status-pill[data-tone="warning"]:not(.plugin-security-chrome *) {
+  color: var(--op-warning-text);
+  background: var(--op-warning-bg);
+  border-color: var(--op-warning-border);
+}
+
+html[data-orca-prism="1"] .pane-title-status-pill[data-tone="warning"]:not(.plugin-security-chrome *) .pane-title-status-pill-dot {
+  background: var(--op-warning);
+}
+
+html[data-orca-prism="1"] .pane-title-status-pill[data-tone="danger"]:not(.plugin-security-chrome *) {
+  color: var(--op-danger);
+  background: var(--op-danger-bg);
+  border-color: var(--op-danger-border);
+}
+
+html[data-orca-prism="1"] .pane-title-status-pill[data-tone="danger"]:not(.plugin-security-chrome *) .pane-title-status-pill-dot {
+  background: var(--op-danger);
 }
 
 /* Real Orca v1.4.294 [data-shell-card] opaque frame & workspace pseudo-backdrop shattering (dual-compat with v1.4.287) */
@@ -488,7 +585,16 @@ html[data-orca-prism="1"] [data-shell-card] [data-creation-tab-strip] {
   border-bottom: 1px solid var(--op-hairline) !important;
 }
 
-/* v1.4.294 sticky active tab dock backing matches translucent tab strip */
+/* v1.4.295 pane-matched tab strips ([data-active-chat-surface] / [data-active-terminal-surface]) keep unified translucent glass tokens above host (0,8,0) rules */
+html[data-orca-prism="1"] #root [data-shell-card] .tab-group-canvas :is([data-active-chat-surface], [data-active-terminal-surface]) > [data-tab-group-strip-id],
+html[data-orca-prism="1"] #root [data-shell-card] [data-tab-group-strip-id] {
+  background-color: var(--op-tab-bar) !important;
+  --tab-active-base: var(--op-tab-bar);
+  --tab-active: var(--op-tab-active);
+  --strip-bg-unfocused-group: var(--op-shell-bg);
+}
+
+/* v1.4.294-v1.4.295 sticky active tab dock backing matches translucent tab strip */
 html[data-orca-prism="1"] [data-shell-card] .terminal-tab-strip > [data-active-tab-dock] {
   --tab-dock-fill: var(--op-tab-bar);
 }
@@ -502,7 +608,7 @@ html[data-orca-prism="1"] .bg-tab-bar .tab-active {
   box-shadow: inset 0 -2px 0 var(--op-accent);
 }
 
-/* v1.4.294 rounded pill tab active treatment (clean pill framing, no square bottom bar artifact) */
+/* v1.4.294-v1.4.295 rounded pill tab active treatment (clean pill framing, no square bottom bar artifact) */
 html[data-orca-prism="1"] [data-tab-group-strip-id]:not(.bg-tab-bar) [data-testid="sortable-tab"][data-active="true"],
 html[data-orca-prism="1"] [data-shell-card] [data-creation-tab-strip] > [data-creation-tab] {
   background-color: var(--op-tab-active) !important;
@@ -510,7 +616,8 @@ html[data-orca-prism="1"] [data-shell-card] [data-creation-tab-strip] > [data-cr
   box-shadow: inset 0 1px 0 var(--op-specular-top);
 }
 
-html[data-orca-prism="1"] [data-tab-group-strip-id]:not(.bg-tab-bar)[data-unfocused-split-group] [data-testid="sortable-tab"][data-active="true"] {
+html[data-orca-prism="1"] [data-tab-group-strip-id]:not(.bg-tab-bar)[data-unfocused-split-group] [data-testid="sortable-tab"][data-active="true"],
+html[data-orca-prism="1"] [data-unfocused-split-group] [data-tab-group-strip-id]:not(.bg-tab-bar) [data-testid="sortable-tab"][data-active="true"] {
   background-color: var(--op-shell-bg) !important;
   border: 1px solid var(--op-hairline);
 }
@@ -588,15 +695,16 @@ html[data-orca-prism="1"] .monaco-editor .monaco-editor-background {
  * Opaque Modal / Menu / HoverCard / Popover / Tooltip Protection (P2-3 + Issue #1)
  * Dialogs, menus, hover cards, popovers & tooltips stay solid and theme-synchronized;
  * .plugin-security-chrome remains 100% untouched.
- * Preserves v1.4.294 image-annotation dark media canvas (.bg-media-canvas) and avoids double-boxing
- * nested [role="listbox"] inside popovers / redesigned left-rail agent & model pickers.
+ * Preserves v1.4.294 dark media canvas (.bg-media-canvas) AND v1.4.295 transparent full-window media
+ * viewer surfaces (.bg-transparent / .text-media-canvas-foreground / .bg-media-surface) over the host scrim,
+ * and avoids double-boxing nested [role="listbox"] inside popovers / redesigned left-rail agent & model pickers.
  * ============================================================================ */
 
-html[data-orca-prism="1"] [role="dialog"]:not(.plugin-security-chrome):not(:has(.plugin-security-chrome)):not(.bg-media-canvas):not(:has(.bg-media-canvas)),
+html[data-orca-prism="1"] [role="dialog"]:not(.plugin-security-chrome):not(:has(.plugin-security-chrome)):not(.bg-media-canvas):not(:has(.bg-media-canvas)):not(.bg-transparent):not(.text-media-canvas-foreground):not([data-native-chat-copy-image-src]):not(:has(.bg-media-surface)),
 html[data-orca-prism="1"] [role="alertdialog"]:not(.plugin-security-chrome):not(:has(.plugin-security-chrome)),
 html[data-orca-prism="1"] [role="menu"]:not(.plugin-security-chrome),
 html[data-orca-prism="1"] [role="listbox"]:not(.plugin-security-chrome):not([data-worktree-sidebar]):not([data-app-left-column] *):not([data-radix-popper-content-wrapper] *):not([role="dialog"] *):not([data-agent-launch-picker] *),
-html[data-orca-prism="1"] [data-radix-popper-content-wrapper] > :not(.plugin-security-chrome):not(:has(.plugin-security-chrome)):not(.bg-media-canvas):not(:has(.bg-media-canvas)) {
+html[data-orca-prism="1"] [data-radix-popper-content-wrapper] > :not(.plugin-security-chrome):not(:has(.plugin-security-chrome)):not(.bg-media-canvas):not(:has(.bg-media-canvas)):not(.bg-transparent):not(:has(.bg-media-surface)) {
   background-color: var(--op-modal-solid);
   color: var(--op-fg);
   border: 1px solid var(--op-hairline);
