@@ -233,7 +233,7 @@
       displayName: 'DeepSeek',
       shortBadge: 'DS',
       regex: /deepseek|(?:^|[^a-z0-9])ds[-_.\s/:]?(?:r1|v[234]|chat|coder|reasoner)(?:$|[^a-z0-9])/i,
-      agentHintRegex: /\b(?:deepseek|ds)\b/i,
+      agentHintRegex: /\b(?:deepseek|reasonix|dsh|ds)\b/i,
       crystalShape: 'Deep-ocean droplet + concentric ripple arc',
       shimmerStyle: 'ripplePulse',
       trailStyle: 'oceanSplashSand',

@@ -155,14 +155,69 @@
   // 2. Hash-, Bundler- (Rollup v1.4.287 + Rolldown v1.4.294) & Minifier-Resilient Live Zustand Store Discovery
   // ============================================================================
 
-  function resolveModuleHref(rawHref, doc, win) {
-    if (!rawHref) return null;
+  const MAX_TIER4_STORE_CANDIDATES = 16;
+  const MAX_STORE_IMPORT_ATTEMPTS = 24;
+  const DISALLOWED_MODULE_SCHEME_RE = /^\s*(?:data|blob|javascript|vbscript|about|chrome|chrome-extension|devtools|ws|wss|ftp):/i;
+
+  function normalizeFilePathname(pathname) {
+    let decoded;
     try {
-      const base = doc?.baseURI || win?.location?.href || 'file:///';
-      return new URL(rawHref, base).href;
+      decoded = decodeURIComponent(String(pathname || ''));
     } catch {
-      return String(rawHref);
+      return null;
     }
+    if (!decoded || decoded.includes('\0') || decoded.includes('\\')) return null;
+    if (/(?:^|\/)\.\.(?:\/|$)/.test(decoded)) return null;
+    // Lowercase only Windows drive letter (/C:/ -> /c:/) while preserving path case sensitivity elsewhere
+    return decoded.replace(/^\/([A-Z]):\//, (_, d) => `/${d.toLowerCase()}:/`);
+  }
+
+  function parseTrustedBaseUrl(doc, win) {
+    const rawBase = String(doc?.baseURI || win?.location?.href || '').trim();
+    if (!rawBase) return null;
+    let baseUrl;
+    try {
+      baseUrl = new URL(rawBase);
+    } catch {
+      return null;
+    }
+    if (baseUrl.protocol !== 'file:' && baseUrl.protocol !== 'http:' && baseUrl.protocol !== 'https:') {
+      return null;
+    }
+    return baseUrl;
+  }
+
+  function resolveModuleHref(rawHref, doc, win) {
+    if (typeof rawHref !== 'string') return null;
+    const trimmed = rawHref.trim();
+    if (!trimmed || DISALLOWED_MODULE_SCHEME_RE.test(trimmed)) return null;
+
+    const baseUrl = parseTrustedBaseUrl(doc, win);
+    if (!baseUrl) return null;
+
+    let resolved;
+    try {
+      resolved = new URL(trimmed, baseUrl);
+    } catch {
+      return null;
+    }
+
+    if (baseUrl.protocol === 'file:') {
+      if (resolved.protocol !== 'file:') return null;
+      // Reject remote SMB/UNC file hosts or mismatched hostnames
+      if (String(resolved.host || '').toLowerCase() !== String(baseUrl.host || '').toLowerCase()) return null;
+      const basePath = normalizeFilePathname(baseUrl.pathname);
+      const resolvedPath = normalizeFilePathname(resolved.pathname);
+      if (!basePath || !resolvedPath) return null;
+      const baseDir = basePath.endsWith('/') ? basePath : basePath.slice(0, basePath.lastIndexOf('/') + 1);
+      if (!baseDir || !resolvedPath.startsWith(baseDir)) return null;
+      return resolved.href;
+    }
+
+    // http: / https: — require exact same protocol & origin
+    if (resolved.protocol !== baseUrl.protocol) return null;
+    if (resolved.origin !== baseUrl.origin) return null;
+    return resolved.href;
   }
 
   function classifyStoreChunkTier(url) {
@@ -174,7 +229,7 @@
     if (/(?:^|\/)(?:client|index|App)-[A-Za-z0-9_-]+\.m?js(?:\?|$)/i.test(s)) return 2;
     // Tier 3: Other store-* chunks
     if (/(?:^|\/)store-[A-Za-z0-9_-]+\.m?js(?:\?|$)/i.test(s)) return 3;
-    // Tier 4: General preloaded JS fallback (skip runtime-only stubs)
+    // Tier 4: Tightly bounded local renderer asset fallback (skip runtime-only stubs)
     if (/(?:^|\/)rolldown-runtime-/i.test(s)) return 0;
     return 4;
   }
@@ -187,6 +242,7 @@
       if (!resolved || seen.has(resolved)) return;
       const tier = classifyStoreChunkTier(resolved);
       if (!tier) return;
+      if (tier === 4 && buckets[4].length >= MAX_TIER4_STORE_CANDIDATES) return;
       seen.add(resolved);
       buckets[tier].push(resolved);
     };
@@ -229,7 +285,7 @@
       }
     }
 
-    return [...buckets[1], ...buckets[2], ...buckets[3], ...buckets[4]];
+    return [...buckets[1], ...buckets[2], ...buckets[3], ...buckets[4]].slice(0, MAX_STORE_IMPORT_ATTEMPTS);
   }
 
   function findStoreUrlInDocument(doc, win) {
@@ -263,20 +319,21 @@
       return win.__store;
     }
 
-    const candidateUrls = opts.storeUrl
+    const rawCandidates = opts.storeUrl
       ? [opts.storeUrl]
       : findStoreCandidateUrlsInDocument(doc, win);
-    if (!candidateUrls.length) return null;
+    if (!rawCandidates.length) return null;
 
-    const maxAttempts = Math.min(candidateUrls.length, 600);
+    const maxAttempts = Math.min(rawCandidates.length, MAX_STORE_IMPORT_ATTEMPTS);
     for (let i = 0; i < maxAttempts; i += 1) {
-      const url = candidateUrls[i];
+      const safeUrl = resolveModuleHref(rawCandidates[i], doc, win);
+      if (!safeUrl) continue;
       let mod = null;
       try {
         if (isFn(opts.importModule)) {
-          mod = await opts.importModule(url);
+          mod = await opts.importModule(safeUrl);
         } else {
-          mod = await import(/* @vite-ignore */ url);
+          mod = await import(/* @vite-ignore */ safeUrl);
         }
       } catch {
         continue;
@@ -4507,6 +4564,7 @@
     resolveAgentSpecies,
     shouldIgnoreAgentStatusPacket,
     extractExplicitAgentState,
+    resolveModuleHref,
     findStoreUrlInDocument,
     findStoreCandidateUrlsInDocument,
     acquireOrcaAppStore,

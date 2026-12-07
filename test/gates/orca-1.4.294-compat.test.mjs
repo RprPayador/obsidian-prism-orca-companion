@@ -16,6 +16,10 @@ const ROOT = path.resolve(import.meta.dirname, '..', '..');
 const selectorsMod = require(path.join(ROOT, 'src', 'compat', 'orca-selectors.cjs'));
 const bridgeMod = require(path.join(ROOT, 'src', 'runtime', 'orca-orca-bridge.js'));
 const terrainMod = require(path.join(ROOT, 'src', 'runtime', 'orca-terrain-physics.js'));
+const lifecycleMod = require(path.join(ROOT, 'src', 'runtime', 'orca-lifecycle-fsm.js'));
+const directorMod = require(path.join(ROOT, 'src', 'runtime', 'orca-behavior-director.js'));
+const insigniaMod = require(path.join(ROOT, 'src', 'runtime', 'orca-model-insignia.js'));
+const stageMod = require(path.join(ROOT, 'src', 'runtime', 'orca-ecosystem-stage.js'));
 const settingsUiMod = require(path.join(ROOT, 'src', 'runtime', 'orca-settings-ui.js'));
 const bundleMod = require(path.join(ROOT, 'src', 'runtime', 'orca-companion-bundle.cjs'));
 
@@ -316,6 +320,13 @@ test('Gate 19.2: orca-glass.css shatters v1.4.294 opaque shell-card, preserves r
   assert.ok(clean.includes('[data-creation-surface]'), 'Must shatter opaque [data-creation-surface]');
   assert.ok(clean.includes('[data-settings-card]'), 'Must style translucent v1.4.294 [data-settings-card]');
   assert.ok(clean.includes('.terminal-pane-root'), 'Must shatter opaque v1.4.294 .terminal-pane-root');
+  assert.ok(
+    clean.includes('[data-terminal-tab-id]:not([data-terminal-chat-pane]):not(.terminal-pane-root)'),
+    'v1.4.287 terminal rule must exclude v1.4.294 .terminal-pane-root to avoid specificity collision'
+  );
+  const chatCanvasIdx = clean.indexOf('[data-terminal-tab-id]:not([data-terminal-chat-pane]):not(.terminal-pane-root)');
+  const paneRootIdx = clean.indexOf('[data-terminal-tab-id].terminal-pane-root');
+  assert.ok(paneRootIdx > chatCanvasIdx && chatCanvasIdx >= 0, '[data-terminal-tab-id].terminal-pane-root transparent rule must come after non-root terminal rule');
 
   // Rounded pill tabs (v1.4.294) + classic square tabs (v1.4.287) coexistence
   assert.ok(clean.includes('[data-tab-group-strip-id]'), 'Must style v1.4.294 [data-tab-group-strip-id]');
@@ -323,7 +334,10 @@ test('Gate 19.2: orca-glass.css shatters v1.4.294 opaque shell-card, preserves r
   assert.ok(clean.includes('[data-tab-group-strip-id]:not(.bg-tab-bar) [data-testid="sortable-tab"][data-active="true"]'), 'Must style v1.4.294 rounded pill active tab');
   assert.ok(clean.includes('.bg-tab-bar [data-active="true"]'), 'Must preserve v1.4.287 .bg-tab-bar active tab rule');
 
-  // Collapsible auto-hide App Rail legibility protection
+  // Collapsible auto-hide App Rail legibility protection & descendant :has([data-app-rail-auto-hide])
+  assert.equal(clean.includes(':has(> [data-app-rail-auto-hide])'), false, 'Must NOT use overly strict direct-child :has(> [data-app-rail-auto-hide])');
+  assert.ok(clean.includes('[data-app-left-column]:has([data-app-rail-auto-hide])'), 'Must use descendant :has([data-app-rail-auto-hide]) for nested AppShellLeftColumn');
+  assert.ok(clean.includes('border-right-width: 0 !important'), 'Collapsed auto-hide column must clear border-right-width to 0px');
   assert.ok(clean.includes(':not([data-app-rail-auto-hide] *)'), 'Must exclude auto-hide rail from transparent left-column reset');
   assert.ok(clean.includes('[data-app-rail-auto-hide] > nav'), 'Must give peeking auto-hide rail crisp opaque surface');
 
@@ -391,6 +405,75 @@ test('Gate 19.3: Bundler-resilient acquireOrcaAppStore works on v1.4.287 Rollup 
       importModule: async (url) => (url.includes('workspace-state-Z99.js') ? { useAppStore: validStore } : {}),
     });
     assert.equal(got, validStore, 'Tier 4 fallback scan must still find valid Zustand store');
+  }
+
+  // Case D: Strict security guard — reject cross-origin, data:, blob:, javascript:, UNC file://, path traversal & malformed URLs
+  {
+    const { doc, win, head, mkEl } = createDomTree();
+    const untrusted = [
+      'https://evil.example/assets/store-pwn.js',
+      'http://attacker.local/assets/client-bad.js',
+      'data:text/javascript,export const x=1',
+      'blob:file:///1234-5678',
+      'javascript:alert(1)',
+      'file://remote-share/assets/store-unc.js',
+      '../../outside/store-escape.js',
+      './assets/%2e%2e/%2e%2e/store-encoded.js',
+      'http://[::1',
+    ];
+    for (const bad of untrusted) {
+      assert.equal(bridgeMod.resolveModuleHref(bad, doc, win), null, `Must reject untrusted URL: ${bad}`);
+      head.appendChild(mkEl('link', null, { rel: 'modulepreload', href: bad }));
+    }
+    // Add legitimate local Rolldown client chunk AFTER all untrusted entries
+    head.appendChild(mkEl('link', null, { rel: 'modulepreload', href: './assets/client-REAL99.js' }));
+
+    // Add 420 local performance entries to verify Tier 4 & total candidate cap
+    const perfEntries = [];
+    for (let i = 0; i < 420; i += 1) {
+      perfEntries.push({ name: `file:///C:/orca/app/out/renderer/assets/chunk-${String(i).padStart(3, '0')}.js` });
+    }
+    perfEntries.push({ name: 'https://evil.example/assets/store-perf-pwn.js' });
+    win.performance = { getEntriesByType: () => perfEntries };
+
+    const candidates = bridgeMod.findStoreCandidateUrlsInDocument(doc, win);
+    assert.ok(candidates.length >= 1 && candidates.length <= 24, `Candidates must be tightly bounded <=24, got ${candidates.length}`);
+    assert.ok(candidates[0].endsWith('/assets/client-REAL99.js'), `Trusted client chunk must rank first, got ${candidates[0]}`);
+    for (const c of candidates) {
+      assert.ok(c.startsWith('file:///C:/orca/app/out/renderer/'), `Every candidate must stay inside local renderer root: ${c}`);
+    }
+
+    // acquireOrcaAppStore must NEVER attempt untrusted URL even when passed via storeUrl
+    const attempted = [];
+    const blockedDirect = await bridgeMod.acquireOrcaAppStore({
+      document: doc,
+      window: win,
+      storeUrl: 'https://evil.example/assets/store-pwn.js',
+      importModule: async (url) => { attempted.push(url); return { useAppStore: validStore }; },
+    });
+    assert.equal(blockedDirect, null, 'Explicit cross-origin storeUrl must be rejected before import()');
+    assert.equal(attempted.length, 0);
+
+    // Exhaustive failed scan with 420 perf entries must still stay <= 24 import attempts
+    const failedAttempts = [];
+    const noneFound = await bridgeMod.acquireOrcaAppStore({
+      document: doc,
+      window: win,
+      importModule: async (url) => { failedAttempts.push(url); return {}; },
+    });
+    assert.equal(noneFound, null);
+    assert.ok(failedAttempts.length <= 24, `Import attempts must stay strictly bounded <=24, got ${failedAttempts.length}`);
+
+    // Same-origin HTTP dev server allowed, cross-origin rejected
+    const httpEnv = createDomTree();
+    httpEnv.doc.baseURI = 'http://127.0.0.1:5173/index.html';
+    httpEnv.win.location = { href: 'http://127.0.0.1:5173/index.html' };
+    assert.equal(
+      bridgeMod.resolveModuleHref('./assets/client-dev.js', httpEnv.doc, httpEnv.win),
+      'http://127.0.0.1:5173/assets/client-dev.js'
+    );
+    assert.equal(bridgeMod.resolveModuleHref('http://evil.example/assets/store-x.js', httpEnv.doc, httpEnv.win), null);
+    assert.equal(bridgeMod.resolveModuleHref('https://127.0.0.1:5173/assets/store-x.js', httpEnv.doc, httpEnv.win), null);
   }
 });
 
@@ -470,19 +553,28 @@ test('Gate 19.4: Bridge multi-span v1.4.294 composer model label, minimal v2 car
   assert.equal(jumped, true, 'jumpToConversationViaDom must click minimal v2 multi-repo card with folder: prefix');
   assert.equal(v2Surface._clicked, 1);
 
-  // 4) New v1.4.288-v1.4.294 agent species mapping parity
+  // 4) Strict 3-way cross-module species parity (bridge === terrain === behavior-director) + model-insignia family parity
   for (const [agent, expected] of [
     ['gemini', 'cat'],
     ['gemini-cli', 'cat'],
     ['deepseek', 'whale'],
     ['reasonix', 'whale'],
+    ['dsh', 'whale'],
     ['codex', 'dragon'],
+    ['antigravity', 'cat'],
+    ['agy', 'cat'],
     ['claude', 'clawd'],
+    ['openclaude', 'clawd'],
     ['pi', 'pi'],
+    ['omp', 'pi'],
   ]) {
-    assert.equal(bridgeMod.resolveAgentSpecies(agent), expected);
-    assert.equal(terrainMod.resolveAgentSpecies(agent), expected);
+    assert.equal(bridgeMod.resolveAgentSpecies(agent), expected, `bridge.resolveAgentSpecies("${agent}")`);
+    assert.equal(terrainMod.resolveAgentSpecies(agent), expected, `terrain.resolveAgentSpecies("${agent}")`);
+    assert.equal(directorMod.resolveSpecies(agent), expected, `director.resolveSpecies("${agent}")`);
   }
+  assert.equal(insigniaMod.resolveModelFamily('', 'reasonix')?.id, 'deepseek', 'insignia must map reasonix -> deepseek');
+  assert.equal(insigniaMod.resolveModelFamily('', 'dsh')?.id, 'deepseek', 'insignia must map dsh -> deepseek');
+  assert.equal(insigniaMod.resolveModelFamily('', 'gemini-cli')?.id, 'gemini', 'insignia must map gemini-cli -> gemini');
 });
 
 test('Gate 19.5: Terrain physics handles 40px docked App Rail, auto-hide collapsed/peeking rail without wall teleport, rounded tabs & smooth pet reconciliation', () => {
@@ -494,21 +586,35 @@ test('Gate 19.5: Terrain physics handles 40px docked App Rail, auto-hide collaps
 
     const leftW = mode === 'expanded' ? 320 : mode === 'docked40' ? 40 : 0;
     const leftCol = mkEl('div', makeRect(0, 0, leftW, 976), { 'data-app-left-column': '' });
+    // Mirror real v1.4.294 AppShellLeftColumn.tsx nesting: left-column -> app-rail wrapper -> AppRailFrame [data-app-rail-auto-hide] -> nav
+    const railSlot = mkEl('div', makeRect(0, 0, mode === 'expanded' || mode === 'docked40' ? 40 : 0, 976), {}, 'flex min-h-0 shrink-0 flex-col');
+    const railHeaderSpacer = mkEl('div', makeRect(0, 0, mode === 'expanded' || mode === 'docked40' ? 40 : 0, 36));
+    railSlot.appendChild(railHeaderSpacer);
     if (mode === 'autohide-hidden' || mode === 'autohide-peeking') {
-      const autoHide = mkEl('div', makeRect(0, 0, 0, 976), {
+      const autoHide = mkEl('div', makeRect(0, 36, 0, 940), {
         'data-app-rail-auto-hide': mode === 'autohide-peeking' ? 'peeking' : 'hidden',
       });
       const floatNav = mkEl('nav', makeRect(6, 42, 48, 920), {}, 'bg-worktree-sidebar');
       autoHide.appendChild(floatNav);
-      leftCol.appendChild(autoHide);
+      railSlot.appendChild(autoHide);
     } else {
+      const railFrame = mkEl('div', makeRect(0, 36, 40, 940));
       const dockedNav = mkEl('nav', makeRect(0, 36, 40, 940), {}, 'bg-worktree-sidebar');
-      leftCol.appendChild(dockedNav);
-      if (mode === 'expanded') {
-        const wtCont = mkEl('div', makeRect(40, 36, 280, 940), { 'data-worktree-sidebar-container': '' }, 'bg-worktree-sidebar');
-        leftCol.appendChild(wtCont);
-      }
+      railFrame.appendChild(dockedNav);
+      railSlot.appendChild(railFrame);
     }
+    leftCol.appendChild(railSlot);
+    const listWrap = mkEl(
+      'div',
+      makeRect(40, 36, mode === 'expanded' ? 280 : 0, 940),
+      { 'data-left-column-list': '' },
+      mode === 'expanded' ? 'flex min-h-0 shrink-0' : 'flex min-h-0 shrink-0 w-0'
+    );
+    if (mode === 'expanded') {
+      const wtCont = mkEl('div', makeRect(40, 36, 280, 940), { 'data-worktree-sidebar-container': '' }, 'bg-worktree-sidebar');
+      listWrap.appendChild(wtCont);
+    }
+    leftCol.appendChild(listWrap);
     frame.appendChild(leftCol);
 
     const wsX = leftW;
@@ -658,4 +764,176 @@ test('Gate 19.6: Settings UI mounts cleanly on v1.4.294 [data-settings-card], un
   for (const [rel, expectedSha] of frozen) {
     assert.equal(sha256File(path.join(ROOT, rel)), expectedSha, `Frozen SHA-256 mismatch for ${rel}`);
   }
+});
+
+test('Gate 19.7: Ecosystem stage subtree attributeFilter observer detects live Docked -> Auto-Hide -> Peeking -> Hidden transitions on nested grandchild AppRailFrame & disconnects cleanly', () => {
+  const env = createDomTree(1600, 1000);
+  const { doc, win, body, mkEl } = env;
+
+  // Real-semantics MutationObserver tracker supporting subtree + attributeFilter
+  const registeredMos = [];
+  class TrackingMutationObserver {
+    constructor(cb) {
+      this._cb = cb;
+      this._obs = [];
+      this.disconnected = false;
+      registeredMos.push(this);
+    }
+    observe(target, opts = {}) {
+      this.disconnected = false;
+      this._obs.push({ target, opts });
+    }
+    disconnect() {
+      this.disconnected = true;
+      this._obs = [];
+    }
+    _notify(rec) {
+      if (this.disconnected) return;
+      for (const { target, opts } of this._obs) {
+        if (rec.type === 'attributes' && opts.attributes) {
+          if (Array.isArray(opts.attributeFilter) && !opts.attributeFilter.includes(rec.attributeName)) continue;
+          let isMatch = rec.target === target;
+          if (!isMatch && opts.subtree) {
+            let cur = rec.target?.parentNode;
+            while (cur) {
+              if (cur === target) { isMatch = true; break; }
+              cur = cur.parentNode;
+            }
+          }
+          if (isMatch) { this._cb([rec], this); return; }
+        }
+      }
+    }
+  }
+  const emitAttrMutation = (target, attributeName) => {
+    for (const mo of registeredMos) mo._notify({ type: 'attributes', target, attributeName });
+  };
+
+  // Virtual timers so fast 16ms terrain rebuilds are deterministic and synchronous
+  const pendingTimers = new Map();
+  let timerSeq = 1;
+  win.setTimeout = (fn) => { const id = timerSeq++; pendingTimers.set(id, fn); return id; };
+  win.clearTimeout = (id) => { pendingTimers.delete(id); };
+  win.requestAnimationFrame = () => 1;
+  win.cancelAnimationFrame = () => {};
+  win.MutationObserver = TrackingMutationObserver;
+  win.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+  win.performance = { now: () => 1000 };
+  const flushTimers = () => {
+    const batch = [...pendingTimers.entries()];
+    pendingTimers.clear();
+    for (const [, fn] of batch) fn();
+  };
+
+  // Provide minimal 2D canvas context so mountOrcaEcosystemStage boots completely
+  const origCreateEl = doc.createElement;
+  doc.createElement = (tag) => {
+    const el = origCreateEl(tag);
+    if (String(tag).toLowerCase() === 'canvas') {
+      el.width = 1600;
+      el.height = 1000;
+      el.getContext = () => ({
+        clearRect() {}, fillRect() {}, strokeRect() {}, drawImage() {},
+        save() {}, restore() {}, translate() {}, scale() {}, rotate() {},
+        beginPath() {}, moveTo() {}, lineTo() {}, quadraticCurveTo() {}, arc() {}, closePath() {},
+        stroke() {}, fill() {}, setLineDash() {}, setTransform() {},
+        measureText: (t) => ({ width: String(t || '').length * 7 }), fillText() {},
+      });
+    }
+    return el;
+  };
+
+  // Build real nested Docked v1.4.294 AppShellLeftColumn DOM (NO data-app-rail-auto-hide initially!)
+  const rootDiv = mkEl('div', makeRect(0, 0, 1600, 1000), { id: 'root' });
+  const frame = mkEl('div', makeRect(0, 0, 1600, 976), { 'data-shell-card': '' }, 'app-shell-frame');
+  const leftCol = mkEl('div', makeRect(0, 0, 40, 976), { 'data-app-left-column': '' });
+  const railSlot = mkEl('div', makeRect(0, 0, 40, 976));
+  const railFrame = mkEl('div', makeRect(0, 36, 40, 940)); // Grandchild of leftCol!
+  const nav = mkEl('nav', makeRect(0, 36, 40, 940), {}, 'bg-worktree-sidebar');
+  railFrame.appendChild(nav);
+  railSlot.appendChild(railFrame);
+  leftCol.appendChild(railSlot);
+  const ws = mkEl('main', makeRect(40, 0, 1560, 976), { 'data-workspace-shell-content': '' });
+  const statusBar = mkEl('footer', makeRect(0, 976, 1600, 24), { 'data-orca-status-bar': '' });
+  frame.appendChild(leftCol);
+  frame.appendChild(ws);
+  rootDiv.appendChild(frame);
+  rootDiv.appendChild(statusBar);
+  body.appendChild(rootDiv);
+
+  const stage = stageMod.mountOrcaEcosystemStage({
+    document: doc,
+    window: win,
+    dockMode: 'ecosystem',
+    disableLiveBridge: true,
+    terrainPhysics: terrainMod,
+    lifecycleMod,
+    behaviorDirector: directorMod,
+    insignia: insigniaMod,
+  });
+
+  try {
+    const rb0 = stage.getMetrics().terrainRebuilds;
+    assert.ok(rb0 >= 1, 'Initial terrain build must complete on mount');
+    assert.ok(
+      stage.getTerrain().walls.some((w) => w.id === 'wall:left-sidebar' && w.x1 === 40),
+      'Initial Docked 40px rail must have wall:left-sidebar at x=40'
+    );
+    assert.ok(
+      registeredMos.some((mo) => !mo.disconnected && mo._obs.some((o) => o.opts.subtree === true && o.opts.attributeFilter?.includes('data-app-rail-auto-hide'))),
+      'Subtree attributeFilter observer for data-app-rail-auto-hide must attach immediately in Docked mode'
+    );
+
+    // Transition 1: Docked -> Auto-Hide Hidden (in-place attribute add on grandchild, 0 childList change on leftCol!)
+    leftCol._rect = makeRect(0, 0, 0, 976);
+    railFrame._rect = makeRect(0, 36, 0, 940);
+    nav._rect = makeRect(-58, 42, 48, 920);
+    railFrame.setAttribute('data-app-rail-auto-hide', 'hidden');
+    emitAttrMutation(railFrame, 'data-app-rail-auto-hide');
+    flushTimers();
+    const rb1 = stage.getMetrics().terrainRebuilds;
+    assert.ok(rb1 > rb0, `Docked -> Auto-Hide Hidden must trigger terrain rebuild (${rb0} -> ${rb1})`);
+    assert.equal(
+      stage.getTerrain().walls.some((w) => w.id === 'wall:left-sidebar'),
+      false,
+      'Auto-hidden rail must clear wall:left-sidebar'
+    );
+
+    assert.equal(stage.getTerrain().leftSidebarCollapsed, true, 'Auto-hidden rail must set leftSidebarCollapsed=true');
+    assert.equal(stage.getTerrain().exclusionCount, 0, 'Hidden rail must have 0 modal exclusions');
+
+    // Transition 2: Hidden -> Peeking
+    nav._rect = makeRect(6, 42, 48, 920);
+    railFrame.setAttribute('data-app-rail-auto-hide', 'peeking');
+    emitAttrMutation(railFrame, 'data-app-rail-auto-hide');
+    flushTimers();
+    const rb2 = stage.getMetrics().terrainRebuilds;
+    assert.ok(rb2 > rb1, `Hidden -> Peeking must trigger terrain rebuild (${rb1} -> ${rb2})`);
+    assert.equal(
+      stage.getTerrain().walls.some((w) => w.id === 'wall:left-sidebar'),
+      false,
+      'Peeking rail must NOT teleport wall:left-sidebar'
+    );
+    assert.ok(stage.getTerrain().exclusionCount >= 1, 'Peeking rail must register modal exclusion on stage terrain');
+
+    // Transition 3: Peeking -> Hidden
+    nav._rect = makeRect(-58, 42, 48, 920);
+    railFrame.setAttribute('data-app-rail-auto-hide', 'hidden');
+    emitAttrMutation(railFrame, 'data-app-rail-auto-hide');
+    flushTimers();
+    const rb3 = stage.getMetrics().terrainRebuilds;
+    assert.ok(rb3 > rb2, `Peeking -> Hidden must trigger terrain rebuild (${rb2} -> ${rb3})`);
+    assert.equal(stage.getTerrain().exclusionCount, 0, 'Returning to hidden must clear peeking modal exclusion');
+  } finally {
+    stage.dispose();
+  }
+
+  // Zero leaked observers after dispose()
+  const activeAfterDispose = registeredMos.filter((mo) => !mo.disconnected).length;
+  assert.equal(activeAfterDispose, 0, 'dispose() must cleanly disconnect all MutationObservers');
+  const rbBeforeAfterDispose = stage.getMetrics().terrainRebuilds;
+  railFrame.setAttribute('data-app-rail-auto-hide', 'peeking');
+  emitAttrMutation(railFrame, 'data-app-rail-auto-hide');
+  flushTimers();
+  assert.equal(stage.getMetrics().terrainRebuilds, rbBeforeAfterDispose, 'No rebuilds allowed after dispose()');
 });

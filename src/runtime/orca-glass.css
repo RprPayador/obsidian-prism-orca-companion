@@ -280,11 +280,13 @@ html[data-orca-prism="1"] [data-room-overlay-tab-id] {
   background-color: transparent !important;
 }
 
-/* Real Orca terminal tab wrappers (when Orca terminalBackgroundOpacity < 1 or transparent xterm is active) */
-html[data-orca-prism="1"] [data-terminal-tab-id]:not([data-terminal-chat-pane]) {
+/* Real Orca terminal tab wrappers (v1.4.287 uses data-terminal-tab-id without .terminal-pane-root;
+ * v1.4.294 adds .terminal-pane-root over [data-tab-group-body-id], which already paints var(--op-chat-canvas)) */
+html[data-orca-prism="1"] [data-terminal-tab-id]:not([data-terminal-chat-pane]):not(.terminal-pane-root) {
   background-color: var(--op-chat-canvas) !important;
 }
 
+html[data-orca-prism="1"] [data-terminal-tab-id].terminal-pane-root,
 html[data-orca-prism="1"] .terminal-pane-root,
 html[data-orca-prism="1"] .terminal-pane-root.has-multiple-panes:not([data-pane-zoomed]) .pane,
 html[data-orca-prism="1"] [data-terminal-tab-id] .terminal.xterm,
@@ -353,8 +355,10 @@ html[data-orca-prism="1"] [data-app-left-column] {
 }
 
 /* When v1.4.294 App Rail is auto-hidden and worktree sidebar is closed, clear empty 0px column chrome */
-html[data-orca-prism="1"] [data-app-left-column]:has(> [data-app-rail-auto-hide]):not(:has([data-worktree-sidebar-container])) {
+html[data-orca-prism="1"] [data-app-left-column]:has([data-app-rail-auto-hide]):not(:has([data-worktree-sidebar-container])),
+html[data-orca-prism="1"] [data-app-left-column]:has([data-app-rail-auto-hide]):has([data-left-column-list].w-0) {
   background-color: transparent !important;
+  border-right-width: 0 !important;
   border-right-color: transparent !important;
 }
 

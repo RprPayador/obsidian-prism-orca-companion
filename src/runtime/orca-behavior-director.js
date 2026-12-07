@@ -311,9 +311,16 @@
     codex: 'dragon',
     antigravity: 'cat',
     agy: 'cat',
+    gemini: 'cat',
+    'gemini-cli': 'cat',
     pi: 'pi',
+    omp: 'pi',
     claude: 'clawd',
+    'claude-agent-teams': 'clawd',
+    openclaude: 'clawd',
     dsh: 'whale',
+    deepseek: 'whale',
+    reasonix: 'whale',
   });
 
   function resolveSpecies(speciesOrAgent) {
@@ -321,9 +328,10 @@
     if (hasOwn(SPECIES_CATALOG, s)) return s;
     if (hasOwn(AGENT_TO_SPECIES, s)) return AGENT_TO_SPECIES[s];
     if (s.includes('codex') || s.includes('dragon')) return 'dragon';
-    if (s.includes('antigravity') || s.startsWith('agy') || s.includes('cat')) return 'cat';
-    if (s === 'pi' || s.startsWith('pi-') || s.startsWith('pi_')) return 'pi';
-    if (s.includes('dsh') || s.includes('whale')) return 'whale';
+    if (s.includes('antigravity') || s.startsWith('agy') || s.startsWith('gemini') || s.includes('cat')) return 'cat';
+    if (s === 'pi' || s === 'omp' || s.startsWith('pi-') || s.startsWith('pi_') || s.startsWith('omp-')) return 'pi';
+    if (s.includes('claude') || s.includes('clawd')) return 'clawd';
+    if (s.includes('dsh') || s.includes('deepseek') || s.includes('reasonix') || s.includes('whale')) return 'whale';
     return 'clawd';
   }
 

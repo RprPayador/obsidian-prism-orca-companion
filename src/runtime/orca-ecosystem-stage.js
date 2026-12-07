@@ -4476,33 +4476,30 @@
         }
       });
 
-      // v1.4.294 collapsible App Rail & Right Sidebar toggle observer (scoped; zero full-document subtree storm)
+      // v1.4.294 collapsible App Rail & Right Sidebar toggle observer
+      // AppRailFrame keeps its root wrapper mounted as a grandchild of [data-app-left-column] and toggles
+      // data-app-rail-auto-hide in place (never mutating direct childList of leftColEl), so observe
+      // attributeFilter: ['data-app-rail-auto-hide'] directly with subtree:true on the shell container.
       safeTry(() => {
         const leftColEl = safeTry(() => doc.querySelector('[data-app-left-column]'));
         const shellFrameEl = safeTry(() => doc.querySelector('.app-shell-frame, [data-shell-card]'));
-        if (leftColEl || shellFrameEl) {
+        const railAttrTarget = shellFrameEl || leftColEl || safeTry(() => doc.getElementById?.('root')) || null;
+        if (railAttrTarget) {
           const railAttrObserver = new win.MutationObserver(() => {
-            scheduleFastTerrainRebuild();
+            if (!disposed) scheduleFastTerrainRebuild();
           });
-          let observedAutoHideEl = null;
-          const syncAutoHideObserver = () => {
-            const nextAutoHide = safeTry(() => doc.querySelector('[data-app-rail-auto-hide]')) || null;
-            if (nextAutoHide && nextAutoHide !== observedAutoHideEl) {
-              observedAutoHideEl = nextAutoHide;
-              safeTry(() =>
-                railAttrObserver.observe(nextAutoHide, {
-                  attributes: true,
-                  subtree: false,
-                  attributeFilter: ['data-app-rail-auto-hide'],
-                })
-              );
-            }
-          };
-          syncAutoHideObserver();
-
+          safeTry(() =>
+            railAttrObserver.observe(railAttrTarget, {
+              attributes: true,
+              subtree: true,
+              attributeFilter: ['data-app-rail-auto-hide'],
+            })
+          );
+          cleanupFns.push(() => safeTry(() => railAttrObserver.disconnect()));
+        }
+        if (leftColEl || shellFrameEl) {
           const chromeMo = new win.MutationObserver(() => {
-            syncAutoHideObserver();
-            scheduleFastTerrainRebuild();
+            if (!disposed) scheduleFastTerrainRebuild();
           });
           if (leftColEl) {
             safeTry(() => chromeMo.observe(leftColEl, { childList: true, subtree: false }));
@@ -4510,10 +4507,7 @@
           if (shellFrameEl && shellFrameEl !== leftColEl) {
             safeTry(() => chromeMo.observe(shellFrameEl, { childList: true, subtree: false }));
           }
-          cleanupFns.push(() => {
-            safeTry(() => chromeMo.disconnect());
-            safeTry(() => railAttrObserver.disconnect());
-          });
+          cleanupFns.push(() => safeTry(() => chromeMo.disconnect()));
         }
       });
     }
