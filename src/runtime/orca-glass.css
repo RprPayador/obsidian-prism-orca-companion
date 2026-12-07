@@ -299,6 +299,80 @@ html[data-orca-prism="1"][data-orca-prism-theme="alabaster-light"] {
 }
 
 /* ============================================================================
+ * Lotus Pond Background Mode Glass Tuning (All 4 Themes — Zero blur, crisp readability)
+ * Scoped strictly per theme so light themes never inherit dark composer/tab tokens.
+ * ============================================================================ */
+
+html[data-orca-prism="1"][data-orca-prism-bg="lotus-pond"][data-orca-prism-theme="obsidian-dark"] {
+  --op-base-bg: #03071E;
+  --op-chat-canvas: rgba(5, 11, 36, 0.24);
+  --op-shell-bg: rgba(6, 13, 40, 0.30);
+  --op-left-sidebar: rgba(4, 10, 30, 0.64);
+  --op-left-border: rgba(132, 190, 255, 0.14);
+  --op-tab-bar: rgba(4, 10, 30, 0.70);
+  --op-tab-active: rgba(14, 27, 68, 0.86);
+  --op-right-sidebar: rgba(5, 11, 34, 0.68);
+  --op-activity-bar: rgba(4, 9, 28, 0.74);
+  --op-status-bar: rgba(5, 11, 34, 0.70);
+  --op-user-bubble: rgba(17, 32, 74, 0.84);
+  --op-assistant-card: rgba(9, 18, 46, 0.72);
+  --op-code-block: rgba(7, 14, 34, 0.88);
+  --op-inline-code: rgba(17, 32, 70, 0.86);
+  --op-composer: rgba(10, 20, 50, 0.88);
+  --op-hairline: rgba(136, 194, 255, 0.15);
+}
+
+html[data-orca-prism="1"][data-orca-prism-bg="lotus-pond"][data-orca-prism-theme="warm-dark"] {
+  --op-base-bg: #0D0E12;
+  --op-chat-canvas: rgba(16, 17, 22, 0.28);
+  --op-shell-bg: rgba(17, 18, 24, 0.34);
+  --op-left-sidebar: rgba(14, 15, 20, 0.66);
+  --op-left-border: rgba(232, 204, 168, 0.13);
+  --op-tab-bar: rgba(13, 14, 18, 0.72);
+  --op-tab-active: rgba(28, 27, 30, 0.86);
+  --op-right-sidebar: rgba(16, 17, 22, 0.70);
+  --op-activity-bar: rgba(13, 14, 18, 0.74);
+  --op-status-bar: rgba(16, 17, 22, 0.72);
+  --op-assistant-card: rgba(21, 21, 26, 0.72);
+  --op-composer: rgba(25, 24, 28, 0.88);
+  --op-hairline: rgba(232, 204, 168, 0.14);
+}
+
+html[data-orca-prism="1"][data-orca-prism-bg="lotus-pond"][data-orca-prism-theme="crystal-light"] {
+  --op-base-bg: #EAF3FC;
+  --op-chat-canvas: rgba(240, 247, 255, 0.30);
+  --op-shell-bg: rgba(240, 247, 255, 0.40);
+  --op-left-sidebar: rgba(226, 239, 252, 0.66);
+  --op-left-border: rgba(37, 99, 235, 0.14);
+  --op-tab-bar: rgba(224, 238, 252, 0.74);
+  --op-tab-active: rgba(255, 255, 255, 0.90);
+  --op-right-sidebar: rgba(230, 241, 253, 0.70);
+  --op-activity-bar: rgba(222, 236, 250, 0.76);
+  --op-status-bar: rgba(230, 241, 253, 0.74);
+  --op-user-bubble: rgba(255, 255, 255, 0.88);
+  --op-assistant-card: rgba(255, 255, 255, 0.80);
+  --op-composer: rgba(255, 255, 255, 0.92);
+  --op-hairline: rgba(37, 99, 235, 0.14);
+}
+
+html[data-orca-prism="1"][data-orca-prism-bg="lotus-pond"][data-orca-prism-theme="alabaster-light"] {
+  --op-base-bg: #F2F3EC;
+  --op-chat-canvas: rgba(245, 247, 242, 0.32);
+  --op-shell-bg: rgba(245, 247, 242, 0.42);
+  --op-left-sidebar: rgba(232, 239, 233, 0.68);
+  --op-left-border: rgba(68, 114, 100, 0.14);
+  --op-tab-bar: rgba(230, 237, 231, 0.76);
+  --op-tab-active: rgba(255, 255, 255, 0.92);
+  --op-right-sidebar: rgba(235, 241, 236, 0.72);
+  --op-activity-bar: rgba(228, 235, 229, 0.78);
+  --op-status-bar: rgba(235, 241, 236, 0.76);
+  --op-user-bubble: rgba(255, 255, 255, 0.90);
+  --op-assistant-card: rgba(255, 254, 250, 0.82);
+  --op-composer: rgba(255, 255, 255, 0.92);
+  --op-hairline: rgba(68, 114, 100, 0.14);
+}
+
+/* ============================================================================
  * Base Layer & Official Video Suppression (Zero Double-Background GPU Waste)
  * ============================================================================ */
 

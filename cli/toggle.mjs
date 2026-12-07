@@ -12,24 +12,47 @@ const configStore = require(path.join(ROOT_DIR, 'src', 'config', 'companion-conf
 const orcaCdp = require(path.join(ROOT_DIR, 'src', 'cdp', 'orca-cdp.cjs'));
 const bundleMod = require(path.join(ROOT_DIR, 'src', 'runtime', 'orca-companion-bundle.cjs'));
 
+function printHelp() {
+  console.log(`Obsidian Prism Orca Companion — Live Toggle CLI
+
+Usage:
+  node cli/toggle.mjs [options]
+
+Options:
+  --theme <auto|obsidian-dark|crystal-light|warm-dark|alabaster-light>
+  --bg-style <code|lotus-pond>   Switch flowing background style (default: code)
+  --dock <ecosystem|corner-dock|wide-rail|collapsed>
+  --lineup <all5|quad|duo|pi>
+  --render-mode <faithful32|original16>
+  --perf <balanced|eco|quality>
+  --ambient <0..100>
+  --enable | --disable
+  --show-mascots | --hide-mascots
+  --tide | --liftoff | --mood <mood>
+  --port <cdpPort> | --state-dir <dir> | --json | --help`);
+}
+
 function parseArgs(argv) {
   const opts = {
     stateDir: ROOT_DIR,
     port: null,
     json: false,
+    help: false,
     patch: {},
     action: null, // tide | liftoff | mood
     mood: null,
   };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
-    if (a === '--json') opts.json = true;
+    if (a === '--help' || a === '-h') opts.help = true;
+    else if (a === '--json') opts.json = true;
     else if (a === '--state-dir' && argv[i + 1]) opts.stateDir = path.resolve(argv[++i]);
     else if (a === '--port' && argv[i + 1]) {
       const p = parseInt(argv[++i], 10);
       opts.port = Number.isFinite(p) ? p : null;
     }
     else if (a === '--theme' && argv[i + 1]) opts.patch.theme = argv[++i];
+    else if (a === '--bg-style' && argv[i + 1]) opts.patch.bgStyle = argv[++i];
     else if (a === '--dock' && argv[i + 1]) opts.patch.dockMode = argv[++i];
     else if (a === '--lineup' && argv[i + 1]) opts.patch.lineup = argv[++i];
     else if (a === '--render-mode' && argv[i + 1]) opts.patch.renderMode = argv[++i];
@@ -85,13 +108,17 @@ export async function runToggle(opts = {}) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(__filename)) {
   const opts = parseArgs(process.argv.slice(2));
+  if (opts.help) {
+    printHelp();
+    process.exit(0);
+  }
   runToggle(opts)
     .then((res) => {
       if (opts.json) {
         console.log(JSON.stringify(res, null, 2));
       } else {
         console.log(`[obsidian-prism-orca-companion] updated config (live pushed=${res.pushedTargets})`);
-        console.log(`  enabled=${res.config.enabled} theme=${res.config.theme} dock=${res.config.dockMode} lineup=${res.config.lineup} render=${res.config.renderMode} perf=${res.config.perfMode}`);
+        console.log(`  enabled=${res.config.enabled} theme=${res.config.theme} bgStyle=${res.config.bgStyle} dock=${res.config.dockMode} lineup=${res.config.lineup} render=${res.config.renderMode} perf=${res.config.perfMode}`);
       }
     })
     .catch((err) => {

@@ -1,0 +1,1574 @@
+// Obsidian Prism — "Lotus Pond" Flowing Water Background Engine (inspired by BSOD Lotus Boat optical water)
+// Pure zero-dependency WebGL2 / WebGL1 single-pass GLSL shader + graceful Canvas2D fallback.
+// Optical layers:
+//   1) Elliptical radial deep-water pool gradient with artistic negative-space corners
+//   2) C1-continuous Snell-refracted diagonal monospace floor text with dual-scale cloud fade & caustic sparkles
+//   3) Deep-water streamlined curved fish silhouettes beneath caustics (gently turn away from click ripples)
+//   4) Strictly single-layer smooth Voronoi (F1 - Smooth F1) rounded pebble caustic web with meniscus linkage
+//   5) Multi-source hairline concentric ripples (ambient pond breath + pointer click/brush + mascot steps)
+//   6) Analytical 4-swell + ripple wave-slope specular sheen & crest shimmer
+//   7) Restrained surface fallen lotus petals (orbital wave drift) & breathing light motes
+// Zero innerHTML writes. 100% clean GL/DOM/timer resource disposal with zero leaks.
+(function (root) {
+  'use strict';
+  const G = root || (typeof globalThis !== 'undefined' ? globalThis : window);
+  if (!G) return;
+
+  const M = Math;
+  const { sin, cos, sqrt, abs, min, max, floor, ceil, round, hypot, atan2, PI } = M;
+  const TAU = PI * 2;
+
+  const MAX_RIPPLES = 8;
+  const MAX_FISH = 5;
+  const MAX_PETALS = 3;
+  const MAX_MOTES = 7;
+  const WAVE_LOOP_SEC = 8.0; // Calm 8.0s periodic wave rhythm matching reference water cadence
+
+  // Exact 4-frequency traveling swells (irrational angular spacing, calm organic ocean-pond breath)
+  const WAVE_SWELLS = Object.freeze([
+    Object.freeze({ dx: 0.882948, dy: 0.469472, k: 2.40, cyc: 2.0, amp: 0.0175 }),
+    Object.freeze({ dx: 0.615661, dy: -0.788011, k: 3.70, cyc: 3.0, amp: 0.0105 }),
+    Object.freeze({ dx: -0.342020, dy: 0.939693, k: 5.40, cyc: 4.0, amp: 0.0052 }),
+    Object.freeze({ dx: -0.766044, dy: -0.642788, k: 7.60, cyc: 5.0, amp: 0.0042 }),
+  ]);
+
+  // Evocative BSOD & serene kernel-pond monospace floor snippets (strictly generic, zero personal info)
+  const POND_TEXT_SNIPPETS = Object.freeze([
+    'A problem has been detected and the pond has paused to preserve calm.',
+    'The reflection seems to be guided by the following module: LOTUSWAVE.SYS',
+    'PAGE_FAULT_IN_NONPAGED_AREA',
+    'If this is the first time you have seen this quiet tide, let the ripples settle.',
+    'If this surface shimmers again, follow these steps:',
+    'Check to make sure every surface wave and caustic lens is smoothly aligned.',
+    'Disable harsh glare options such as noise or visual clutter.',
+    'Checking memory channels across deep sapphire waters...',
+    'Technical information:',
+    '*** STOP: 0x00000050 (0xFD3094C2, 0x00000001, 0xF8BFE617, 0x00000000)',
+    '*** SPCMDCON.SYS - Address FBFE7617 base at FBFE5000, DateStamp 3d6dd67c',
+    'Begin gentle resonance of fluid memory: 0x0000007E (0xC0000005, 0xF8BFE617)',
+    'If quietude continues, drift softly along the midnight horizon.',
+  ]);
+
+  // Four carefully calibrated IDE-grade water palettes (distinct mood, high text readability)
+  const PALETTES = Object.freeze({
+    // Classic BSOD Electric Cobalt-Ultramarine Night Pond (pure R≈G royal cobalt, faithful to reference & dark-calibrated for IDE)
+    'obsidian-dark': Object.freeze({
+      isLight: 0.0,
+      corner: [0.012, 0.020, 0.135],
+      mid: [0.020, 0.056, 0.320],
+      spot: [0.036, 0.118, 0.515],
+      causticA: [0.115, 0.285, 0.780],
+      causticB: [0.245, 0.510, 0.980],
+      ripple: [0.340, 0.660, 1.000],
+      spark: [0.620, 0.860, 1.000],
+      textA: [0.380, 0.500, 0.920],
+      textB: [0.740, 0.830, 1.000],
+      fishA: [0.140, 0.450, 0.950],
+      fishB: [0.072, 0.235, 0.700],
+      petalTip: [0.975, 0.745, 0.855],
+      petalBase: [0.995, 0.945, 0.965],
+      mote: [0.720, 0.915, 1.000],
+      causticGain: 0.56,
+      textGain: 0.34,
+      rippleGain: 0.46,
+      fishAlpha: 0.32,
+      petalAlpha: 0.54,
+      moteGain: 0.52,
+      cssBg: '#030620',
+    }),
+    // Moonlit Ink & Warm Amber Pond
+    'warm-dark': Object.freeze({
+      isLight: 0.0,
+      corner: [0.048, 0.050, 0.068],
+      mid: [0.075, 0.082, 0.114],
+      spot: [0.118, 0.120, 0.154],
+      causticA: [0.390, 0.325, 0.265],
+      causticB: [0.680, 0.500, 0.345],
+      ripple: [0.760, 0.620, 0.465],
+      spark: [0.950, 0.830, 0.665],
+      textA: [0.560, 0.495, 0.425],
+      textB: [0.825, 0.730, 0.605],
+      fishA: [0.470, 0.350, 0.260],
+      fishB: [0.275, 0.250, 0.310],
+      petalTip: [0.955, 0.760, 0.695],
+      petalBase: [0.985, 0.940, 0.895],
+      mote: [0.980, 0.835, 0.585],
+      causticGain: 0.46,
+      textGain: 0.30,
+      rippleGain: 0.40,
+      fishAlpha: 0.28,
+      petalAlpha: 0.48,
+      moteGain: 0.48,
+      cssBg: '#0d0e12',
+    }),
+    // Sunlit Crystal Azure Lotus Pond
+    'crystal-light': Object.freeze({
+      isLight: 1.0,
+      corner: [0.916, 0.950, 0.988],
+      mid: [0.858, 0.918, 0.982],
+      spot: [0.794, 0.888, 0.978],
+      causticA: [0.315, 0.590, 0.905],
+      causticB: [0.992, 0.998, 1.000],
+      ripple: [0.275, 0.545, 0.875],
+      spark: [0.998, 1.000, 1.000],
+      textA: [0.345, 0.500, 0.755],
+      textB: [0.215, 0.390, 0.690],
+      fishA: [0.205, 0.460, 0.835],
+      fishB: [0.310, 0.550, 0.865],
+      petalTip: [0.960, 0.665, 0.775],
+      petalBase: [1.000, 0.960, 0.975],
+      mote: [1.000, 0.985, 0.940],
+      causticGain: 0.76,
+      textGain: 0.30,
+      rippleGain: 0.52,
+      fishAlpha: 0.22,
+      petalAlpha: 0.64,
+      moteGain: 0.45,
+      cssBg: '#eaf3fc',
+    }),
+    // Morning Celadon Porcelain Pond
+    'alabaster-light': Object.freeze({
+      isLight: 1.0,
+      corner: [0.956, 0.942, 0.908],
+      mid: [0.904, 0.930, 0.904],
+      spot: [0.848, 0.906, 0.876],
+      causticA: [0.355, 0.595, 0.540],
+      causticB: [0.998, 0.992, 0.968],
+      ripple: [0.315, 0.550, 0.495],
+      spark: [1.000, 0.994, 0.965],
+      textA: [0.385, 0.505, 0.460],
+      textB: [0.265, 0.415, 0.370],
+      fishA: [0.265, 0.480, 0.435],
+      fishB: [0.395, 0.540, 0.485],
+      petalTip: [0.945, 0.680, 0.725],
+      petalBase: [0.995, 0.965, 0.945],
+      mote: [0.995, 0.940, 0.780],
+      causticGain: 0.72,
+      textGain: 0.28,
+      rippleGain: 0.48,
+      fishAlpha: 0.21,
+      petalAlpha: 0.62,
+      moteGain: 0.42,
+      cssBg: '#f4f0e8',
+    }),
+  });
+
+  const clamp = (v, lo, hi) => max(lo, min(hi, v));
+  const isFn = (v) => typeof v === 'function';
+  const safeTry = (fn) => { try { return fn(); } catch { return undefined; } };
+
+  function resolvePalette(themeKey) {
+    return Object.prototype.hasOwnProperty.call(PALETTES, themeKey) ? PALETTES[themeKey] : PALETTES['obsidian-dark'];
+  }
+
+  // Analytical evaluation of the shared 4-swell water field (height, gradient, orbital drift)
+  function evalWaterWave(wx, wy, phase) {
+    let z = 0;
+    let dzdx = 0;
+    let dzdy = 0;
+    let orbx = 0;
+    let orby = 0;
+    for (let i = 0; i < WAVE_SWELLS.length; i += 1) {
+      const w = WAVE_SWELLS[i];
+      const arg = w.k * (w.dx * wx + w.dy * wy) - w.cyc * phase;
+      const s = sin(arg);
+      const c = cos(arg);
+      z += w.amp * s;
+      const sm = w.amp * w.k;
+      dzdx += sm * w.dx * c;
+      dzdy += sm * w.dy * c;
+      orbx += w.amp * w.dx * c;
+      orby += w.amp * w.dy * c;
+    }
+    return { z, dzdx, dzdy, orbx, orby };
+  }
+
+  // Deterministic pseudo-random helper for organic text & initial ecology placement
+  function seededRand(seed) {
+    let s = seed >>> 0;
+    return () => {
+      s = (s * 1664525 + 1013904223) >>> 0;
+      return s / 4294967296;
+    };
+  }
+
+  // Generate power-of-two offscreen Courier monospace floor atlas once (crisp oblique readability, airy breathing gaps)
+  function createMonospaceTextAtlas(doc, size = 1024) {
+    const canvas = doc.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = safeTry(() => canvas.getContext('2d'));
+    if (!ctx) return canvas;
+
+    ctx.clearRect(0, 0, size, size);
+    const scale = size / 2048;
+    const fontPx = max(14, round(30 * scale));
+    ctx.font = `500 ${fontPx}px "Courier New", Courier, Consolas, "Cascadia Mono", monospace`;
+    ctx.textBaseline = 'top';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+    ctx.lineWidth = max(0.5, 0.75 * scale);
+
+    const nRows = 28;
+    const rowH = size / nRows;
+    const charW = fontPx * 0.60;
+
+    for (let r = 0; r < nRows; r += 1) {
+      // Airy 2-row paragraph breathing gaps (faithful to build_scene.py ensure_bsod_texture)
+      if (r % 7 === 5 || r % 7 === 6) continue;
+      const y = round(r * rowH + rowH * 0.24);
+      const s1 = POND_TEXT_SNIPPETS[(r * 3 + 1) % POND_TEXT_SNIPPETS.length];
+      const s2 = POND_TEXT_SNIPPETS[(r * 7 + 5) % POND_TEXT_SNIPPETS.length];
+      const paraIdx = floor(r / 7);
+      const inPara = r % 7;
+      const x1 = round((((paraIdx * 521 + inPara * 97 + 110) % 740) - 90) * scale);
+      ctx.fillText(s1, x1, y);
+      if (isFn(ctx.strokeText)) ctx.strokeText(s1, x1, y);
+      const gap1 = round((230 + ((r * 197) % 190)) * scale);
+      const x2 = round(x1 + s1.length * charW + gap1);
+      if (x2 < size - 60 * scale) {
+        ctx.fillText(s2, x2, y);
+        if (isFn(ctx.strokeText)) ctx.strokeText(s2, x2, y);
+      }
+    }
+    return canvas;
+  }
+
+  // ============================================================================
+  // GLSL ES 1.00 Shaders (100% compatible with both WebGL2 and WebGL1)
+  // ============================================================================
+  const VERT_SHADER_SRC = `
+attribute vec2 a_pos;
+void main() {
+  gl_Position = vec4(a_pos, 0.0, 1.0);
+}
+`;
+
+  const FRAG_SHADER_SRC = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+
+uniform vec2 u_resolution;
+uniform float u_time;
+uniform float u_ambient;
+uniform float u_spotStrength;
+uniform float u_isLight;
+
+uniform vec3 u_colCorner;
+uniform vec3 u_colMid;
+uniform vec3 u_colSpot;
+uniform vec3 u_colCausticA;
+uniform vec3 u_colCausticB;
+uniform vec3 u_colRipple;
+uniform vec3 u_colSpark;
+uniform vec3 u_colTextA;
+uniform vec3 u_colTextB;
+uniform vec3 u_colFishA;
+uniform vec3 u_colFishB;
+uniform vec3 u_colPetalTip;
+uniform vec3 u_colPetalBase;
+uniform vec3 u_colMote;
+uniform vec4 u_gains;      // x: causticGain, y: textGain, z: rippleGain, w: fishAlpha
+uniform vec4 u_ecoParams;  // x: petalAlpha, y: moteGain, z: fishCount, w: petalCount
+uniform float u_moteCount;
+
+uniform sampler2D u_textTex;
+uniform vec4 u_ripples[${MAX_RIPPLES}]; // xy: world center, z: age sec, w: strength (>0 active)
+uniform vec4 u_fish[${MAX_FISH}];       // xy: world center, z: heading rad, w: swim phase
+uniform vec4 u_fishMeta[${MAX_FISH}];   // x: scale, y: toneMix (0..1), z: turnBend, w: alphaMul
+uniform vec4 u_petals[${MAX_PETALS}];   // xy: world pos, z: yaw rad, w: scale
+uniform vec4 u_motes[${MAX_MOTES}];     // xy: world pos, z: radius, w: alpha
+
+const float PI_VAL = 3.14159265;
+const float TAU_VAL = 6.28318530;
+
+// Fast smooth 2D hash & value noise (zero texture lookups)
+vec2 hash22(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.xx + p3.yz) * p3.zy);
+}
+
+float hash21(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+
+float vnoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  float a = hash21(i);
+  float b = hash21(i + vec2(1.0, 0.0));
+  float c = hash21(i + vec2(0.0, 1.0));
+  float d = hash21(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+float fbm2(vec2 p) {
+  float v = 0.0;
+  v += 0.65 * vnoise(p);
+  v += 0.35 * vnoise(p * 2.03 + vec2(17.1, 31.7));
+  return v;
+}
+
+// Strictly single-layer smooth Voronoi (F1 - Smooth F1) via order-independent exp-smin:
+// produces rounded pebble-like organic caustic cells & clean Y-junction cusps with ZERO polygon tearing!
+float voronoiCausticDiff(vec2 x, float phase) {
+  vec2 n = floor(x);
+  vec2 f = fract(x);
+  float dMin = 8.0;
+  for (int j = -1; j <= 1; j++) {
+    for (int i = -1; i <= 1; i++) {
+      vec2 g = vec2(float(i), float(j));
+      vec2 h = hash22(n + g);
+      // Gentle periodic cellular breathing synchronized with the 8s wave loop
+      vec2 anim = 0.085 * vec2(
+        sin(phase + h.x * TAU_VAL),
+        cos(phase + h.y * TAU_VAL)
+      );
+      vec2 o = 0.5 + (h - 0.5) * 0.88 + anim;
+      vec2 r = g + o - f;
+      float d = length(r);
+      if (d < dMin) dMin = d;
+    }
+  }
+  // Second pass using exact dMin (subtracting dMin prevents exp underflow and guarantees C-infinity symmetry)
+  float k = 11.2;
+  float sumExp = 0.0;
+  for (int j = -1; j <= 1; j++) {
+    for (int i = -1; i <= 1; i++) {
+      vec2 g = vec2(float(i), float(j));
+      vec2 h = hash22(n + g);
+      vec2 anim = 0.085 * vec2(
+        sin(phase + h.x * TAU_VAL),
+        cos(phase + h.y * TAU_VAL)
+      );
+      vec2 o = 0.5 + (h - 0.5) * 0.88 + anim;
+      vec2 r = g + o - f;
+      float d = length(r);
+      sumExp += exp(-k * (d - dMin));
+    }
+  }
+  // F1 - SmoothF1 = log(sumExp) / k (0 at cell center, ln(2)/k ≈ 0.062 at ridge, ln(3)/k ≈ 0.098 at Y-cusp)
+  return log(max(1.0, sumExp)) / k;
+}
+
+// Streamlined curved underwater fish silhouette SDF (tail at -x, snout at +x)
+float evalFishMask(vec2 p, vec4 fishData, vec4 meta) {
+  vec2 d = p - fishData.xy;
+  float sc = meta.x;
+  float maxR = sc * 1.15;
+  if (dot(d, d) > maxR * maxR) return 0.0;
+
+  float ca = cos(-fishData.z);
+  float sa = sin(-fishData.z);
+  vec2 lp = vec2(d.x * ca - d.y * sa, d.x * sa + d.y * ca) / max(0.001, sc);
+
+  if (lp.x < -0.95 || lp.x > 0.62 || abs(lp.y) > 0.42) return 0.0;
+
+  // S-wave swimming spine oscillation + turn curvature
+  float tailFactor = smoothstep(0.42, -0.88, lp.x);
+  float spineY = (sin(lp.x * 5.2 - fishData.w) * 0.095 + meta.z * 0.14) * tailFactor;
+  float ly = lp.y - spineY;
+  float aly = abs(ly);
+
+  // Body width profile: rounded snout -> slender torso -> narrow peduncle -> forked tail fin
+  float bodyW = 0.0;
+  if (lp.x >= 0.14 && lp.x <= 0.56) {
+    float u = (lp.x - 0.14) / 0.42;
+    bodyW = 0.132 * sqrt(max(0.0, 1.0 - u * u));
+  } else if (lp.x >= -0.50 && lp.x < 0.14) {
+    float u = (0.14 - lp.x) / 0.64;
+    bodyW = mix(0.132, 0.024, pow(u, 0.88));
+  } else if (lp.x >= -0.88 && lp.x < -0.50) {
+    float u = (-0.50 - lp.x) / 0.38;
+    bodyW = mix(0.024, 0.125, smoothstep(0.0, 0.85, u));
+    // Soft V-notch at trailing tail tip
+    float notch = 0.036 * smoothstep(0.45, 1.0, u);
+    if (aly < notch) return 0.0;
+  }
+
+  float bodyMask = smoothstep(bodyW + 0.018, bodyW - 0.014, aly) *
+                   smoothstep(-0.90, -0.82, lp.x) *
+                   smoothstep(0.58, 0.52, lp.x);
+
+  // Delicate paired pectoral fins near lp.x = 0.04
+  vec2 pf = vec2(lp.x - 0.04, aly - 0.115);
+  float pc = 0.82;
+  float ps = 0.57;
+  vec2 pfr = vec2(pf.x * pc + pf.y * ps, -pf.x * ps + pf.y * pc);
+  float finD = length(vec2(pfr.x * 1.15, pfr.y * 2.65));
+  float finMask = smoothstep(0.135, 0.075, finD) * 0.58;
+
+  return clamp(max(bodyMask, finMask), 0.0, 1.0) * meta.w;
+}
+
+// Delicate floating lotus petal teardrop SDF (with base->tip color gradient)
+vec2 evalPetal(vec2 p, vec4 petalData) {
+  vec2 d = p - petalData.xy;
+  float sc = petalData.w;
+  float maxR = sc * 1.6;
+  if (dot(d, d) > maxR * maxR) return vec2(0.0);
+
+  float ca = cos(-petalData.z);
+  float sa = sin(-petalData.z);
+  vec2 lp = vec2(d.x * ca - d.y * sa, d.x * sa + d.y * ca) / max(0.001, sc);
+  if (lp.x < -0.62 || lp.x > 0.68 || abs(lp.y) > 0.45) return vec2(0.0);
+
+  // Teardrop contour: rounded base (-0.52), graceful pointed tip (+0.58)
+  float t = clamp((lp.x + 0.52) / 1.10, 0.0, 1.0);
+  float halfW = 0.30 * sin(pow(t, 0.72) * PI_VAL) * (1.0 - 0.18 * t);
+  float mask = smoothstep(halfW + 0.032, halfW - 0.024, abs(lp.y)) *
+               smoothstep(-0.56, -0.46, lp.x) *
+               smoothstep(0.62, 0.52, lp.x);
+  return vec2(mask, t);
+}
+
+void main() {
+  vec2 uv = gl_FragCoord.xy / max(u_resolution, vec2(1.0));
+  float aspect = u_resolution.x / max(u_resolution.y, 1.0);
+  // Centered aspect-preserved world coordinates (~ -1.9..+1.9 x -1.2..+1.2 on 16:10)
+  vec2 p = (uv - 0.5) * vec2(aspect * 2.45, 2.45);
+  float ph = u_time * (TAU_VAL / ${WAVE_LOOP_SEC.toFixed(1)});
+
+  // -------------------------------------------------------------------------
+  // 1. Unified 4-Frequency Traveling Swell Field (height + analytical gradient)
+  // -------------------------------------------------------------------------
+  float swellH = 0.0;
+  vec2 swellGrad = vec2(0.0);
+
+  {
+    vec2 d0 = vec2(0.882948, 0.469472);
+    float a0 = 2.40 * dot(d0, p) - 2.0 * ph;
+    swellH += 0.0175 * sin(a0);
+    swellGrad += d0 * (0.0175 * 2.40 * cos(a0));
+
+    vec2 d1 = vec2(0.615661, -0.788011);
+    float a1 = 3.70 * dot(d1, p) - 3.0 * ph;
+    swellH += 0.0105 * sin(a1);
+    swellGrad += d1 * (0.0105 * 3.70 * cos(a1));
+
+    vec2 d2 = vec2(-0.342020, 0.939693);
+    float a2 = 5.40 * dot(d2, p) - 4.0 * ph;
+    swellH += 0.0052 * sin(a2);
+    swellGrad += d2 * (0.0052 * 5.40 * cos(a2));
+
+    vec2 d3 = vec2(-0.766044, -0.642788);
+    float a3 = 7.60 * dot(d3, p) - 5.0 * ph;
+    swellH += 0.0042 * sin(a3);
+    swellGrad += d3 * (0.0042 * 7.60 * cos(a3));
+  }
+
+  // Soft animated warp noise & ripple break noise
+  vec2 wShift = vec2(0.11 * cos(ph), 0.11 * sin(ph));
+  float nWarpX = fbm2(p * 1.12 + wShift) - 0.5;
+  float nWarpY = fbm2(p * 1.12 + vec2(11.3, 7.7) - wShift) - 0.5;
+  vec2 warpVec = vec2(nWarpX, nWarpY);
+
+  float ripWobble = (vnoise(p * 1.85 + vec2(0.07 * cos(ph), 0.07 * sin(ph))) - 0.5) * 0.048;
+  float ripBreak = smoothstep(0.32, 0.70, fbm2(p * 1.80 + vec2(5.2, -3.4) + vec2(0.08 * sin(ph))));
+  float ripBreakMod = mix(0.05, 1.0, ripBreak);
+
+  // -------------------------------------------------------------------------
+  // 2. Elliptical Artistic Negative Space & Pool Spotlight Envelopes
+  // -------------------------------------------------------------------------
+  float yGrad = smoothstep(1.28, -1.15, p.y);
+  vec2 spotP = (p - vec2(0.03, -0.05)) * vec2(0.48 / max(1.0, aspect * 0.62), 0.78);
+  float spotFalloff = smoothstep(1.30, 0.24, length(spotP));
+
+  vec2 vigP = (p - vec2(0.02, -0.03)) * vec2(0.55 / max(1.0, aspect * 0.62), 0.86);
+  float radVignette = smoothstep(1.36, 0.42, length(vigP));
+  float fgBoost = mix(0.64, 1.06, smoothstep(1.20, -1.05, p.y));
+
+  // Dual-scale cloud fade mask for submerged diagonal text (2-3 airy poetic clearings)
+  vec2 fadeP = p + vec2(0.45, -0.16);
+  float fadeN1 = fbm2(fadeP * 0.58 + vec2(0.03 * cos(ph), 0.03 * sin(ph)));
+  float fadeN2 = fbm2(fadeP * 1.12 + vec2(9.1, -4.3));
+  float fadeMix = mix(fadeN1, fadeN2, 0.30);
+  float fadeRamp = smoothstep(0.35, 0.55, fadeMix);
+
+  vec2 txtSpotP = (p - vec2(0.04, -0.04)) * vec2(0.56 / max(1.0, aspect * 0.62), 0.84);
+  float txtSpot = smoothstep(1.14, 0.32, length(txtSpotP));
+
+  // -------------------------------------------------------------------------
+  // 3. Multi-Source Concentric Hairline Ripples (Razor-Fine Broken Arcs + Triple Linkage)
+  // -------------------------------------------------------------------------
+  float ringHairTotal = 0.0;
+  float ringMenTotal = 0.0;
+  float ringShimmer = 0.0;
+  vec2 ringCausticFlex = vec2(0.0);
+  vec2 ringTxtRefract = vec2(0.0);
+  vec2 ringSlopeGrad = vec2(0.0);
+
+  for (int i = 0; i < ${MAX_RIPPLES}; i++) {
+    vec4 rp = u_ripples[i];
+    if (rp.w <= 0.001) continue;
+    float age = rp.z;
+    if (age < 0.0 || age > 7.5) continue;
+
+    vec2 diffR = p - rp.xy;
+    float dist = length(diffR);
+    float front = age * 0.33 + 0.08;
+    // Only evaluate inside active expanding ring band
+    if (dist > front + 0.25 || dist < 0.045) continue;
+
+    vec2 rDir = diffR / max(0.0001, dist);
+    float dWob = dist + ripWobble;
+    float wavePhase = 24.0 * dWob - age * 7.8;
+    float rCos = cos(wavePhase);
+    float rSin = sin(wavePhase);
+
+    // Smooth wave-packet envelope: 2-3 delicate trailing crests, clean center clearance (zero bullseye dot)
+    float trail = front - dist;
+    float bandEnv = smoothstep(-0.02, 0.05, trail) * smoothstep(0.54, 0.05, trail);
+    float radialFade = smoothstep(0.045, 0.16, dist) * smoothstep(1.48, 0.22, dist);
+    float ageFade = smoothstep(0.0, 0.20, age) * smoothstep(6.6, 1.3, age);
+    float env = bandEnv * radialFade * ageFade * rp.w;
+    if (env <= 0.001) continue;
+
+    float envMod = env * ripBreakMod;
+    // Ultra-delicate hairline ring crest (matching build_scene.py 0.962..0.998) + subtle meniscus bridge
+    float hair = smoothstep(0.962, 0.998, rCos) * envMod;
+    float men = smoothstep(0.82, 0.992, rCos) * envMod;
+
+    ringHairTotal = max(ringHairTotal, hair);
+    ringMenTotal = min(1.0, ringMenTotal + men);
+    ringShimmer += rCos * env * 0.20;
+
+    // Linkage 1: Radially flex Voronoi caustic web coordinates as ripple crests sweep through
+    ringCausticFlex += rDir * (rSin * env * 0.055);
+    // Snell refraction of submerged diagonal text by concentric ripple wave slopes
+    ringTxtRefract += rDir * (rSin * env * -0.024);
+    // Restrained micro wave-slope for subtle liquid sheen (NO thick soap-bubble crescent glare!)
+    ringSlopeGrad += rDir * (-rSin * env * 0.018);
+  }
+
+  // -------------------------------------------------------------------------
+  // 4. Single-Layer Smooth Voronoi (F1 - Smooth F1) Caustic Web + Meniscus Union
+  // -------------------------------------------------------------------------
+  vec2 warpedPos = p + warpVec * 0.145 + ringCausticFlex + swellGrad * 0.38;
+  float cDiff = voronoiCausticDiff(warpedPos * 4.05, ph);
+
+  // Linkage 2: Liquid meniscus union ONLY near existing Voronoi veins (zero fake solid rings in open cell interiors!)
+  float veinProximity = smoothstep(0.014, 0.036, cDiff);
+  float cDiffLinked = cDiff + ringMenTotal * 0.0125 * veinProximity;
+  float ridgeSoft = smoothstep(0.034, 0.062, cDiffLinked);
+  float ridgeCore = smoothstep(0.047, 0.068, cDiffLinked);
+  float ridge = mix(ridgeSoft * 0.38, 1.0, ridgeCore) * smoothstep(0.030, 0.042, cDiffLinked);
+
+  float webCloud = smoothstep(0.32, 0.65, fbm2(p * 0.54 + vec2(0.045 * sin(ph), -0.045 * cos(ph))));
+  float webCloudMod = mix(0.20, 1.0, webCloud);
+  float webEnv = radVignette * fgBoost * webCloudMod * (1.0 + ringShimmer);
+  float webPatch = smoothstep(0.40, 0.66, fbm2(p * 1.05 + wShift));
+
+  // -------------------------------------------------------------------------
+  // 5. Pool Floor Base Color (Elliptical Depth Gradient + Subtle Cloud Lift)
+  // -------------------------------------------------------------------------
+  vec3 col = mix(u_colCorner, u_colMid, yGrad);
+  col = mix(col, u_colSpot, spotFalloff * u_spotStrength);
+  float seaVarMask = fadeRamp * spotFalloff * 0.22 * u_spotStrength;
+  col = mix(col, u_colSpot * (u_isLight > 0.5 ? 0.96 : 1.14), seaVarMask);
+
+  // -------------------------------------------------------------------------
+  // 6. C1-Continuous Snell-Refracted Submerged Diagonal Monospace Text
+  // -------------------------------------------------------------------------
+  vec2 refractPos = p + warpVec * 0.056 + vec2(0.075, -0.065) * cDiff + swellGrad * 0.35 + ringTxtRefract;
+  // Upright diagonal projection (-30 deg) matching Canvas2D top-down atlas orientation cleanly
+  vec2 txtU = vec2(0.866025, -0.500000);
+  vec2 txtV = vec2(-0.500000, -0.866025);
+  vec2 txtUv = vec2(dot(refractPos, txtU), dot(refractPos, txtV)) * 0.31 + vec2(0.48, 0.46);
+  float rawGlyph = texture2D(u_textTex, txtUv).a;
+  float glyphCrisp = smoothstep(0.18, 0.84, rawGlyph);
+
+  float txtVis = glyphCrisp * fadeRamp * txtSpot * u_gains.y * u_ambient;
+  vec3 txtCol = mix(u_colTextA, u_colTextB, txtSpot);
+  col = mix(col, txtCol, clamp(txtVis, 0.0, 0.85));
+
+  // Restrained caustic-glyph intersection sparkle (only where crisp glyph meets caustic ridge in sunlit zone)
+  float txtSpark = smoothstep(0.30, 0.72, glyphCrisp) * smoothstep(0.32, 0.68, txtSpot * fadeRamp) * ridgeCore * u_ambient;
+  if (u_isLight < 0.5) {
+    col += u_colSpark * (txtSpark * 0.28);
+  } else {
+    col = mix(col, u_colSpark, txtSpark * 0.22);
+  }
+
+  // -------------------------------------------------------------------------
+  // 7. Deep-Water Curved Streamlined Fish Silhouettes (STRICTLY BELOW Caustics!)
+  // -------------------------------------------------------------------------
+  vec2 fishRefractP = p + swellGrad * 0.18 + ringTxtRefract * 0.65;
+  for (int i = 0; i < ${MAX_FISH}; i++) {
+    if (float(i) >= u_ecoParams.z) break;
+    float fm = evalFishMask(fishRefractP, u_fish[i], u_fishMeta[i]);
+    if (fm > 0.001) {
+      vec3 fCol = mix(u_colFishA, u_colFishB, u_fishMeta[i].y);
+      float fAlpha = fm * u_gains.w * radVignette * u_ambient;
+      col = mix(col, fCol, clamp(fAlpha, 0.0, 0.55));
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // 8. Surface Optical Layer: Voronoi Caustics + Hairline Ripples + Specular Sheen
+  // -------------------------------------------------------------------------
+  float ringStr = ringHairTotal * radVignette * u_gains.z * u_ambient;
+  float interStr = ridge * ringStr;
+
+  // Wave-slope specular sheen & high-crest shimmer
+  vec2 totalSlope = swellGrad + ringSlopeGrad;
+  vec3 surfN = normalize(vec3(-totalSlope.x * 1.45, -totalSlope.y * 1.45, 1.0));
+  vec3 halfV = normalize(vec3(0.115, -0.095, 0.9888));
+  float glint = pow(smoothstep(0.9922, 0.9995, dot(surfN, halfV)), 1.55) * radVignette * u_ambient;
+  float crest = smoothstep(0.012, 0.034, swellH) * radVignette * u_ambient;
+
+  if (u_isLight < 0.5) {
+    // Dark Pond: translucent additive luminous optics (matching Blender AddShader(Transparent, Emission))
+    vec3 webCol = mix(u_colCausticA, u_colCausticB, webPatch);
+    col += webCol * (ridge * webEnv * u_gains.x * u_ambient);
+    col += u_colRipple * (ringStr * 0.58);
+    // Linkage 3: Crisp ice-blue intersection sparks where sunlit ripples cross Voronoi veins
+    col += u_colSpark * (interStr * 0.85);
+    col += u_colSpark * (glint * 0.32);
+    col += u_colCausticB * (crest * 0.11);
+  } else {
+    // Light Pond: clear shallow-water cerulean/celadon caustic framing + bright sunlit ridge core
+    float webAlpha = ridgeSoft * webEnv * u_gains.x * u_ambient;
+    col = mix(col, u_colCausticA, clamp(webAlpha * 0.44, 0.0, 0.52));
+    col = mix(col, u_colCausticB, clamp(ridgeCore * webEnv * u_gains.x * u_ambient * 0.68, 0.0, 0.78));
+    // Hairline ripples: delicate azure/jade meniscus edge + bright sunlit crest line
+    col = mix(col, u_colRipple, clamp(ringHairTotal * radVignette * u_gains.z * u_ambient * 0.48, 0.0, 0.52));
+    col = mix(col, u_colSpark, clamp(interStr * 0.65, 0.0, 0.75));
+    col = mix(col, u_colSpark, clamp(glint * 0.42 + crest * 0.14, 0.0, 0.58));
+  }
+
+  // -------------------------------------------------------------------------
+  // 9. Restrained Surface Poetic Elements: Floating Lotus Petals & Breathing Motes
+  // -------------------------------------------------------------------------
+  for (int i = 0; i < ${MAX_PETALS}; i++) {
+    if (float(i) >= u_ecoParams.w) break;
+    // Soft cast shadow just below petal on water surface
+    vec2 shRes = evalPetal(p - vec2(0.012, -0.014), u_petals[i]);
+    if (shRes.x > 0.001) {
+      float shAmt = shRes.x * u_ecoParams.x * 0.24 * radVignette * u_ambient;
+      col *= (1.0 - shAmt);
+    }
+    vec2 pRes = evalPetal(p, u_petals[i]);
+    if (pRes.x > 0.001) {
+      vec3 pCol = mix(u_colPetalBase, u_colPetalTip, smoothstep(0.25, 0.92, pRes.y));
+      float pAlpha = pRes.x * u_ecoParams.x * radVignette * u_ambient;
+      col = mix(col, pCol, clamp(pAlpha, 0.0, 0.72));
+    }
+  }
+
+  for (int i = 0; i < ${MAX_MOTES}; i++) {
+    if (float(i) >= u_moteCount) break;
+    vec4 mt = u_motes[i];
+    vec2 dm = p - mt.xy;
+    float rMax = mt.z * 4.5;
+    if (dot(dm, dm) > rMax * rMax) continue;
+    float dM = length(dm) / max(0.0005, mt.z);
+    float glowM = exp(-dM * dM * 0.65) * mt.w * u_ecoParams.y * radVignette * u_ambient;
+    if (u_isLight < 0.5) {
+      col += u_colMote * glowM;
+    } else {
+      col = mix(col, u_colMote, clamp(glowM * 0.75, 0.0, 0.65));
+    }
+  }
+
+  // Gentle fade-out towards base corner color as ambientIntensity approaches 0
+  vec3 baseFallback = mix(u_colCorner, u_colMid, yGrad * 0.45);
+  col = mix(baseFallback, col, smoothstep(0.0, 0.14, u_ambient));
+
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}
+`;
+
+  function compileShader(gl, type, src) {
+    const sh = gl.createShader(type);
+    if (!sh) return null;
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+      gl.deleteShader(sh);
+      return null;
+    }
+    return sh;
+  }
+
+  function createProgram(gl) {
+    const vs = compileShader(gl, gl.VERTEX_SHADER, VERT_SHADER_SRC);
+    const fs = compileShader(gl, gl.FRAGMENT_SHADER, FRAG_SHADER_SRC);
+    if (!vs || !fs) {
+      if (vs) gl.deleteShader(vs);
+      if (fs) gl.deleteShader(fs);
+      return null;
+    }
+    const prog = gl.createProgram();
+    if (!prog) {
+      gl.deleteShader(vs);
+      gl.deleteShader(fs);
+      return null;
+    }
+    gl.attachShader(prog, vs);
+    gl.attachShader(prog, fs);
+    gl.linkProgram(prog);
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      gl.deleteProgram(prog);
+      return null;
+    }
+    return prog;
+  }
+
+  // ============================================================================
+  // Shared Pond Ecology Simulation (Ripples, Deep-Water Fish, Floating Petals, Motes)
+  // ============================================================================
+  function createPondEcology() {
+    const rand = seededRand(20261113);
+
+    // 8-slot ripple pool (unified natural ambient + pointer click + gentle brush + mascot steps)
+    const ripples = [];
+    for (let i = 0; i < MAX_RIPPLES; i += 1) {
+      ripples.push({ x: 0, y: 0, age: 99, strength: 0, source: 'none' });
+    }
+
+    // 5 serene deep-water fish swimming lazily in open basin
+    const fishSpecs = [
+      { x: -0.78, y: -0.46, angle: 0.42, speed: 0.072, scale: 0.25, tone: 0.15, phase: 0.4, orbitDir: 1 },
+      { x: 0.64, y: -0.52, angle: 2.55, speed: 0.064, scale: 0.22, tone: 0.80, phase: 2.1, orbitDir: -1 },
+      { x: 0.88, y: 0.34, angle: -2.42, speed: 0.058, scale: 0.20, tone: 0.55, phase: 3.9, orbitDir: 1 },
+      { x: -0.92, y: 0.42, angle: -0.55, speed: 0.062, scale: 0.21, tone: 0.90, phase: 5.0, orbitDir: -1 },
+      { x: 0.12, y: 0.62, angle: -1.85, speed: 0.055, scale: 0.19, tone: 0.35, phase: 1.3, orbitDir: 1 },
+    ];
+    const fish = fishSpecs.map((f) => ({
+      ...f,
+      baseSpeed: f.speed,
+      turnRate: 0,
+      turnBend: 0,
+      boost: 0,
+      wanderSeed: rand() * TAU,
+    }));
+
+    // 3 tiny translucent floating lotus petals drifting serenely on wave field
+    const petals = [
+      { bx: -0.62, by: -0.42, x: -0.62, y: -0.42, yaw: 0.58, scale: 0.062, driftPhase: 0.4 },
+      { bx: 0.72, by: -0.18, x: 0.72, y: -0.18, yaw: -0.85, scale: 0.056, driftPhase: 2.6 },
+      { bx: -0.14, by: 0.52, x: -0.14, y: 0.52, yaw: 1.95, scale: 0.054, driftPhase: 4.5 },
+    ];
+
+    // 7 sparse breathing water-surface light motes
+    const motes = [];
+    const motePos = [
+      [-0.86, 0.18], [-0.44, -0.56], [0.48, -0.34],
+      [0.82, 0.22], [-0.18, 0.44], [0.22, -0.68], [-0.66, 0.54],
+    ];
+    for (let i = 0; i < MAX_MOTES; i += 1) {
+      motes.push({
+        bx: motePos[i][0],
+        by: motePos[i][1],
+        x: motePos[i][0],
+        y: motePos[i][1],
+        radius: 0.0085 + (i % 3) * 0.0022,
+        phase: rand() * TAU,
+        speed: 0.45 + rand() * 0.35,
+        alpha: 0.5,
+      });
+    }
+
+    let nextRippleSlot = 0;
+    let ambientTimer = 1.4; // Spawn first soft ambient pond ripple soon after mount
+    let lastBrushAt = -1000;
+    let lastMascotAt = -1000;
+    let lastSimMs = -1;
+
+    const counters = {
+      totalRipplesSpawned: 0,
+      clickRipples: 0,
+      brushRipples: 0,
+      mascotRipples: 0,
+      ambientRipples: 0,
+    };
+
+    function spawnRippleWorld(wx, wy, opts = {}) {
+      const source = opts.source || 'click';
+      const nowMs = Number(opts.nowMs) || 0;
+      if (source === 'brush' && nowMs - lastBrushAt < 210) return false;
+      if (source === 'mascot' && nowMs - lastMascotAt < 680) return false;
+      if (source === 'brush') lastBrushAt = nowMs;
+      if (source === 'mascot') lastMascotAt = nowMs;
+
+      // Prefer inactive or oldest slot
+      let slotIdx = -1;
+      let oldestAge = -1;
+      for (let i = 0; i < MAX_RIPPLES; i += 1) {
+        if (ripples[i].strength <= 0.001 || ripples[i].age > 6.8) {
+          slotIdx = i;
+          break;
+        }
+        if (ripples[i].age > oldestAge) {
+          oldestAge = ripples[i].age;
+          slotIdx = i;
+        }
+      }
+      if (slotIdx < 0) {
+        slotIdx = nextRippleSlot % MAX_RIPPLES;
+        nextRippleSlot += 1;
+      }
+
+      const strength = clamp(Number(opts.strength ?? 0.95), 0.15, 1.35);
+      const r = ripples[slotIdx];
+      r.x = wx;
+      r.y = wy;
+      r.age = 0.01;
+      r.strength = strength;
+      r.source = source;
+
+      counters.totalRipplesSpawned += 1;
+      if (source === 'click') counters.clickRipples += 1;
+      else if (source === 'brush') counters.brushRipples += 1;
+      else if (source === 'mascot') counters.mascotRipples += 1;
+      else counters.ambientRipples += 1;
+
+      // Graceful fish avoidance impulse when a click/mascot/tide ripple lands nearby
+      if (source === 'click' || source === 'mascot' || source === 'tide') {
+        for (let i = 0; i < fish.length; i += 1) {
+          const f = fish[i];
+          const dx = f.x - wx;
+          const dy = f.y - wy;
+          const dist = hypot(dx, dy);
+          if (dist > 0.02 && dist < 0.92) {
+            const awayAng = atan2(dy, dx);
+            let diff = awayAng - f.angle;
+            while (diff > PI) diff -= TAU;
+            while (diff < -PI) diff += TAU;
+            const closeness = 1 - dist / 0.92;
+            const turnSign = diff >= 0 ? 1 : -1;
+            f.turnRate = clamp(f.turnRate + turnSign * (1.25 + closeness * 1.45), -2.4, 2.4);
+            f.boost = min(1.0, f.boost + 0.55 * closeness + 0.25);
+          }
+        }
+      }
+      return true;
+    }
+
+    // Seed one gentle opening pond ripple so the very first rendered frame already displays delicate concentric water rings
+    spawnRippleWorld(-0.18, -0.06, { strength: 0.72, source: 'ambient', nowMs: 0 });
+    ripples[0].age = 1.65;
+
+    function step(animMs, aspect, still) {
+      const tSec = animMs * 0.001;
+      let dt = lastSimMs < 0 ? 0.016 : clamp((animMs - lastSimMs) * 0.001, 0, 0.065);
+      if (still) dt = 0;
+      lastSimMs = animMs;
+
+      const phase = tSec * (TAU / WAVE_LOOP_SEC);
+      const boundX = max(1.15, aspect * 0.92);
+      const boundY = 0.88;
+
+      // Advance ripples & spawn serene ambient pond breathing ripples every ~4.6-6.2s
+      let activeRipples = 0;
+      for (let i = 0; i < MAX_RIPPLES; i += 1) {
+        const r = ripples[i];
+        if (r.strength > 0.001) {
+          r.age += dt;
+          if (r.age > 7.2) {
+            r.strength = 0;
+          } else {
+            activeRipples += 1;
+          }
+        }
+      }
+
+      if (!still && dt > 0) {
+        ambientTimer -= dt;
+        if (ambientTimer <= 0) {
+          ambientTimer = 4.6 + rand() * 1.8;
+          // Choose calm open-water coordinates inside elliptical pond basin
+          const rx = (rand() - 0.5) * boundX * 1.15;
+          const ry = (rand() - 0.5) * boundY * 1.10;
+          spawnRippleWorld(rx, ry, { strength: 0.64 + rand() * 0.22, source: 'ambient', nowMs: animMs });
+        }
+      }
+
+      // Advance deep-water fish swimming smoothly inside elliptical basin
+      for (let i = 0; i < fish.length; i += 1) {
+        const f = fish[i];
+        const curSpeed = f.baseSpeed * (1.0 + f.boost * 1.35);
+        f.boost = max(0, f.boost - dt * 0.65);
+
+        // Gentle boundary steering back toward open pond interior
+        const nx = f.x / (boundX * 0.95);
+        const ny = f.y / (boundY * 0.92);
+        const rNorm = hypot(nx, ny);
+        let steer = sin(tSec * 0.28 + f.wanderSeed) * 0.22 + f.orbitDir * 0.06;
+        if (rNorm > 0.72) {
+          const toCenter = atan2(-f.y, -f.x);
+          let angDiff = toCenter - f.angle;
+          while (angDiff > PI) angDiff -= TAU;
+          while (angDiff < -PI) angDiff += TAU;
+          steer += angDiff * (rNorm - 0.72) * 2.2;
+        }
+        f.turnRate += (steer - f.turnRate) * min(1, dt * 2.6);
+        f.angle += f.turnRate * dt;
+        f.turnBend += (clamp(f.turnRate * 0.55, -0.9, 0.9) - f.turnBend) * min(1, dt * 4.5);
+
+        f.x += cos(f.angle) * curSpeed * dt;
+        f.y += sin(f.angle) * curSpeed * dt;
+        f.phase += dt * (4.2 + f.boost * 6.5);
+      }
+
+      // Advance floating lotus petals along exact orbital wave motion
+      for (let i = 0; i < petals.length; i += 1) {
+        const pt = petals[i];
+        const wv = evalWaterWave(pt.bx, pt.by, phase);
+        pt.x = pt.bx + wv.orbx * 1.9 + sin(tSec * 0.19 + pt.driftPhase) * 0.055;
+        pt.y = pt.by + wv.orby * 1.9 + cos(tSec * 0.16 + pt.driftPhase) * 0.042;
+        pt.yaw += dt * 0.035 * (i % 2 === 0 ? 1 : -1) + wv.dzdx * 0.02 * dt;
+      }
+
+      // Advance breathing light motes
+      for (let i = 0; i < motes.length; i += 1) {
+        const mt = motes[i];
+        mt.x = mt.bx + sin(tSec * 0.22 * mt.speed + mt.phase) * 0.07;
+        mt.y = mt.by + cos(tSec * 0.18 * mt.speed + mt.phase * 1.3) * 0.05;
+        const breath = 0.5 + 0.5 * sin(tSec * 0.75 * mt.speed + mt.phase);
+        mt.alpha = 0.22 + 0.78 * breath * breath;
+      }
+
+      return activeRipples;
+    }
+
+    function hasInteractiveRipple() {
+      for (let i = 0; i < MAX_RIPPLES; i += 1) {
+        const r = ripples[i];
+        if (r.strength > 0.001 && r.age < 5.5 && r.source !== 'ambient') return true;
+      }
+      return false;
+    }
+
+    return {
+      ripples,
+      fish,
+      petals,
+      motes,
+      counters,
+      spawnRippleWorld,
+      step,
+      hasInteractiveRipple,
+    };
+  }
+
+  // ============================================================================
+  // Main Renderer Factory (WebGL2 -> WebGL1 -> Canvas2D Graceful Fallback)
+  // ============================================================================
+  function createLotusPondRenderer(canvas, opts = {}) {
+    if (!canvas) throw new Error('createLotusPondRenderer requires a canvas element');
+    const doc = opts.document || canvas.ownerDocument || (typeof document !== 'undefined' ? document : null);
+    const prefer2D = Boolean(opts.prefer2D);
+    const onContextLostCb = isFn(opts.onContextLost) ? opts.onContextLost : null;
+    const onContextRestoredCb = isFn(opts.onContextRestored) ? opts.onContextRestored : null;
+
+    let cssW = max(1, round(Number(opts.width) || 1280));
+    let cssH = max(1, round(Number(opts.height) || 800));
+    let dpr = clamp(Number(opts.dpr) || 1, 0.5, 1.5);
+    let disposed = false;
+    let contextLost = false;
+    let contextLostCount = 0;
+    let drawCalls = 0;
+    let lastFrameMs = 0;
+    let avgFrameMs = 0;
+    let lastThemeKey = opts.theme || 'obsidian-dark';
+    let activeRipplesCount = 0;
+
+    const eco = createPondEcology();
+    const perfTierCounts = (perfMode) => {
+      if (perfMode === 'eco') return { fish: 3, petals: 2, motes: 3 };
+      if (perfMode === 'quality' || perfMode === 'high') return { fish: 5, petals: 3, motes: 7 };
+      return { fish: 4, petals: 3, motes: 5 };
+    };
+
+    // Pre-allocated uniform upload buffers (zero per-frame GC allocations)
+    const uRipplesBuf = new Float32Array(MAX_RIPPLES * 4);
+    const uFishBuf = new Float32Array(MAX_FISH * 4);
+    const uFishMetaBuf = new Float32Array(MAX_FISH * 4);
+    const uPetalsBuf = new Float32Array(MAX_PETALS * 4);
+    const uMotesBuf = new Float32Array(MAX_MOTES * 4);
+
+    // Coordinate converter: CSS pixel (pxX, pxY) -> world space (wx, wy) matching GLSL gl_FragCoord
+    function pxToWorld(pxX, pxY) {
+      const w = max(1, cssW);
+      const h = max(1, cssH);
+      const aspect = w / h;
+      const u = clamp(pxX / w, 0, 1);
+      const v = clamp(1 - pxY / h, 0, 1); // WebGL gl_FragCoord Y is bottom-up
+      return {
+        wx: (u - 0.5) * aspect * 2.45,
+        wy: (v - 0.5) * 2.45,
+      };
+    }
+
+    // Attempt WebGL2 -> WebGL1 -> Canvas2D
+    let mode = 'none';
+    let gl = null;
+    let ctx2d = null;
+    let prog = null;
+    let quadBuf = null;
+    let textTex = null;
+    let textAtlasCanvas = null;
+    let uLoc = null;
+    let aPosLoc = -1;
+
+    const glCtxOpts = {
+      alpha: false,
+      antialias: false,
+      depth: false,
+      stencil: false,
+      premultipliedAlpha: false,
+      preserveDrawingBuffer: false,
+      powerPreference: 'default',
+    };
+
+    function cleanupGlResources(loseContext = false) {
+      if (!gl) return;
+      safeTry(() => {
+        if (textTex) gl.deleteTexture(textTex);
+        if (quadBuf) gl.deleteBuffer(quadBuf);
+        if (prog) gl.deleteProgram(prog);
+        if (loseContext && !gl.isContextLost?.()) {
+          const ext = gl.getExtension('WEBGL_lose_context');
+          ext?.loseContext?.();
+        }
+      });
+      textTex = null;
+      quadBuf = null;
+      prog = null;
+      uLoc = null;
+      aPosLoc = -1;
+    }
+
+    function initGlPipeline() {
+      if (!gl || gl.isContextLost?.()) return false;
+      prog = createProgram(gl);
+      if (!prog) return false;
+
+      quadBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+      gl.bufferData(
+        gl.ARRAY_BUFFER,
+        new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]),
+        gl.STATIC_DRAW
+      );
+      aPosLoc = gl.getAttribLocation(prog, 'a_pos');
+
+      // Build power-of-two offscreen monospace text atlas once
+      if (!textAtlasCanvas && doc) {
+        textAtlasCanvas = createMonospaceTextAtlas(doc, 1024);
+      }
+      textTex = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, textTex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      if (textAtlasCanvas) {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, textAtlasCanvas);
+        if (isFn(gl.generateMipmap)) {
+          gl.generateMipmap(gl.TEXTURE_2D);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+        } else {
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        }
+      } else {
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]));
+      }
+
+      const loc = (n) => gl.getUniformLocation(prog, n);
+      uLoc = {
+        resolution: loc('u_resolution'),
+        time: loc('u_time'),
+        ambient: loc('u_ambient'),
+        spotStrength: loc('u_spotStrength'),
+        isLight: loc('u_isLight'),
+        colCorner: loc('u_colCorner'),
+        colMid: loc('u_colMid'),
+        colSpot: loc('u_colSpot'),
+        colCausticA: loc('u_colCausticA'),
+        colCausticB: loc('u_colCausticB'),
+        colRipple: loc('u_colRipple'),
+        colSpark: loc('u_colSpark'),
+        colTextA: loc('u_colTextA'),
+        colTextB: loc('u_colTextB'),
+        colFishA: loc('u_colFishA'),
+        colFishB: loc('u_colFishB'),
+        colPetalTip: loc('u_colPetalTip'),
+        colPetalBase: loc('u_colPetalBase'),
+        colMote: loc('u_colMote'),
+        gains: loc('u_gains'),
+        ecoParams: loc('u_ecoParams'),
+        moteCount: loc('u_moteCount'),
+        textTex: loc('u_textTex'),
+        ripples: loc('u_ripples[0]') || loc('u_ripples'),
+        fish: loc('u_fish[0]') || loc('u_fish'),
+        fishMeta: loc('u_fishMeta[0]') || loc('u_fishMeta'),
+        petals: loc('u_petals[0]') || loc('u_petals'),
+        motes: loc('u_motes[0]') || loc('u_motes'),
+      };
+      return true;
+    }
+
+    if (!prefer2D && isFn(canvas.getContext)) {
+      gl = safeTry(() => canvas.getContext('webgl2', glCtxOpts)) || null;
+      if (gl) {
+        if (initGlPipeline()) mode = 'webgl2';
+        else { cleanupGlResources(false); gl = null; }
+      }
+      if (!gl) {
+        gl = safeTry(() => canvas.getContext('webgl', glCtxOpts)) || null;
+        if (gl) {
+          if (initGlPipeline()) mode = 'webgl';
+          else { cleanupGlResources(false); gl = null; }
+        }
+      }
+    }
+
+    if (!gl && isFn(canvas.getContext)) {
+      ctx2d = safeTry(() => canvas.getContext('2d')) || null;
+      if (ctx2d) {
+        mode = '2d';
+        if (!textAtlasCanvas && doc) {
+          textAtlasCanvas = createMonospaceTextAtlas(doc, 1024);
+        }
+      }
+    }
+
+    // Handle WebGL context lost & restored cleanly
+    const onCtxLost = (ev) => {
+      if (ev && isFn(ev.preventDefault)) ev.preventDefault();
+      contextLost = true;
+      contextLostCount += 1;
+      cleanupGlResources(false);
+      if (onContextLostCb) safeTry(() => onContextLostCb(ev));
+    };
+    const onCtxRestored = (ev) => {
+      if (disposed || !gl) return;
+      contextLost = false;
+      if (initGlPipeline()) {
+        applyCanvasSize();
+      }
+      if (onContextRestoredCb) safeTry(() => onContextRestoredCb(ev));
+    };
+
+    if (gl && isFn(canvas.addEventListener)) {
+      canvas.addEventListener('webglcontextlost', onCtxLost, false);
+      canvas.addEventListener('webglcontextrestored', onCtxRestored, false);
+    }
+
+    function applyCanvasSize() {
+      if (disposed) return;
+      const bw = max(1, round(cssW * dpr));
+      const bh = max(1, round(cssH * dpr));
+      if (canvas.width !== bw) canvas.width = bw;
+      if (canvas.height !== bh) canvas.height = bh;
+      canvas.style.width = `${cssW}px`;
+      canvas.style.height = `${cssH}px`;
+      if (gl && !contextLost) {
+        safeTry(() => gl.viewport(0, 0, bw, bh));
+      }
+    }
+
+    applyCanvasSize();
+
+    // ========================================================================
+    // Graceful Canvas2D Fallback Renderer (Real artistic pond, never blank!)
+    // ========================================================================
+    const rgbCss = (arr, a = 1) =>
+      `rgba(${round(arr[0] * 255)},${round(arr[1] * 255)},${round(arr[2] * 255)},${clamp(a, 0, 1).toFixed(3)})`;
+
+    function drawCanvas2D(animMs, state, pal, counts) {
+      if (!ctx2d) return;
+      const w = max(1, canvas.width);
+      const h = max(1, canvas.height);
+      const aspect = w / h;
+      const tSec = animMs * 0.001;
+      const ph = tSec * (TAU / WAVE_LOOP_SEC);
+      const amb = clamp(Number(state.ambientIntensity ?? 1), 0, 1);
+      const spotOn = state.homeGlow !== false ? 1.0 : 0.45;
+      const worldToPxX = (wx) => (wx / (aspect * 2.45) + 0.5) * w;
+      const worldToPxY = (wy) => (0.5 - wy / 2.45) * h;
+      const unitPx = h / 2.45;
+
+      ctx2d.save();
+      ctx2d.setTransform(1, 0, 0, 1, 0, 0);
+
+      // 1. Deep radial pool gradient with dark/light corners
+      if (isFn(ctx2d.createRadialGradient)) {
+        const rg = ctx2d.createRadialGradient(w * 0.52, h * 0.53, min(w, h) * 0.05, w * 0.50, h * 0.50, max(w, h) * 0.72);
+        rg.addColorStop(0, rgbCss(pal.spot, 1));
+        rg.addColorStop(0.55, rgbCss(pal.mid, 1));
+        rg.addColorStop(1, rgbCss(pal.corner, 1));
+        ctx2d.fillStyle = rg;
+      } else {
+        ctx2d.fillStyle = pal.cssBg;
+      }
+      ctx2d.fillRect(0, 0, w, h);
+
+      if (amb > 0.001) {
+        // 2. Submerged oblique diagonal monospace floor text (gently refracted by wave offset)
+        if (textAtlasCanvas && isFn(ctx2d.drawImage)) {
+          ctx2d.save();
+          ctx2d.globalAlpha = pal.textGain * amb * 0.85;
+          ctx2d.translate(w * 0.5 + sin(ph) * 6, h * 0.5 + cos(ph) * 5);
+          ctx2d.rotate(0.5236);
+          const span = max(w, h) * 1.15;
+          ctx2d.drawImage(textAtlasCanvas, -span * 0.5, -span * 0.5, span, span);
+          ctx2d.restore();
+        }
+
+        // 3. Deep-water curved fish silhouettes beneath caustics
+        if (isFn(ctx2d.beginPath)) {
+          for (let i = 0; i < counts.fish; i += 1) {
+            const f = eco.fish[i];
+            const fx = worldToPxX(f.x);
+            const fy = worldToPxY(f.y);
+            const fLen = f.scale * unitPx;
+            ctx2d.save();
+            ctx2d.translate(fx, fy);
+            ctx2d.rotate(-f.angle);
+            ctx2d.fillStyle = rgbCss(i % 2 === 0 ? pal.fishA : pal.fishB, pal.fishAlpha * amb);
+            ctx2d.beginPath();
+            const wag = sin(f.phase) * fLen * 0.08;
+            ctx2d.moveTo(fLen * 0.55, 0);
+            if (isFn(ctx2d.quadraticCurveTo)) {
+              ctx2d.quadraticCurveTo(fLen * 0.12, -fLen * 0.16, -fLen * 0.50, wag * 0.5);
+              ctx2d.lineTo(-fLen * 0.86, wag - fLen * 0.12);
+              ctx2d.lineTo(-fLen * 0.72, wag);
+              ctx2d.lineTo(-fLen * 0.86, wag + fLen * 0.12);
+              ctx2d.lineTo(-fLen * 0.50, wag * 0.5);
+              ctx2d.quadraticCurveTo(fLen * 0.12, fLen * 0.16, fLen * 0.55, 0);
+            } else {
+              ctx2d.lineTo(-fLen * 0.8, wag);
+            }
+            ctx2d.closePath();
+            ctx2d.fill();
+            ctx2d.restore();
+          }
+        }
+
+        // 4. Single-layer organic rounded caustic cells (smooth ellipses modulated by radial vignette)
+        if (isFn(ctx2d.beginPath) && isFn(ctx2d.ellipse || ctx2d.arc)) {
+          ctx2d.save();
+          ctx2d.lineWidth = max(1, 1.35 * dpr);
+          const cols = 10;
+          const rows = 7;
+          const cellW = w / cols;
+          const cellH = h / rows;
+          for (let r = 0; r < rows; r += 1) {
+            for (let c = 0; c < cols; c += 1) {
+              const cx = (c + 0.5 + 0.24 * sin(r * 2.1 + c * 1.7 + ph)) * cellW;
+              const cy = (r + 0.5 + 0.24 * cos(c * 2.3 - r * 1.5 + ph)) * cellH;
+              const nx = (cx / w - 0.5) * 1.85;
+              const ny = (cy / h - 0.5) * 1.95;
+              const vig = clamp(1 - hypot(nx, ny), 0, 1);
+              if (vig <= 0.04) continue;
+              const radX = cellW * (0.42 + 0.06 * sin(ph + c + r));
+              const radY = cellH * (0.42 + 0.06 * cos(ph - c + r));
+              ctx2d.strokeStyle = rgbCss(pal.causticB, vig * vig * pal.causticGain * amb * 0.55 * spotOn);
+              ctx2d.beginPath();
+              if (isFn(ctx2d.ellipse)) {
+                ctx2d.ellipse(cx, cy, radX, radY, 0.3 * sin(ph + r), 0, TAU);
+              } else {
+                ctx2d.arc(cx, cy, min(radX, radY), 0, TAU);
+              }
+              ctx2d.stroke();
+            }
+          }
+          ctx2d.restore();
+        }
+
+        // 5. Concentric hairline expanding ripples
+        if (isFn(ctx2d.beginPath) && isFn(ctx2d.arc)) {
+          ctx2d.save();
+          ctx2d.lineWidth = max(0.85, 1.15 * dpr);
+          for (let i = 0; i < MAX_RIPPLES; i += 1) {
+            const rp = eco.ripples[i];
+            if (rp.strength <= 0.001 || rp.age > 6.8) continue;
+            const rx = worldToPxX(rp.x);
+            const ry = worldToPxY(rp.y);
+            const ageFade = clamp(rp.age / 0.22, 0, 1) * clamp((6.8 - rp.age) / 5.2, 0, 1);
+            for (let k = 0; k < 3; k += 1) {
+              const ringR = (rp.age * 0.34 - k * 0.14) * unitPx;
+              if (ringR <= 4) continue;
+              const alpha = ageFade * rp.strength * (1 - k * 0.28) * pal.rippleGain * amb * 0.65;
+              if (alpha <= 0.01) continue;
+              ctx2d.strokeStyle = rgbCss(pal.ripple, alpha);
+              ctx2d.beginPath();
+              ctx2d.arc(rx, ry, ringR, 0, TAU);
+              ctx2d.stroke();
+            }
+          }
+          ctx2d.restore();
+        }
+
+        // 6. Tiny fallen lotus petals & breathing light motes
+        if (isFn(ctx2d.beginPath)) {
+          for (let i = 0; i < counts.petals; i += 1) {
+            const pt = eco.petals[i];
+            const px = worldToPxX(pt.x);
+            const py = worldToPxY(pt.y);
+            const pr = pt.scale * unitPx;
+            ctx2d.save();
+            ctx2d.translate(px, py);
+            ctx2d.rotate(-pt.yaw);
+            ctx2d.fillStyle = rgbCss(pal.petalTip, pal.petalAlpha * amb);
+            ctx2d.beginPath();
+            if (isFn(ctx2d.ellipse)) {
+              ctx2d.ellipse(0, 0, pr * 0.56, pr * 0.24, 0, 0, TAU);
+            } else {
+              ctx2d.arc(0, 0, pr * 0.35, 0, TAU);
+            }
+            ctx2d.fill();
+            ctx2d.restore();
+          }
+          for (let i = 0; i < counts.motes; i += 1) {
+            const mt = eco.motes[i];
+            const mx = worldToPxX(mt.x);
+            const my = worldToPxY(mt.y);
+            const mr = max(1.5, mt.radius * unitPx * 1.4);
+            ctx2d.fillStyle = rgbCss(pal.mote, mt.alpha * pal.moteGain * amb);
+            ctx2d.beginPath();
+            ctx2d.arc(mx, my, mr, 0, TAU);
+            ctx2d.fill();
+          }
+        }
+      }
+
+      ctx2d.restore();
+    }
+
+    // ========================================================================
+    // Main Draw Entrypoint (WebGL2/WebGL1 or Canvas2D)
+    // ========================================================================
+    function draw(animMs, state = {}, still = false) {
+      if (disposed || contextLost) return;
+      const t0 = typeof performance !== 'undefined' && isFn(performance.now) ? performance.now() : Date.now();
+      const themeKey = state.theme || lastThemeKey || 'obsidian-dark';
+      lastThemeKey = themeKey;
+      const pal = resolvePalette(themeKey);
+      const perfMode = state.perfMode || 'balanced';
+      const counts = perfTierCounts(perfMode);
+      const aspect = max(1, cssW) / max(1, cssH);
+
+      activeRipplesCount = eco.step(animMs, aspect, Boolean(still));
+
+      if (gl && prog && uLoc) {
+        const bw = max(1, canvas.width);
+        const bh = max(1, canvas.height);
+        gl.viewport(0, 0, bw, bh);
+        gl.useProgram(prog);
+        gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+        if (aPosLoc >= 0) {
+          gl.enableVertexAttribArray(aPosLoc);
+          gl.vertexAttribPointer(aPosLoc, 2, gl.FLOAT, false, 0, 0);
+        }
+
+        const amb = clamp(Number(state.ambientIntensity ?? 1), 0, 1);
+        const spotStrength = state.homeGlow !== false ? 1.0 : 0.42;
+
+        gl.uniform2f(uLoc.resolution, bw, bh);
+        gl.uniform1f(uLoc.time, animMs * 0.001);
+        gl.uniform1f(uLoc.ambient, amb);
+        gl.uniform1f(uLoc.spotStrength, spotStrength);
+        gl.uniform1f(uLoc.isLight, pal.isLight);
+
+        gl.uniform3f(uLoc.colCorner, pal.corner[0], pal.corner[1], pal.corner[2]);
+        gl.uniform3f(uLoc.colMid, pal.mid[0], pal.mid[1], pal.mid[2]);
+        gl.uniform3f(uLoc.colSpot, pal.spot[0], pal.spot[1], pal.spot[2]);
+        gl.uniform3f(uLoc.colCausticA, pal.causticA[0], pal.causticA[1], pal.causticA[2]);
+        gl.uniform3f(uLoc.colCausticB, pal.causticB[0], pal.causticB[1], pal.causticB[2]);
+        gl.uniform3f(uLoc.colRipple, pal.ripple[0], pal.ripple[1], pal.ripple[2]);
+        gl.uniform3f(uLoc.colSpark, pal.spark[0], pal.spark[1], pal.spark[2]);
+        gl.uniform3f(uLoc.colTextA, pal.textA[0], pal.textA[1], pal.textA[2]);
+        gl.uniform3f(uLoc.colTextB, pal.textB[0], pal.textB[1], pal.textB[2]);
+        gl.uniform3f(uLoc.colFishA, pal.fishA[0], pal.fishA[1], pal.fishA[2]);
+        gl.uniform3f(uLoc.colFishB, pal.fishB[0], pal.fishB[1], pal.fishB[2]);
+        gl.uniform3f(uLoc.colPetalTip, pal.petalTip[0], pal.petalTip[1], pal.petalTip[2]);
+        gl.uniform3f(uLoc.colPetalBase, pal.petalBase[0], pal.petalBase[1], pal.petalBase[2]);
+        gl.uniform3f(uLoc.colMote, pal.mote[0], pal.mote[1], pal.mote[2]);
+        gl.uniform4f(uLoc.gains, pal.causticGain, pal.textGain, pal.rippleGain, pal.fishAlpha);
+        gl.uniform4f(uLoc.ecoParams, pal.petalAlpha, pal.moteGain, counts.fish, counts.petals);
+        gl.uniform1f(uLoc.moteCount, counts.motes);
+
+        for (let i = 0; i < MAX_RIPPLES; i += 1) {
+          const r = eco.ripples[i];
+          const o = i * 4;
+          uRipplesBuf[o] = r.x;
+          uRipplesBuf[o + 1] = r.y;
+          uRipplesBuf[o + 2] = r.age;
+          uRipplesBuf[o + 3] = r.strength;
+        }
+        gl.uniform4fv(uLoc.ripples, uRipplesBuf);
+
+        for (let i = 0; i < MAX_FISH; i += 1) {
+          const f = eco.fish[i];
+          const o = i * 4;
+          uFishBuf[o] = f.x;
+          uFishBuf[o + 1] = f.y;
+          uFishBuf[o + 2] = f.angle;
+          uFishBuf[o + 3] = f.phase;
+          uFishMetaBuf[o] = f.scale;
+          uFishMetaBuf[o + 1] = f.tone;
+          uFishMetaBuf[o + 2] = f.turnBend;
+          uFishMetaBuf[o + 3] = 1.0;
+        }
+        gl.uniform4fv(uLoc.fish, uFishBuf);
+        gl.uniform4fv(uLoc.fishMeta, uFishMetaBuf);
+
+        for (let i = 0; i < MAX_PETALS; i += 1) {
+          const pt = eco.petals[i];
+          const o = i * 4;
+          uPetalsBuf[o] = pt.x;
+          uPetalsBuf[o + 1] = pt.y;
+          uPetalsBuf[o + 2] = pt.yaw;
+          uPetalsBuf[o + 3] = pt.scale;
+        }
+        gl.uniform4fv(uLoc.petals, uPetalsBuf);
+
+        for (let i = 0; i < MAX_MOTES; i += 1) {
+          const mt = eco.motes[i];
+          const o = i * 4;
+          uMotesBuf[o] = mt.x;
+          uMotesBuf[o + 1] = mt.y;
+          uMotesBuf[o + 2] = mt.radius;
+          uMotesBuf[o + 3] = mt.alpha;
+        }
+        gl.uniform4fv(uLoc.motes, uMotesBuf);
+
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, textTex);
+        gl.uniform1i(uLoc.textTex, 0);
+
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+      } else if (ctx2d) {
+        drawCanvas2D(animMs, state, pal, counts);
+      }
+
+      const t1 = typeof performance !== 'undefined' && isFn(performance.now) ? performance.now() : Date.now();
+      lastFrameMs = max(0, +(t1 - t0).toFixed(3));
+      avgFrameMs = drawCalls === 0 ? lastFrameMs : +(avgFrameMs * 0.88 + lastFrameMs * 0.12).toFixed(3);
+      drawCalls += 1;
+    }
+
+    function resize(nextCssW, nextCssH, nextDpr) {
+      if (disposed) return;
+      cssW = max(1, round(Number(nextCssW) || cssW));
+      cssH = max(1, round(Number(nextCssH) || cssH));
+      if (nextDpr !== undefined) dpr = clamp(Number(nextDpr) || 1, 0.5, 1.5);
+      applyCanvasSize();
+    }
+
+    function releaseBackingStore() {
+      if (disposed) return;
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+
+    function spawnRippleAtPx(pxX, pxY, rippleOpts = {}) {
+      if (disposed) return false;
+      const { wx, wy } = pxToWorld(pxX, pxY);
+      return eco.spawnRippleWorld(wx, wy, rippleOpts);
+    }
+
+    function spawnRippleNorm(nx, ny, rippleOpts = {}) {
+      if (disposed) return false;
+      return spawnRippleAtPx(clamp(nx, 0.04, 0.96) * cssW, clamp(ny, 0.04, 0.96) * cssH, rippleOpts);
+    }
+
+    function triggerTideSwell(nowMs = 0) {
+      return spawnRippleNorm(0.5, 0.52, { strength: 1.15, source: 'tide', nowMs });
+    }
+
+    function triggerLiftoffBurst(nx = 0.5, ny = 0.72, nowMs = 0) {
+      return spawnRippleNorm(nx, ny, { strength: 1.05, source: 'mascot', nowMs });
+    }
+
+    function dispose(loseContext = true) {
+      if (disposed) return;
+      disposed = true;
+      if (gl && isFn(canvas.removeEventListener)) {
+        safeTry(() => canvas.removeEventListener('webglcontextlost', onCtxLost, false));
+        safeTry(() => canvas.removeEventListener('webglcontextrestored', onCtxRestored, false));
+      }
+      cleanupGlResources(Boolean(loseContext));
+      gl = null;
+      ctx2d = null;
+      textAtlasCanvas = null;
+      safeTry(() => {
+        canvas.width = 0;
+        canvas.height = 0;
+      });
+    }
+
+    return {
+      mode,
+      resize,
+      draw,
+      spawnRippleAtPx,
+      spawnRippleNorm,
+      triggerTideSwell,
+      triggerLiftoffBurst,
+      hasInteractiveRipple: () => eco.hasInteractiveRipple(),
+      invalidate() {},
+      releaseBackingStore,
+      getStats: () => ({
+        mode,
+        disposed,
+        contextLost,
+        contextLostCount,
+        drawCalls,
+        lastFrameMs,
+        avgFrameMs,
+        activeRipples: activeRipplesCount,
+        ...eco.counters,
+        fishCount: eco.fish.length,
+        petalCount: eco.petals.length,
+        moteCount: eco.motes.length,
+        width: cssW,
+        height: cssH,
+        backingWidth: canvas.width || 0,
+        backingHeight: canvas.height || 0,
+        dpr,
+        theme: lastThemeKey,
+      }),
+      dispose,
+    };
+  }
+
+  const api = {
+    MAX_RIPPLES,
+    MAX_FISH,
+    MAX_PETALS,
+    MAX_MOTES,
+    WAVE_LOOP_SEC,
+    WAVE_SWELLS,
+    POND_TEXT_SNIPPETS,
+    PALETTES,
+    resolvePalette,
+    evalWaterWave,
+    createMonospaceTextAtlas,
+    createLotusPondRenderer,
+  };
+
+  if (typeof module === 'object' && module && module.exports) {
+    module.exports = api;
+  }
+  G.__orcaPrismLotusPondBg = api;
+  if (typeof window !== 'undefined' && window && window !== G) {
+    window.__orcaPrismLotusPondBg = api;
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : typeof window !== 'undefined' ? window : this);
