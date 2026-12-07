@@ -197,7 +197,7 @@
   }
 
   // Generate power-of-two offscreen Courier monospace floor atlas once (crisp oblique readability, airy breathing gaps)
-  function createMonospaceTextAtlas(doc, size = 1024) {
+  function createMonospaceTextAtlas(doc, size = 1024, fillColor = '#FFFFFF', strokeColor = 'rgba(255, 255, 255, 0.72)') {
     const canvas = doc.createElement('canvas');
     canvas.width = size;
     canvas.height = size;
@@ -210,8 +210,8 @@
     ctx.font = `500 ${fontPx}px "Courier New", Courier, Consolas, "Cascadia Mono", monospace`;
     ctx.textBaseline = 'top';
     ctx.textAlign = 'left';
-    ctx.fillStyle = '#FFFFFF';
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+    ctx.fillStyle = fillColor;
+    ctx.strokeStyle = strokeColor;
     ctx.lineWidth = max(0.5, 0.75 * scale);
 
     const nRows = 28;
@@ -386,7 +386,7 @@ vec2 evalFishSubmerged(vec2 p, vec4 fishData, vec4 meta) {
     bodyW = 0.130 * sqrt(max(0.0, 1.0 - u * u));
   } else if (lp.x >= -0.50 && lp.x < 0.14) {
     float u = (0.14 - lp.x) / 0.64;
-    bodyW = mix(0.130, 0.023, pow(u, 0.88));
+    bodyW = mix(0.130, 0.023, pow(max(1e-4, u), 0.88));
   } else if (lp.x >= -0.88 && lp.x < -0.50) {
     float u = (-0.50 - lp.x) / 0.38;
     bodyW = mix(0.023, 0.122, smoothstep(0.0, 0.85, u));
@@ -428,7 +428,7 @@ vec4 evalPetalSculpted(vec2 p, vec4 petalData, vec2 waveSlope) {
   float t = clamp((lp.x + 0.54) / 1.12, 0.0, 1.0);
   float archY = 0.035 * sin(t * PI_VAL) * (lp.x + 0.1);
   float ly = lp.y - archY;
-  float halfW = 0.34 * sin(pow(t, 0.68) * PI_VAL) * (1.0 - 0.14 * t);
+  float halfW = 0.34 * sin(pow(max(1e-4, t), 0.68) * PI_VAL) * (1.0 - 0.14 * t);
   float edgeDist = halfW - abs(ly);
 
   float mask = smoothstep(-0.030, 0.026, edgeDist) *
@@ -472,7 +472,7 @@ vec2 evalDragonfly(vec2 p, vec4 df, vec4 meta) {
   // Forewing (swept slightly forward)
   vec2 fw = vec2((lp.x - 0.16) * 0.95 - (aly - 0.04) * 0.24, (aly - 0.04) / flap);
   float fwSpan = clamp(fw.y / 0.88, 0.0, 1.0);
-  float fwChord = 0.105 * sin(pow(fwSpan, 0.72) * PI_VAL);
+  float fwChord = 0.105 * sin(pow(max(1e-4, fwSpan), 0.72) * PI_VAL);
   float fwEdge = fwChord - abs(fw.x);
   float fwFill = smoothstep(-0.016, 0.018, fwEdge) * smoothstep(0.01, 0.07, fwSpan) * smoothstep(1.0, 0.88, fwSpan);
   float fwCosta = smoothstep(0.026, 0.004, abs(fw.x - fwChord * 0.58)) * fwFill;
@@ -480,7 +480,7 @@ vec2 evalDragonfly(vec2 p, vec4 df, vec4 meta) {
   // Hindwing (swept slightly aft)
   vec2 hw = vec2((lp.x - 0.01) * 0.95 + (aly - 0.04) * 0.28, (aly - 0.04) / (0.82 + 0.18 * -meta.x));
   float hwSpan = clamp(hw.y / 0.74, 0.0, 1.0);
-  float hwChord = 0.098 * sin(pow(hwSpan, 0.70) * PI_VAL);
+  float hwChord = 0.098 * sin(pow(max(1e-4, hwSpan), 0.70) * PI_VAL);
   float hwEdge = hwChord - abs(hw.x);
   float hwFill = smoothstep(-0.016, 0.018, hwEdge) * smoothstep(0.01, 0.07, hwSpan) * smoothstep(1.0, 0.88, hwSpan);
   float hwCosta = smoothstep(0.024, 0.004, abs(hw.x - hwChord * 0.55)) * hwFill;
@@ -708,7 +708,8 @@ void main() {
   vec2 totalSlope = swellGrad + ringSlopeGrad + capGrad;
   vec3 surfN = normalize(vec3(-totalSlope.x * 1.55, -totalSlope.y * 1.55, 1.0));
   vec3 halfV = normalize(vec3(0.115, -0.095, 0.9888));
-  float specRaw = pow(smoothstep(0.9964, 0.9999, dot(surfN, halfV)), 3.0);
+  float specS = smoothstep(0.9964, 0.9999, dot(surfN, halfV));
+  float specRaw = specS * specS * specS;
   // Confine specular strictly to crisp wave crests & caustic filament edges (silk ribbon shimmer, never hazy fog!)
   float ribbonGate = (0.20 + 0.80 * ridgeSoft) * smoothstep(0.002, 0.028, swellH + 0.009);
   float glint = specRaw * ribbonGate * radVignette * u_ambient;
@@ -1196,6 +1197,8 @@ void main() {
     let quadBuf = null;
     let textTex = null;
     let textAtlasCanvas = null;
+    let tintedTextAtlasCanvas = null;
+    let tintedTextAtlasKey = '';
     let uLoc = null;
     let aPosLoc = -1;
 
@@ -1304,13 +1307,13 @@ void main() {
       gl = safeTry(() => canvas.getContext('webgl2', glCtxOpts)) || null;
       if (gl) {
         if (initGlPipeline()) mode = 'webgl2';
-        else { cleanupGlResources(false); gl = null; }
+        else { cleanupGlResources(true); gl = null; }
       }
       if (!gl) {
         gl = safeTry(() => canvas.getContext('webgl', glCtxOpts)) || null;
         if (gl) {
           if (initGlPipeline()) mode = 'webgl';
-          else { cleanupGlResources(false); gl = null; }
+          else { cleanupGlResources(true); gl = null; }
         }
       }
     }
@@ -1395,13 +1398,33 @@ void main() {
       ctx2d.fillRect(0, 0, w, h);
 
       if (amb > 0.001) {
-        if (textAtlasCanvas && isFn(ctx2d.drawImage)) {
+        let atlasFor2D = textAtlasCanvas;
+        if (doc && pal.isLight > 0.5) {
+          const tintKey = `${lastThemeKey}|light`;
+          if (!tintedTextAtlasCanvas || tintedTextAtlasKey !== tintKey) {
+            if (tintedTextAtlasCanvas) {
+              safeTry(() => {
+                tintedTextAtlasCanvas.width = 0;
+                tintedTextAtlasCanvas.height = 0;
+              });
+            }
+            tintedTextAtlasCanvas = createMonospaceTextAtlas(
+              doc,
+              1024,
+              rgbCss(pal.textB, 0.95),
+              rgbCss(pal.textA, 0.62)
+            );
+            tintedTextAtlasKey = tintKey;
+          }
+          atlasFor2D = tintedTextAtlasCanvas;
+        }
+        if (atlasFor2D && isFn(ctx2d.drawImage)) {
           ctx2d.save();
-          ctx2d.globalAlpha = pal.textGain * amb * 0.80;
+          ctx2d.globalAlpha = pal.textGain * amb * (pal.isLight > 0.5 ? 0.92 : 0.80);
           ctx2d.translate(w * 0.5 + sin(ph) * 6, h * 0.5 + cos(ph) * 5);
           ctx2d.rotate(0.5236);
           const span = max(w, h) * 1.15;
-          ctx2d.drawImage(textAtlasCanvas, -span * 0.5, -span * 0.5, span, span);
+          ctx2d.drawImage(atlasFor2D, -span * 0.5, -span * 0.5, span, span);
           ctx2d.restore();
         }
 
@@ -1690,7 +1713,21 @@ void main() {
       cleanupGlResources(Boolean(loseContext));
       gl = null;
       ctx2d = null;
-      textAtlasCanvas = null;
+      if (textAtlasCanvas) {
+        safeTry(() => {
+          textAtlasCanvas.width = 0;
+          textAtlasCanvas.height = 0;
+        });
+        textAtlasCanvas = null;
+      }
+      if (tintedTextAtlasCanvas) {
+        safeTry(() => {
+          tintedTextAtlasCanvas.width = 0;
+          tintedTextAtlasCanvas.height = 0;
+        });
+        tintedTextAtlasCanvas = null;
+        tintedTextAtlasKey = '';
+      }
       safeTry(() => {
         canvas.width = 0;
         canvas.height = 0;

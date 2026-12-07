@@ -399,6 +399,15 @@ test('Gate 21.2: Security, performance, privacy & 5/5 frozen-file SHA-256 redlin
   assert.equal(/\.(?:innerHTML|outerHTML)\s*=|\binsertAdjacentHTML\s*\(/i.test(lotusSrc), false, 'Zero innerHTML in orca-lotus-pond-bg.js');
   assert.equal(/[A-Z]:\\Users\\[^\\]+\\|\/Users\/[^/]+\/|sk-[a-z0-9]{16,}/i.test(lotusSrc), false, 'Zero personal paths or tokens in orca-lotus-pond-bg.js');
 
+  // Stage 3B hardening checks: zero unguarded GLSL pow(0.0, y) & fast textAtlasCanvas bitmap reclaim on dispose()
+  const fragBlock = lotusSrc.slice(lotusSrc.indexOf('FRAG_SHADER_SRC'), lotusSrc.indexOf('function compileShader'));
+  const powCalls = fragBlock.match(/\bpow\([^)]*\)/g) || [];
+  assert.ok(powCalls.length >= 1, 'Expected guarded pow() calls in GLSL');
+  for (const call of powCalls) {
+    assert.ok(call.includes('max(1e-4,'), `Every GLSL pow() base must be clamped via max(1e-4, ...): ${call}`);
+  }
+  assert.ok(/textAtlasCanvas\.width\s*=\s*0;\s*textAtlasCanvas\.height\s*=\s*0;/.test(lotusSrc), 'dispose() must zero out textAtlasCanvas dimensions before nulling');
+
   // Verify 0 --orca-security-* across entire src/
   const walk = (dir) => {
     const out = [];
@@ -832,6 +841,472 @@ test('Gate 21.4: Real headless Edge rendering (WebGL + Canvas2D fallback), dynam
     // Clean teardown
     assert.equal(r.remainingManaged, 0);
     assert.equal(r.htmlAttrAfterDispose, null);
+  } finally {
+    try { cdp?.close(); } catch {}
+    const exited = new Promise((resolve) => {
+      if (proc.exitCode !== null || proc.killed) { resolve(); return; }
+      proc.once('exit', resolve);
+      setTimeout(resolve, 1500);
+    });
+    try { proc.kill(); } catch {}
+    try { server.close(); } catch {}
+    await exited;
+    await removeDirWithRetry(profileDir, 12, 150);
+  }
+});
+
+test('Gate 21.5 (Stage 3B): Real headless Edge/Blink P1-1 static snapshot under reduced-motion/RVE/blur (0 black, 0 rAF) & P2-1 WebGL pipeline-fail canvas swap + bounded context-loss 2D backoff', async (t) => {
+  const browser = findBrowserBinary();
+  if (!browser) {
+    t.skip('No local Edge/Chrome binary available');
+    return;
+  }
+
+  const rippleCoreSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'ripple-core.js'), 'utf8');
+  const lotusPondSrc = fs.readFileSync(path.join(ROOT, 'src', 'runtime', 'orca-lotus-pond-bg.js'), 'utf8');
+  const bgHostSrc = fs.readFileSync(path.join(ROOT, 'src', 'runtime', 'orca-bg-host.js'), 'utf8');
+
+  const fixtureHtml = `<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8" /><title>Lotus Pond Stage 3B Regression</title></head>
+<body style="margin:0;overflow:hidden;background:#000;"></body>
+</html>`;
+
+  const server = http.createServer((_req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(fixtureHtml);
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const httpPort = server.address().port;
+
+  const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'orca-lotus-s3b-gate-'));
+  const cdpPort = 9500 + Math.floor(Math.random() * 400);
+  const proc = spawn(browser, [
+    '--headless=new',
+    `--remote-debugging-port=${cdpPort}`,
+    `--user-data-dir=${profileDir}`,
+    '--window-size=960,600',
+    '--disable-gpu-sandbox',
+    '--no-first-run',
+    '--no-default-browser-check',
+    'about:blank',
+  ], { stdio: 'ignore' });
+
+  let cdp = null;
+  const consoleErrors = [];
+  const pageErrors = [];
+
+  const sampleCompositedScreen = async () => {
+    const shot = await cdp.send('Page.captureScreenshot', { format: 'png' }, 15000);
+    const evalRes = await cdp.send('Runtime.evaluate', {
+      awaitPromise: true,
+      returnByValue: true,
+      expression: `(async (b64) => {
+        const img = new Image();
+        await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = 'data:image/png;base64,' + b64; });
+        const c = document.createElement('canvas');
+        c.width = 64;
+        c.height = 40;
+        const ctx = c.getContext('2d');
+        ctx.drawImage(img, 0, 0, 64, 40);
+        const d = ctx.getImageData(0, 0, 64, 40).data;
+        let sumR = 0, sumG = 0, sumB = 0, nonZero = 0;
+        for (let i = 0; i < d.length; i += 4) {
+          sumR += d[i]; sumG += d[i + 1]; sumB += d[i + 2];
+          if (d[i] + d[i + 1] + d[i + 2] > 6) nonZero += 1;
+        }
+        const n = d.length / 4;
+        return {
+          meanR: +(sumR / n).toFixed(1),
+          meanG: +(sumG / n).toFixed(1),
+          meanB: +(sumB / n).toFixed(1),
+          nonZeroRatio: +(nonZero / n).toFixed(3),
+        };
+      })(${JSON.stringify(shot.data)})`,
+    }, 15000);
+    assert.equal(evalRes.exceptionDetails, undefined, evalRes.exceptionDetails?.text);
+    return evalRes.result.value;
+  };
+
+  try {
+    let wsUrl = null;
+    for (let i = 0; i < 40; i += 1) {
+      try {
+        const res = await fetch(`http://127.0.0.1:${cdpPort}/json/list`);
+        const list = await res.json();
+        const page = list.find((item) => item.type === 'page' && item.webSocketDebuggerUrl);
+        if (page) { wsUrl = page.webSocketDebuggerUrl; break; }
+      } catch {}
+      await sleep(120);
+    }
+    assert.ok(wsUrl, 'Headless browser CDP endpoint must become ready');
+
+    cdp = await orcaCdp.CdpSession.connect(wsUrl);
+    await cdp.send('Page.enable');
+    await cdp.send('Runtime.enable');
+    cdp.on('Runtime.consoleAPICalled', (ev) => {
+      if (ev.type === 'error') {
+        const txt = (ev.args || []).map((a) => a.value ?? a.description ?? '').join(' ');
+        consoleErrors.push(txt);
+      }
+    });
+    cdp.on('Runtime.exceptionThrown', (ev) => {
+      pageErrors.push(ev.exceptionDetails?.text || 'Uncaught exception');
+    });
+
+    await cdp.send('Page.navigate', { url: `http://127.0.0.1:${httpPort}/` });
+    await sleep(200);
+
+    // Load verbatim ripple-core, lotus-pond & bg-host modules directly into Blink
+    const loadRes = await cdp.send('Runtime.evaluate', {
+      returnByValue: true,
+      expression: `${rippleCoreSrc}\n;${lotusPondSrc}\n;${bgHostSrc}\n;Boolean(window.__agCsRippleCore && window.__orcaPrismLotusPondBg && window.__orcaPrismBgHost)`,
+    }, 15000);
+    assert.equal(loadRes.exceptionDetails, undefined, loadRes.exceptionDetails?.text);
+    assert.equal(loadRes.result.value, true);
+
+    // ------------------------------------------------------------------------
+    // P1-1A: prefers-reduced-motion: reduce -> direct crystal-light lotus-pond boot,
+    // code -> lotus-pond switch, and sleeping theme switches (obsidian-dark / alabaster-light)
+    // ------------------------------------------------------------------------
+    const p1ReducedBoot = await cdp.send('Runtime.evaluate', {
+      awaitPromise: true,
+      returnByValue: true,
+      expression: `(async () => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        const origMM = window.matchMedia.bind(window);
+        window.__s3bReducedMotion = true;
+        window.__s3bMqCbs = [];
+        window.matchMedia = (q) => {
+          if (String(q).includes('prefers-reduced-motion')) {
+            return {
+              get matches() { return Boolean(window.__s3bReducedMotion); },
+              media: q,
+              addEventListener(t, fn) { if (t === 'change') window.__s3bMqCbs.push(fn); },
+              removeEventListener(t, fn) { window.__s3bMqCbs = window.__s3bMqCbs.filter((f) => f !== fn); },
+            };
+          }
+          return origMM(q);
+        };
+        const bg = window.__orcaPrismBgHost.mountOrcaBgHost({
+          theme: 'crystal-light',
+          bgStyle: 'lotus-pond',
+          perfMode: 'balanced',
+          ambientIntensity: 100,
+          homeRipple: true,
+          homeGlow: true,
+          allowWorker: false,
+        });
+        window.__s3bBg = bg;
+        const st0 = bg.getStats();
+        const raf0 = st0.rafCalls;
+        const draws0 = st0.lotusStats?.drawCalls || 0;
+        const fallbackBg = bg.getLotusCanvas()?.style?.backgroundColor || '';
+        await wait(280);
+        const st1 = bg.getStats();
+        return {
+          reducedMotion: st1.reducedMotion,
+          sleeping: st1.sleeping,
+          lotusMode: st1.lotusMode,
+          fallbackBg,
+          draws0,
+          draws1: st1.lotusStats?.drawCalls || 0,
+          rafDelta: st1.rafCalls - raf0,
+        };
+      })()`,
+    }, 15000);
+    assert.equal(p1ReducedBoot.exceptionDetails, undefined, p1ReducedBoot.exceptionDetails?.text);
+    const rBoot = p1ReducedBoot.result.value;
+    const pxReducedBoot = await sampleCompositedScreen();
+    assert.equal(rBoot.reducedMotion, true);
+    assert.equal(rBoot.sleeping, true);
+    assert.ok(rBoot.draws0 >= 1, `P1-1 reduced-motion direct boot must render >=1 static snapshot, got ${rBoot.draws0}`);
+    assert.equal(rBoot.draws1, rBoot.draws0, '0 extra draws while sleeping under reduced-motion');
+    assert.equal(rBoot.rafDelta, 0, 'Strictly 0 rAF while sleeping under reduced-motion');
+    assert.ok(rBoot.fallbackBg.length > 0, 'lotusCanvas must carry pool fallback backgroundColor');
+    assert.ok(pxReducedBoot.meanB > 205 && pxReducedBoot.meanR > 175 && pxReducedBoot.nonZeroRatio > 0.98,
+      `P1-1 reduced-motion crystal-light boot must display bright azure pond (NEVER black), got ${JSON.stringify(pxReducedBoot)}`);
+
+    // Switch code -> lotus-pond while still under prefers-reduced-motion: reduce
+    const p1ReducedSwitch = await cdp.send('Runtime.evaluate', {
+      awaitPromise: true,
+      returnByValue: true,
+      expression: `(async () => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        const bg = window.__s3bBg;
+        bg.updateConfig({ bgStyle: 'code' });
+        await wait(80);
+        bg.updateConfig({ bgStyle: 'lotus-pond', theme: 'crystal-light' });
+        const st0 = bg.getStats();
+        await wait(240);
+        const st1 = bg.getStats();
+        return {
+          sleeping: st1.sleeping,
+          draws0: st0.lotusStats?.drawCalls || 0,
+          draws1: st1.lotusStats?.drawCalls || 0,
+          rafDelta: st1.rafCalls - st0.rafCalls,
+        };
+      })()`,
+    }, 15000);
+    assert.equal(p1ReducedSwitch.exceptionDetails, undefined, p1ReducedSwitch.exceptionDetails?.text);
+    const rSw = p1ReducedSwitch.result.value;
+    const pxReducedSwitch = await sampleCompositedScreen();
+    assert.equal(rSw.sleeping, true);
+    assert.ok(rSw.draws0 >= 1, 'P1-1 code->lotus-pond under reduced-motion must render static snapshot');
+    assert.equal(rSw.rafDelta, 0, 'Strictly 0 rAF after code->lotus-pond under reduced-motion');
+    assert.ok(pxReducedSwitch.meanB > 205 && pxReducedSwitch.meanR > 175,
+      `P1-1 reduced-motion code->lotus-pond must show luminous azure pond, got ${JSON.stringify(pxReducedSwitch)}`);
+
+    // Switch theme while sleeping under reduced-motion (crystal-light -> obsidian-dark -> alabaster-light)
+    await cdp.send('Runtime.evaluate', { expression: `window.__s3bBg.updateConfig({ theme: 'obsidian-dark' });`, returnByValue: true });
+    await sleep(120);
+    const pxReducedDark = await sampleCompositedScreen();
+    assert.ok(pxReducedDark.meanB > pxReducedDark.meanR * 2 && pxReducedDark.meanR < 45 && pxReducedDark.nonZeroRatio > 0.95,
+      `P1-1 sleeping theme switch to obsidian-dark must paint cobalt pond, got ${JSON.stringify(pxReducedDark)}`);
+
+    await cdp.send('Runtime.evaluate', { expression: `window.__s3bBg.updateConfig({ theme: 'alabaster-light' });`, returnByValue: true });
+    await sleep(120);
+    const pxReducedAlab = await sampleCompositedScreen();
+    assert.ok(pxReducedAlab.meanG > 205 && pxReducedAlab.meanR > 195 && pxReducedAlab.nonZeroRatio > 0.98,
+      `P1-1 sleeping theme switch to alabaster-light must paint warm celadon pond, got ${JSON.stringify(pxReducedAlab)}`);
+
+    // ------------------------------------------------------------------------
+    // P1-1B & P1-1C: reduceVisualEffects=true AND windowActive=false (blurred)
+    // code -> lotus-pond switch & theme flip stay non-black with 0 rAF sleep!
+    // ------------------------------------------------------------------------
+    const p1RveAndBlur = await cdp.send('Runtime.evaluate', {
+      awaitPromise: true,
+      returnByValue: true,
+      expression: `(async () => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        const bg = window.__s3bBg;
+        // Disable reducedMotion, enable reduceVisualEffects
+        window.__s3bReducedMotion = false;
+        for (const cb of window.__s3bMqCbs) cb({ matches: false });
+        bg.updateConfig({ reduceVisualEffects: true, bgStyle: 'code', theme: 'crystal-light' });
+        await wait(60);
+        bg.updateConfig({ bgStyle: 'lotus-pond', theme: 'crystal-light' });
+        const stRve0 = bg.getStats();
+        await wait(220);
+        const stRve1 = bg.getStats();
+        return {
+          rveSleeping: stRve1.sleeping,
+          rveFlag: stRve1.reduceVisualEffects,
+          rveDraws: stRve1.lotusStats?.drawCalls || 0,
+          rveRafDelta: stRve1.rafCalls - stRve0.rafCalls,
+        };
+      })()`,
+    }, 15000);
+    assert.equal(p1RveAndBlur.exceptionDetails, undefined, p1RveAndBlur.exceptionDetails?.text);
+    const rRve = p1RveAndBlur.result.value;
+    const pxRve = await sampleCompositedScreen();
+    assert.equal(rRve.rveFlag, true);
+    assert.equal(rRve.rveSleeping, true);
+    assert.ok(rRve.rveDraws >= 1);
+    assert.equal(rRve.rveRafDelta, 0);
+    assert.ok(pxRve.meanB > 205 && pxRve.meanR > 175, `P1-1 RVE code->lotus-pond must render bright crystal-light pond, got ${JSON.stringify(pxRve)}`);
+
+    // Window blurred (windowActive: false) code -> lotus-pond switch
+    const p1Blur = await cdp.send('Runtime.evaluate', {
+      awaitPromise: true,
+      returnByValue: true,
+      expression: `(async () => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        const bg = window.__s3bBg;
+        bg.updateConfig({ reduceVisualEffects: false, bgStyle: 'code', theme: 'obsidian-dark' });
+        await wait(60);
+        bg.setWindowActive(false);
+        await wait(60);
+        bg.updateConfig({ bgStyle: 'lotus-pond', theme: 'crystal-light' });
+        const stB0 = bg.getStats();
+        await wait(240);
+        const stB1 = bg.getStats();
+        return {
+          sleeping: stB1.sleeping,
+          windowActive: stB1.windowActive,
+          draws0: stB0.lotusStats?.drawCalls || 0,
+          draws1: stB1.lotusStats?.drawCalls || 0,
+          rafDelta: stB1.rafCalls - stB0.rafCalls,
+        };
+      })()`,
+    }, 15000);
+    assert.equal(p1Blur.exceptionDetails, undefined, p1Blur.exceptionDetails?.text);
+    const rBlur = p1Blur.result.value;
+    const pxBlur = await sampleCompositedScreen();
+    assert.equal(rBlur.windowActive, false);
+    assert.equal(rBlur.sleeping, true);
+    assert.ok(rBlur.draws0 >= 1, 'P1-1 blurred code->lotus-pond must render >=1 static snapshot');
+    assert.equal(rBlur.draws1, rBlur.draws0, '0 extra draws while blurred');
+    assert.equal(rBlur.rafDelta, 0, 'Strictly 0 rAF while blurred');
+    assert.ok(pxBlur.meanB > 205 && pxBlur.meanR > 175 && pxBlur.nonZeroRatio > 0.98,
+      `P1-1 blurred crystal-light switch must show luminous azure pond (NEVER black), got ${JSON.stringify(pxBlur)}`);
+
+    // Dispose P1-1 host cleanly before P2-1 checks
+    await cdp.send('Runtime.evaluate', { expression: `window.__s3bBg.dispose(); window.__s3bBg = null;`, returnByValue: true });
+
+    // ------------------------------------------------------------------------
+    // P2-1A: Real Blink HTML5 canvas context-mode lockout when WebGL2 createProgram() fails
+    // Assert mountLotusPond swaps to a fresh <canvas>, falls back to mode === '2d', and paints non-black pixels!
+    // ------------------------------------------------------------------------
+    const p2SwapRes = await cdp.send('Runtime.evaluate', {
+      awaitPromise: true,
+      returnByValue: true,
+      expression: `(async () => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        const origGetContext = HTMLCanvasElement.prototype.getContext;
+        const lockedCanvases = new Set();
+        let locked2dNullCount = 0;
+        HTMLCanvasElement.prototype.getContext = function (type, attrs) {
+          if (type === 'webgl2' || type === 'webgl') {
+            const realGl = origGetContext.call(this, type, attrs);
+            if (realGl) {
+              lockedCanvases.add(this);
+              realGl.createProgram = () => null;
+            }
+            return realGl;
+          }
+          const ctx = origGetContext.call(this, type, attrs);
+          if (type === '2d' && lockedCanvases.has(this) && ctx === null) {
+            locked2dNullCount += 1;
+          }
+          return ctx;
+        };
+
+        let bg = null;
+        try {
+          bg = window.__orcaPrismBgHost.mountOrcaBgHost({
+            theme: 'crystal-light',
+            bgStyle: 'lotus-pond',
+            perfMode: 'balanced',
+            ambientIntensity: 100,
+            homeRipple: true,
+            homeGlow: true,
+            prefer2D: false,
+            allowWorker: false,
+          });
+          await wait(120);
+          const stCrystal = bg.getStats();
+          const finalCanvas = bg.getLotusCanvas();
+          const swappedToFreshCanvas = Boolean(finalCanvas && !lockedCanvases.has(finalCanvas));
+
+          // Also sample Canvas2D fallback pixels in both crystal-light & alabaster-light (verifies tinted light text + water!)
+          const sample2d = (cv) => {
+            const p = document.createElement('canvas');
+            p.width = 64; p.height = 40;
+            const pc = origGetContext.call(p, '2d');
+            pc.drawImage(cv, 0, 0, 64, 40);
+            const d = pc.getImageData(0, 0, 64, 40).data;
+            let r = 0, g = 0, b = 0, nz = 0;
+            for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; if (d[i] + d[i + 1] + d[i + 2] > 6) nz += 1; }
+            const n = d.length / 4;
+            return { meanR: +(r / n).toFixed(1), meanG: +(g / n).toFixed(1), meanB: +(b / n).toFixed(1), nonZeroRatio: +(nz / n).toFixed(3) };
+          };
+          const pxCrystal2d = sample2d(finalCanvas);
+          bg.updateConfig({ theme: 'alabaster-light' });
+          await wait(80);
+          const pxAlab2d = sample2d(bg.getLotusCanvas());
+          const childCanvases = bg.host.querySelectorAll('canvas.ag-cs-lotus-pond-canvas').length;
+          bg.dispose();
+          return {
+            lockedCanvasCount: lockedCanvases.size,
+            locked2dNullCount,
+            swappedToFreshCanvas,
+            childCanvases,
+            lotusMode: stCrystal.lotusMode,
+            lotusFallback2D: stCrystal.lotusFallback2D,
+            pxCrystal2d,
+            pxAlab2d,
+          };
+        } finally {
+          HTMLCanvasElement.prototype.getContext = origGetContext;
+          if (bg && !bg.getStats().disposed) bg.dispose();
+        }
+      })()`,
+    }, 15000);
+    assert.equal(p2SwapRes.exceptionDetails, undefined, p2SwapRes.exceptionDetails?.text);
+    const rP2A = p2SwapRes.result.value;
+    assert.ok(rP2A.lockedCanvasCount >= 1, 'First canvas must have genuinely acquired and locked a WebGL context');
+    assert.ok(rP2A.locked2dNullCount >= 1, 'Real Blink must return null for getContext("2d") on the WebGL-locked canvas');
+    assert.equal(rP2A.swappedToFreshCanvas, true, 'P2-1 must discard locked canvas and mount a brand-new unlocked <canvas>');
+    assert.equal(rP2A.childCanvases, 1, 'Exactly 1 active lotus canvas must remain in host (0 stale locked canvases)');
+    assert.equal(rP2A.lotusMode, '2d', `P2-1 must seamlessly fall back to Canvas2D, got ${rP2A.lotusMode}`);
+    assert.equal(rP2A.lotusFallback2D, true);
+    assert.ok(rP2A.pxCrystal2d.meanB > 205 && rP2A.pxCrystal2d.nonZeroRatio > 0.98, `P2-1 Canvas2D crystal-light pixels must be bright azure, got ${JSON.stringify(rP2A.pxCrystal2d)}`);
+    assert.ok(rP2A.pxAlab2d.meanG > 205 && rP2A.pxAlab2d.nonZeroRatio > 0.98, `P2-1 Canvas2D alabaster-light pixels must be warm celadon, got ${JSON.stringify(rP2A.pxAlab2d)}`);
+
+    // ------------------------------------------------------------------------
+    // P2-1B: Bounded consecutive webglcontextlost backoff within 10s window -> auto-stabilizes in Canvas2D
+    // ------------------------------------------------------------------------
+    const p2LossRes = await cdp.send('Runtime.evaluate', {
+      awaitPromise: true,
+      returnByValue: true,
+      expression: `(async () => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        const bg = window.__orcaPrismBgHost.mountOrcaBgHost({
+          theme: 'obsidian-dark',
+          bgStyle: 'lotus-pond',
+          perfMode: 'balanced',
+          ambientIntensity: 100,
+          homeRipple: true,
+          homeGlow: true,
+          prefer2D: false,
+          allowWorker: false,
+        });
+        await wait(80);
+        const mode0 = bg.getStats().lotusMode;
+        const c0 = bg.getLotusCanvas();
+
+        // 1st context loss within 10s -> recovers cleanly via fresh WebGL canvas
+        c0.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+        await wait(80);
+        const stAfter1 = bg.getStats();
+        const c1 = bg.getLotusCanvas();
+
+        // 2nd context loss within 10s -> hits bounded retry limit & stabilizes into Canvas2D!
+        c1.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+        await wait(100);
+        const stAfter2 = bg.getStats();
+        const c2 = bg.getLotusCanvas();
+
+        const p = document.createElement('canvas');
+        p.width = 64; p.height = 40;
+        const pc = p.getContext('2d');
+        pc.drawImage(c2, 0, 0, 64, 40);
+        const d = pc.getImageData(0, 0, 64, 40).data;
+        let r = 0, g = 0, b = 0, nz = 0;
+        for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; if (d[i] + d[i + 1] + d[i + 2] > 6) nz += 1; }
+        const n = d.length / 4;
+        const px2dDark = { meanR: +(r / n).toFixed(1), meanG: +(g / n).toFixed(1), meanB: +(b / n).toFixed(1), nonZeroRatio: +(nz / n).toFixed(3) };
+
+        bg.dispose();
+        const remainingManaged = document.querySelectorAll('[data-orca-prism-managed]').length;
+        return {
+          mode0,
+          swapped1: c1 !== c0,
+          modeAfter1: stAfter1.lotusMode,
+          fallbackAfter1: stAfter1.lotusFallback2D,
+          swapped2: c2 !== c1,
+          modeAfter2: stAfter2.lotusMode,
+          fallbackAfter2: stAfter2.lotusFallback2D,
+          px2dDark,
+          remainingManaged,
+        };
+      })()`,
+    }, 15000);
+    assert.equal(p2LossRes.exceptionDetails, undefined, p2LossRes.exceptionDetails?.text);
+    const rP2B = p2LossRes.result.value;
+    assert.ok(rP2B.mode0 === 'webgl2' || rP2B.mode0 === 'webgl', `Initial mode should be WebGL, got ${rP2B.mode0}`);
+    assert.equal(rP2B.swapped1, true);
+    assert.ok(rP2B.modeAfter1 === 'webgl2' || rP2B.modeAfter1 === 'webgl', `1st transient context loss should recover in WebGL, got ${rP2B.modeAfter1}`);
+    assert.equal(rP2B.fallbackAfter1, false);
+    assert.equal(rP2B.swapped2, true);
+    assert.equal(rP2B.modeAfter2, '2d', `2nd consecutive context loss within 10s must stabilize in Canvas2D, got ${rP2B.modeAfter2}`);
+    assert.equal(rP2B.fallbackAfter2, true);
+    assert.ok(rP2B.px2dDark.meanB > rP2B.px2dDark.meanR * 1.8 && rP2B.px2dDark.nonZeroRatio > 0.95,
+      `Stabilized Canvas2D obsidian-dark must render rich cobalt water, got ${JSON.stringify(rP2B.px2dDark)}`);
+    assert.equal(rP2B.remainingManaged, 0);
+    assert.equal(consoleErrors.length, 0, `Console errors: ${consoleErrors.join('; ')}`);
+    assert.equal(pageErrors.length, 0, `Page errors: ${pageErrors.join('; ')}`);
   } finally {
     try { cdp?.close(); } catch {}
     const exited = new Promise((resolve) => {
