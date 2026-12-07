@@ -181,7 +181,7 @@ function serializeJsonForEval(val) {
   );
 }
 
-function readPkgVersionSafe(rootDir, fallback = '1.0.0') {
+function readPkgVersionSafe(rootDir, fallback = '1.0.1') {
   try {
     const pkgPath = path.join(rootDir || path.resolve(__dirname, '..', '..'), 'package.json');
     const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));

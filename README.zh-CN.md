@@ -1,4 +1,4 @@
-# Obsidian Prism — Orca Desktop Companion (`v1.0.0`)
+# Obsidian Prism — Orca Desktop Companion (`v1.0.1`)
 
 [English](README.md) | **简体中文**
 
@@ -170,7 +170,7 @@ node cli/uninstall.mjs
 
 ## 自动化验证
 
-运行完整的自动化门禁测试套件（共 **121 项测试**，覆盖安全隔离边界、上游资产 SHA-256 一致性、完全可逆性、性能健康度、地形与零瞬移通行物理、四层叠叠乐与拖拽抛投、脱敏漫画气泡、原生设置控制中心、零自启启动器与三线工作流牵引拓扑）：
+运行完整的自动化门禁测试套件（共 **131 项测试**，覆盖安全隔离边界、上游资产 SHA-256 一致性、完全可逆性、性能健康度、地形与零瞬移通行物理、四层叠叠乐与拖拽抛投、脱敏漫画气泡、原生设置控制中心、零自启启动器、三线工作流牵引拓扑、Orca `v1.4.287`/`v1.4.294` 双版本兼容与双主题悬停浮层对比度校验）：
 
 ```bash
 npm run test:gates
@@ -203,7 +203,7 @@ npm run verify:ecosystem
 - `src/utils/` — 拒绝符号链接的原子安全文件读写工具（`fs-safe.cjs`）
 - `vendor/` — 上游 WebGL2 流动代码引擎与高保真像素桌宠骨骼资源（`ripple-core.js`、`dual-mascot-rig.js`、`faithful-32px-originals.js`、`pi-hummingbird-rig.js`）
 - `scripts/` — 离线全桌宠 HTML 检视台构建脚本、兼容性探测与视觉验证工具
-- `test/gates/` — 完整的 121 项自动化验证测试套件
+- `test/gates/` — 完整的 131 项自动化验证测试套件
 
 ---
 
