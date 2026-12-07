@@ -58,9 +58,8 @@ html[data-orca-prism="1"][data-orca-prism-theme="obsidian-dark"] {
   --input: #232838;
   --ring: #669DF6;
   --floating-surface: #17181E;
-  --floating-border-default: rgba(218, 228, 255, 0.16);
-  --menu-border-default: rgba(218, 228, 255, 0.12);
-  --menu-separator-default: rgba(218, 228, 255, 0.12);
+  --floating-border: rgba(218, 228, 255, 0.16);
+  --menu-separator: rgba(218, 228, 255, 0.12);
   --dialog-surface: #17181E;
   --notice-surface: #17181E;
   --notice-border: rgba(218, 228, 255, 0.16);
@@ -131,9 +130,8 @@ html[data-orca-prism="1"][data-orca-prism-theme="crystal-light"] {
   --input: #D1DDEC;
   --ring: #2563EB;
   --floating-surface: #FFFFFF;
-  --floating-border-default: rgba(15, 23, 42, 0.14);
-  --menu-border-default: rgba(15, 23, 42, 0.11);
-  --menu-separator-default: rgba(15, 23, 42, 0.11);
+  --floating-border: rgba(15, 23, 42, 0.14);
+  --menu-separator: rgba(15, 23, 42, 0.11);
   --dialog-surface: #FFFFFF;
   --notice-surface: #FFFFFF;
   --notice-border: rgba(15, 23, 42, 0.14);
@@ -204,9 +202,8 @@ html[data-orca-prism="1"][data-orca-prism-theme="warm-dark"] {
   --input: #2F2B27;
   --ring: #D97757;
   --floating-surface: #191816;
-  --floating-border-default: rgba(245, 240, 230, 0.16);
-  --menu-border-default: rgba(245, 240, 230, 0.11);
-  --menu-separator-default: rgba(245, 240, 230, 0.11);
+  --floating-border: rgba(245, 240, 230, 0.16);
+  --menu-separator: rgba(245, 240, 230, 0.11);
   --dialog-surface: #191816;
   --notice-surface: #191816;
   --notice-border: rgba(245, 240, 230, 0.16);
@@ -277,9 +274,8 @@ html[data-orca-prism="1"][data-orca-prism-theme="alabaster-light"] {
   --input: #D9D0C0;
   --ring: #C25934;
   --floating-surface: #FDFBF7;
-  --floating-border-default: rgba(42, 32, 20, 0.15);
-  --menu-border-default: rgba(42, 32, 20, 0.12);
-  --menu-separator-default: rgba(42, 32, 20, 0.12);
+  --floating-border: rgba(42, 32, 20, 0.15);
+  --menu-separator: rgba(42, 32, 20, 0.12);
   --dialog-surface: #FDFBF7;
   --notice-surface: #FDFBF7;
   --notice-border: rgba(42, 32, 20, 0.15);

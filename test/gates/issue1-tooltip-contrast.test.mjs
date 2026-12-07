@@ -105,6 +105,28 @@ function findBrowserBinary() {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+function assertColorMatches(actualRaw, expectedRaw, message) {
+  const a = parseCssColor(actualRaw);
+  const e = parseCssColor(expectedRaw);
+  assert.ok(a && e, `${message} (unparseable: actual=${actualRaw}, expected=${expectedRaw})`);
+  for (let i = 0; i < 3; i += 1) {
+    assert.ok(Math.abs(a[i] - e[i]) <= 1, `${message} (channel ${i}: actual=${actualRaw}, expected=${expectedRaw})`);
+  }
+  assert.ok(Math.abs(a[3] - e[3]) <= 0.01, `${message} (alpha: actual=${actualRaw}, expected=${expectedRaw})`);
+}
+
+async function removeDirWithRetry(dirPath, maxAttempts = 10, delayMs = 150) {
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    try {
+      if (!fs.existsSync(dirPath)) return true;
+      fs.rmSync(dirPath, { recursive: true, force: true });
+      if (!fs.existsSync(dirPath)) return true;
+    } catch {}
+    await sleep(delayMs);
+  }
+  return !fs.existsSync(dirPath);
+}
+
 test('Gate 20.1: All 4 themes define synchronized Tooltip/HoverCard/Popover/Menu/Notice tokens with WCAG AAA/AA contrast', () => {
   const css = fs.readFileSync(GLASS_CSS_PATH, 'utf8');
   const requiredTokens = [
@@ -122,9 +144,8 @@ test('Gate 20.1: All 4 themes define synchronized Tooltip/HoverCard/Popover/Menu
     '--accent',
     '--accent-foreground',
     '--floating-surface',
-    '--floating-border-default',
-    '--menu-border-default',
-    '--menu-separator-default',
+    '--floating-border',
+    '--menu-separator',
     '--dialog-surface',
     '--notice-surface',
     '--notice-border',
@@ -176,6 +197,12 @@ test('Gate 20.2: Selector scoping, dual-version arrow rules, security/performanc
   assert.equal(/backdrop-filter/i.test(css), false, 'ZERO backdrop-filter allowed anywhere in orca-glass.css');
   assert.equal(/--orca-security-/i.test(css), false, 'ZERO --orca-security-* reference allowed in orca-glass.css');
   assert.equal(/--orca-security-/i.test(settingsUi), false, 'ZERO --orca-security-* reference allowed in orca-settings-ui.js');
+  // P1-1: Never override Orca host-default fallback tokens consumed by .plugin-security-chrome
+  assert.equal(/--floating-border-default\b/i.test(css), false, 'orca-glass.css must NEVER override --floating-border-default (.plugin-security-chrome fallback)');
+  assert.equal(/--menu-border-default\b/i.test(css), false, 'orca-glass.css must NEVER override --menu-border-default (.plugin-security-chrome fallback)');
+  assert.equal(/--menu-separator-default\b/i.test(css), false, 'orca-glass.css must NEVER override --menu-separator-default (.plugin-security-chrome fallback)');
+  assert.ok(css.includes('--floating-border:'), 'orca-glass.css must use theme override hook --floating-border');
+  assert.ok(css.includes('--menu-separator:'), 'orca-glass.css must use theme override hook --menu-separator');
 
   // Required tooltip / inverted popper / arrow selectors (compatible with Orca v1.4.287 & v1.4.294)
   for (const required of [
@@ -246,6 +273,8 @@ test('Gate 20.3: Real Blink CSS engine verification of Tooltip, Inverted Popover
   --border: #e5e5e5;
   --floating-surface: #ffffffd1;
   --floating-border-default: #00000024;
+  --menu-border-default: #00000012;
+  --menu-separator-default: #00000012;
   --notice-surface: var(--popover);
   --notice-border: color-mix(in srgb, var(--popover-foreground) 20%, transparent);
   --orca-security-popover: #ffffff;
@@ -265,12 +294,16 @@ test('Gate 20.3: Real Blink CSS engine verification of Tooltip, Inverted Popover
   --border: #ffffff12;
   --floating-surface: #000000b8;
   --floating-border-default: #ffffff24;
+  --menu-border-default: #ffffff17;
+  --menu-separator-default: #ffffff1a;
   --notice-surface: color-mix(in srgb, var(--foreground) 15%, var(--popover));
   --notice-border: color-mix(in srgb, var(--popover-foreground) 22%, transparent);
   --orca-security-popover: #171717;
   --orca-security-popover-foreground: #f0f0f0;
 }
 .plugin-security-chrome {
+  --floating-border: var(--floating-border-default);
+  --menu-separator: var(--menu-separator-default);
   background-color: var(--orca-security-popover);
   color: var(--orca-security-popover-foreground);
 }
@@ -280,6 +313,7 @@ test('Gate 20.3: Real Blink CSS engine verification of Tooltip, Inverted Popover
   .bg-popover { background-color: var(--popover); }
   .bg-floating-surface { background-color: var(--floating-surface); }
   .bg-accent { background-color: var(--accent); }
+  .bg-menu-separator { background-color: var(--menu-separator, var(--menu-separator-default)); }
   .bg-background\\/10 { background-color: color-mix(in oklab, var(--background) 10%, transparent); }
   .bg-\\(--notice-surface\\) { background-color: var(--notice-surface); }
   .text-background { color: var(--background); }
@@ -294,6 +328,9 @@ test('Gate 20.3: Real Blink CSS engine verification of Tooltip, Inverted Popover
   .text-muted-foreground\\/70 { color: color-mix(in oklab, var(--muted-foreground) 70%, transparent); }
   .text-accent-foreground { color: var(--accent-foreground); }
   .border { border-width: 1px; border-style: solid; }
+  .border-floating-border { border-color: var(--floating-border, var(--floating-border-default)); }
+  .border-menu-border { border-color: var(--floating-border, var(--menu-border-default)); }
+  .border-menu-separator { border-color: var(--menu-separator, var(--menu-separator-default)); }
   .border-background\\/20 { border-color: color-mix(in oklab, var(--background) 20%, transparent); }
   .fill-foreground { fill: var(--foreground); }
   .fill-primary { fill: var(--primary); }
@@ -356,21 +393,28 @@ test('Gate 20.3: Real Blink CSS engine verification of Tooltip, Inverted Popover
       <p id="p-inv-desc" class="opacity-70">可在设置中随时切换</p>
     </div>
   </div>
-  <!-- 6. Normal HoverCard + preserved nested bg-foreground CTA badge + DropdownMenu focused item -->
+  <!-- 6. Normal HoverCard + preserved nested bg-foreground CTA badge + DropdownMenu focused item & separator -->
   <div data-radix-popper-content-wrapper="">
     <div id="hc-card" data-slot="hover-card-content" class="bg-floating-surface text-popover-foreground">
       <span id="hc-title">分支详情</span>
       <span id="hc-muted" class="text-muted-foreground">次要描述</span>
       <span id="hc-badge" class="bg-foreground text-background">3</span>
+      <div id="hc-float-border" class="border border-floating-border"></div>
     </div>
   </div>
   <div data-radix-popper-content-wrapper="">
     <div id="menu-card" data-slot="dropdown-menu-content" role="menu" class="bg-popover text-popover-foreground">
       <div id="menu-item-active" class="bg-accent text-accent-foreground">打开终端</div>
+      <div id="menu-border-probe" class="border border-menu-border"></div>
+      <div id="menu-sep" class="bg-menu-separator"></div>
     </div>
   </div>
-  <!-- 7. Security Chrome (MUST remain strictly controlled by --orca-security-*) -->
-  <div id="sec-dialog" role="dialog" class="plugin-security-chrome">Security Confirmation</div>
+  <!-- 7. Security Chrome (MUST remain strictly controlled by --orca-security-* & host --*-default fallbacks) -->
+  <div id="sec-dialog" role="dialog" class="plugin-security-chrome border border-floating-border">
+    Security Confirmation
+    <div id="sec-menu-border" class="border border-menu-border"></div>
+    <div id="sec-sep" class="bg-menu-separator"></div>
+  </div>
 </body>
 </html>`;
 
@@ -422,6 +466,8 @@ test('Gate 20.3: Real Blink CSS engine verification of Tooltip, Inverted Popover
       { theme: 'alabaster-light', hostDark: false },
     ];
 
+    const themeVarsById = Object.fromEntries(THEMES.map((id) => [id, extractThemeBlockVars(glassCss, id)]));
+
     for (const { theme, hostDark } of matrix) {
       const tag = `${theme} (host=${hostDark ? 'dark' : 'light'})`;
       const evalRes = await cdp.send('Runtime.evaluate', {
@@ -434,7 +480,7 @@ test('Gate 20.3: Real Blink CSS engine verification of Tooltip, Inverted Popover
           void document.body.offsetHeight;
           const s = (id) => {
             const g = getComputedStyle(document.getElementById(id));
-            return { bg: g.backgroundColor, color: g.color, fill: g.fill, borderR: g.borderRightColor, borderB: g.borderBottomColor };
+            return { bg: g.backgroundColor, color: g.color, fill: g.fill, borderT: g.borderTopColor, borderR: g.borderRightColor, borderB: g.borderBottomColor };
           };
           return {
             tDefault: s('t-default'),
@@ -460,12 +506,18 @@ test('Gate 20.3: Real Blink CSS engine verification of Tooltip, Inverted Popover
             hcTitle: s('hc-title'),
             hcMuted: s('hc-muted'),
             hcBadge: s('hc-badge'),
+            hcFloatBorder: s('hc-float-border'),
             menuItemActive: s('menu-item-active'),
+            menuBorderProbe: s('menu-border-probe'),
+            menuSep: s('menu-sep'),
             secDialog: s('sec-dialog'),
+            secMenuBorder: s('sec-menu-border'),
+            secSep: s('sec-sep'),
           };
         })()`,
       });
       const r = evalRes.result.value;
+      const tv = themeVarsById[theme];
 
       // 1. Default Tooltip ("文献库") primary text, muted text, shortcut caps & rotated diamond arrow
       assert.ok(wcagContrast(r.tDefaultText.color, r.tDefault.bg) >= 14, `[${tag}] Default tooltip primary contrast must be >= 14:1`);
@@ -494,23 +546,36 @@ test('Gate 20.3: Real Blink CSS engine verification of Tooltip, Inverted Popover
       assert.equal(r.pInvArrow.fill, r.pInv.bg, `[${tag}] Inverted PopoverArrow fill must match popover bg`);
       assert.equal(r.pInvArrow.bg, 'rgba(0, 0, 0, 0)', `[${tag}] Triangle PopoverArrow backgroundColor must remain transparent`);
 
-      // 6. Normal HoverCard + preserved nested bg-foreground CTA badge + DropdownMenu active item
+      // 6. Normal HoverCard + preserved nested bg-foreground CTA badge + DropdownMenu active item & theme hooks
       assert.ok(wcagContrast(r.hcTitle.color, r.hcCard.bg) >= 14, `[${tag}] HoverCard title contrast must be >= 14:1`);
       assert.ok(wcagContrast(r.hcMuted.color, r.hcCard.bg) >= 6.5, `[${tag}] HoverCard muted contrast must be >= 6.5:1`);
       assert.ok(wcagContrast(r.hcBadge.color, r.hcBadge.bg) >= 14, `[${tag}] HoverCard nested bg-foreground/text-background badge must stay high-contrast`);
       assert.ok(wcagContrast(r.menuItemActive.color, r.menuItemActive.bg) >= 11, `[${tag}] DropdownMenu focused item contrast must be >= 11:1`);
+      assertColorMatches(r.hcFloatBorder.borderT, tv['--floating-border'], `[${tag}] Normal HoverCard .border-floating-border must follow companion --floating-border`);
+      assertColorMatches(r.menuBorderProbe.borderT, tv['--floating-border'], `[${tag}] Normal Menu .border-menu-border must follow companion --floating-border`);
+      assertColorMatches(r.menuSep.bg, tv['--menu-separator'], `[${tag}] Normal Menu .bg-menu-separator must follow companion --menu-separator`);
 
-      // 7. Security Chrome strictly untouched (follows host .dark / light, never companion theme!)
+      // 7. Security Chrome strictly untouched (follows host --orca-security-* AND host --*-default fallbacks, never companion theme!)
       const expectedSecBg = hostDark ? 'rgb(23, 23, 23)' : 'rgb(255, 255, 255)';
       const expectedSecFg = hostDark ? 'rgb(240, 240, 240)' : 'rgb(10, 10, 10)';
+      const expectedSecBorder = hostDark ? '#ffffff24' : '#00000024';
+      const expectedSecSep = hostDark ? '#ffffff1a' : '#00000012';
       assert.equal(r.secDialog.bg, expectedSecBg, `[${tag}] .plugin-security-chrome bg must follow host --orca-security-popover`);
       assert.equal(r.secDialog.color, expectedSecFg, `[${tag}] .plugin-security-chrome color must follow host --orca-security-popover-foreground`);
+      assertColorMatches(r.secDialog.borderT, expectedSecBorder, `[${tag}] .plugin-security-chrome .border-floating-border must keep host native --floating-border-default`);
+      assertColorMatches(r.secMenuBorder.borderT, expectedSecBorder, `[${tag}] .plugin-security-chrome .border-menu-border must keep host native --floating-border-default`);
+      assertColorMatches(r.secSep.bg, expectedSecSep, `[${tag}] .plugin-security-chrome .bg-menu-separator must keep host native --menu-separator-default`);
     }
   } finally {
     try { cdp?.close(); } catch {}
+    const exited = new Promise((resolve) => {
+      if (proc.exitCode !== null || proc.killed) { resolve(); return; }
+      proc.once('exit', resolve);
+      setTimeout(resolve, 1500);
+    });
     try { proc.kill(); } catch {}
     try { server.close(); } catch {}
-    await sleep(200);
-    try { fs.rmSync(profileDir, { recursive: true, force: true }); } catch {}
+    await exited;
+    await removeDirWithRetry(profileDir, 10, 150);
   }
 });
