@@ -1,4 +1,4 @@
-# Obsidian Prism — Orca Desktop Companion (`v1.0.0`)
+# Obsidian Prism — Orca Desktop Companion (`v1.0.1`)
 
 **English** | [简体中文](README.zh-CN.md)
 
@@ -170,7 +170,7 @@ node cli/uninstall.mjs
 
 ## Automated Verification
 
-Run the complete automated verification suite (**121 tests** covering security boundaries, SHA-256 vendor fidelity, reversibility, performance fitness, terrain and zero-teleport passing physics, 4-tier stacking/drag/toss, comic bubbles, native UI controls, zero-autostart launcher, and 3-line worker tether topology):
+Run the complete automated verification suite (**131 tests** covering security boundaries, SHA-256 vendor fidelity, reversibility, performance fitness, terrain and zero-teleport passing physics, 4-tier stacking/drag/toss, comic bubbles, native UI controls, zero-autostart launcher, 3-line worker tether topology, Orca `v1.4.287`/`v1.4.294` dual-version compatibility, and dual-theme overlay contrast):
 
 ```bash
 npm run test:gates
@@ -203,7 +203,7 @@ npm run verify:ecosystem
 - `src/utils/` — Symlink-safe atomic file I/O helpers (`fs-safe.cjs`)
 - `vendor/` — Upstream WebGL2 flowing code engine and pixel mascot rigs (`ripple-core.js`, `dual-mascot-rig.js`, `faithful-32px-originals.js`, `pi-hummingbird-rig.js`)
 - `scripts/` — Offline mascot HTML workbench builder, compatibility probe, and visual verification harnesses
-- `test/gates/` — Complete 121-test automated verification suite
+- `test/gates/` — Complete 131-test automated verification suite
 
 ---
 
