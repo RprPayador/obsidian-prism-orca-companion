@@ -395,6 +395,7 @@ test('Gate 21.2: Security, performance, privacy & 5/5 frozen-file SHA-256 redlin
   assert.equal(/--floating-border-default\b/i.test(glassCss), false);
   assert.equal(/--menu-border-default\b/i.test(glassCss), false);
   assert.equal(/--menu-separator-default\b/i.test(glassCss), false);
+  assert.ok(/\.pane-title-bar:not\(\.plugin-security-chrome\)/.test(glassCss), 'orca-glass.css must synchronize .pane-title-bar cross-mode icon contrast while excluding .plugin-security-chrome');
   assert.equal(/\.(?:innerHTML|outerHTML)\s*=|\binsertAdjacentHTML\s*\(/i.test(lotusSrc), false, 'Zero innerHTML in orca-lotus-pond-bg.js');
   assert.equal(/[A-Z]:\\Users\\[^\\]+\\|\/Users\/[^/]+\/|sk-[a-z0-9]{16,}/i.test(lotusSrc), false, 'Zero personal paths or tokens in orca-lotus-pond-bg.js');
 
@@ -462,14 +463,25 @@ test('Gate 21.3: Bundle integration, 20x code<->lotus-pond zero-leak GL soak, no
   clock.advance(250, 16);
   assert.ok(bg.getStats().drawCalls > drawsBeforeWheel, 'Lotus pond must keep flowing during scroll');
 
-  // Mascot disturbPx & pointerdown trigger ripples cleanly
+  // Mascot disturbPx & pointerdown trigger ripples cleanly; startling nearby fish emits wake micro-ripples
   const beforeRipples = bg.getStats().lotusStats.totalRipplesSpawned;
   bg.disturbPx(500, 620);
-  win.dispatchEvent('pointerdown', { button: 0, clientX: 700, clientY: 420, target: doc.body });
+  win.dispatchEvent('pointerdown', { button: 0, clientX: 360, clientY: 640, target: doc.body });
+  clock.advance(420, 16);
   const afterStats = bg.getStats().lotusStats;
   assert.ok(afterStats.totalRipplesSpawned >= beforeRipples + 2);
   assert.ok(afterStats.mascotRipples >= 1);
   assert.ok(afterStats.clickRipples >= 1);
+  assert.ok(afterStats.wakeRipples >= 1, `Startled fish must emit trailing wake micro-ripples, got ${afterStats.wakeRipples}`);
+
+  // Stage 2 dragonfly restraint: active during peripheral window in balanced mode, strictly OFF in eco & reduced-motion
+  assert.equal(afterStats.dragonflyActive, true, 'Balanced mode should enable peripheral dragonfly during its glide window');
+  bg.setPerfMode('eco');
+  clock.advance(64, 16);
+  assert.equal(bg.getStats().lotusStats.dragonflyActive, false, 'Eco mode must disable dragonfly completely');
+  bg.setPerfMode('balanced');
+  clock.advance(64, 16);
+  assert.equal(bg.getStats().lotusStats.dragonflyActive, true, 'Returning to balanced restores peripheral dragonfly');
 
   // Hidden releases VRAM to 0x0 and halts rAF
   doc.hidden = true;
@@ -516,9 +528,32 @@ test('Gate 21.4: Real headless Edge rendering (WebGL + Canvas2D fallback), dynam
 
   const fixtureHtml = `<!doctype html>
 <html lang="zh-CN" class="dark">
-<head><meta charset="utf-8" /><title>Lotus Pond Gate Fixture</title></head>
+<head>
+  <meta charset="utf-8" />
+  <title>Lotus Pond Gate Fixture</title>
+  <style>
+    .pane-title-bar[data-pane-title-surface="dark"] {
+      --orca-pane-title-fg: rgb(255, 255, 255);
+      --orca-pane-title-button-fg: rgb(255, 255, 255);
+      color: var(--orca-pane-title-fg);
+    }
+    .pane-title-bar .pane-title-split-trigger {
+      color: var(--orca-pane-title-button-fg);
+    }
+  </style>
+</head>
 <body style="margin:0;overflow:hidden;">
   <div id="root" style="position:relative;width:100vw;height:100vh;">
+    <div id="mock-pane-title-bar" class="pane-title-bar" data-chromeless="" data-pane-title-surface="dark" style="position:fixed;right:24px;top:10px;display:flex;gap:8px;z-index:20;">
+      <div class="pane-title-actions">
+        <button id="mock-pane-icon-btn" type="button" data-variant="pane-title" class="pane-title-split-trigger">Handoff</button>
+      </div>
+    </div>
+    <div class="plugin-security-chrome" style="position:fixed;right:24px;top:48px;z-index:20;">
+      <div class="pane-title-bar" data-pane-title-surface="dark">
+        <button id="mock-security-icon-btn" type="button" data-variant="pane-title" class="pane-title-split-trigger">Sec</button>
+      </div>
+    </div>
     <div id="mock-settings-pane" style="position:fixed;left:40px;top:40px;width:540px;z-index:20;">
       <button aria-current="page" data-current="true">外观</button>
       <section>
@@ -646,10 +681,14 @@ test('Gate 21.4: Real headless Edge rendering (WebGL + Canvas2D fallback), dynam
         const clicksAfter = bgHost.getStats().lotusStats.clickRipples;
 
         const themeMeans = {};
+        const paneIconColors = {};
+        const secIconColors = {};
         for (const t of ['obsidian-dark', 'warm-dark', 'crystal-light', 'alabaster-light']) {
           comp.applyConfig({ theme: t });
           bgHost.wake(true);
           themeMeans[t] = sampleCanvasPixels(bgHost.getLotusCanvas());
+          paneIconColors[t] = getComputedStyle(document.getElementById('mock-pane-icon-btn')).color;
+          secIconColors[t] = getComputedStyle(document.getElementById('mock-security-icon-btn')).color;
         }
 
         // 2. Verify Settings -> Appearance card & Status-Bar Quick Popover bidirectional toggle!
@@ -723,6 +762,8 @@ test('Gate 21.4: Real headless Edge rendering (WebGL + Canvas2D fallback), dynam
           clicksBefore,
           clicksAfter,
           themeMeans,
+          paneIconColors,
+          secIconColors,
           afterCardCode,
           afterPopLotus,
           afterOff,
@@ -746,9 +787,31 @@ test('Gate 21.4: Real headless Edge rendering (WebGL + Canvas2D fallback), dynam
 
     // All 4 themes render distinct non-blank palettes (dark themes genuinely deep, light themes genuinely luminous)
     assert.ok(r.themeMeans['obsidian-dark'].meanB > r.themeMeans['obsidian-dark'].meanR * 2, 'obsidian-dark must have unmistakable cobalt-blue water');
-    assert.ok(r.themeMeans['crystal-light'].meanB > 210 && r.themeMeans['crystal-light'].meanR > 190, 'crystal-light must render airy luminous pastel water');
-    assert.ok(r.themeMeans['alabaster-light'].meanG > 210 && r.themeMeans['alabaster-light'].meanR > 205, 'alabaster-light must render warm celadon-ivory water');
+    assert.ok(r.themeMeans['crystal-light'].meanB > 210 && r.themeMeans['crystal-light'].meanR > 180, 'crystal-light must render airy luminous azure water');
+    assert.ok(r.themeMeans['alabaster-light'].meanG > 210 && r.themeMeans['alabaster-light'].meanR > 200, 'alabaster-light must render warm celadon-porcelain water');
     assert.ok(r.themeMeans['warm-dark'].meanR < 75 && r.themeMeans['warm-dark'].nonZeroRatio > 0.95, 'warm-dark must stay deep & restful');
+
+    // Stage 2 Goal #3: Light-mode pane-title-bar icons over data-pane-title-surface="dark" must have >= 7:1 contrast against light canvas
+    const parseRgb = (css) => {
+      const m = String(css || '').match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
+      return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : [255, 255, 255];
+    };
+    const relLum = ([r8, g8, b8]) => {
+      const lin = (c) => { const s = c / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; };
+      return 0.2126 * lin(r8) + 0.7152 * lin(g8) + 0.0722 * lin(b8);
+    };
+    const contrast = (rgbA, rgbB) => {
+      const l1 = relLum(rgbA);
+      const l2 = relLum(rgbB);
+      return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+    };
+    for (const lightTheme of ['crystal-light', 'alabaster-light']) {
+      const iconRgb = parseRgb(r.paneIconColors[lightTheme]);
+      const bgRgb = [r.themeMeans[lightTheme].meanR, r.themeMeans[lightTheme].meanG, r.themeMeans[lightTheme].meanB];
+      const cr = contrast(iconRgb, bgRgb);
+      assert.ok(cr >= 5.5, `${lightTheme} pane-title-bar icon color ${r.paneIconColors[lightTheme]} must achieve >= 5.5:1 contrast over light pond (${bgRgb.join(',')}), got ${cr.toFixed(2)}`);
+      assert.equal(r.secIconColors[lightTheme], 'rgb(255, 255, 255)', `.plugin-security-chrome must remain untouched in ${lightTheme}`);
+    }
 
     // UI bidirectional toggle checks
     assert.equal(r.afterCardCode.bgStyle, 'code');

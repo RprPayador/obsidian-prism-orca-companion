@@ -323,18 +323,18 @@ html[data-orca-prism="1"][data-orca-prism-bg="lotus-pond"][data-orca-prism-theme
 }
 
 html[data-orca-prism="1"][data-orca-prism-bg="lotus-pond"][data-orca-prism-theme="warm-dark"] {
-  --op-base-bg: #0D0E12;
-  --op-chat-canvas: rgba(16, 17, 22, 0.28);
-  --op-shell-bg: rgba(17, 18, 24, 0.34);
-  --op-left-sidebar: rgba(14, 15, 20, 0.66);
-  --op-left-border: rgba(232, 204, 168, 0.13);
-  --op-tab-bar: rgba(13, 14, 18, 0.72);
-  --op-tab-active: rgba(28, 27, 30, 0.86);
-  --op-right-sidebar: rgba(16, 17, 22, 0.70);
-  --op-activity-bar: rgba(13, 14, 18, 0.74);
-  --op-status-bar: rgba(16, 17, 22, 0.72);
-  --op-assistant-card: rgba(21, 21, 26, 0.72);
-  --op-composer: rgba(25, 24, 28, 0.88);
+  --op-base-bg: #07080F;
+  --op-chat-canvas: rgba(11, 13, 22, 0.24);
+  --op-shell-bg: rgba(12, 15, 25, 0.30);
+  --op-left-sidebar: rgba(10, 12, 20, 0.66);
+  --op-left-border: rgba(232, 204, 168, 0.14);
+  --op-tab-bar: rgba(10, 12, 20, 0.72);
+  --op-tab-active: rgba(24, 25, 34, 0.86);
+  --op-right-sidebar: rgba(12, 14, 22, 0.70);
+  --op-activity-bar: rgba(10, 12, 20, 0.74);
+  --op-status-bar: rgba(12, 14, 22, 0.72);
+  --op-assistant-card: rgba(17, 19, 28, 0.72);
+  --op-composer: rgba(21, 22, 32, 0.88);
   --op-hairline: rgba(232, 204, 168, 0.14);
 }
 
@@ -356,20 +356,63 @@ html[data-orca-prism="1"][data-orca-prism-bg="lotus-pond"][data-orca-prism-theme
 }
 
 html[data-orca-prism="1"][data-orca-prism-bg="lotus-pond"][data-orca-prism-theme="alabaster-light"] {
-  --op-base-bg: #F2F3EC;
-  --op-chat-canvas: rgba(245, 247, 242, 0.32);
-  --op-shell-bg: rgba(245, 247, 242, 0.42);
-  --op-left-sidebar: rgba(232, 239, 233, 0.68);
-  --op-left-border: rgba(68, 114, 100, 0.14);
-  --op-tab-bar: rgba(230, 237, 231, 0.76);
+  --op-base-bg: #F4F1E9;
+  --op-chat-canvas: rgba(244, 246, 240, 0.28);
+  --op-shell-bg: rgba(244, 246, 240, 0.38);
+  --op-left-sidebar: rgba(232, 240, 234, 0.68);
+  --op-left-border: rgba(56, 114, 98, 0.15);
+  --op-tab-bar: rgba(230, 238, 232, 0.76);
   --op-tab-active: rgba(255, 255, 255, 0.92);
-  --op-right-sidebar: rgba(235, 241, 236, 0.72);
-  --op-activity-bar: rgba(228, 235, 229, 0.78);
-  --op-status-bar: rgba(235, 241, 236, 0.76);
+  --op-right-sidebar: rgba(235, 242, 237, 0.72);
+  --op-activity-bar: rgba(228, 236, 230, 0.78);
+  --op-status-bar: rgba(235, 242, 237, 0.76);
   --op-user-bubble: rgba(255, 255, 255, 0.90);
   --op-assistant-card: rgba(255, 254, 250, 0.82);
   --op-composer: rgba(255, 255, 255, 0.92);
-  --op-hairline: rgba(68, 114, 100, 0.14);
+  --op-hairline: rgba(56, 114, 98, 0.15);
+}
+
+/* ============================================================================
+ * Cross-Mode Workspace Pane Title Bar & Top-Right Action Icons Contrast Sync
+ * Fixes invisible white-on-light (data-pane-title-surface="dark" under light
+ * companion themes) and dark-on-dark icons across all 4 themes while preserving
+ * 100% .plugin-security-chrome insulation.
+ * ============================================================================ */
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .pane-title-bar:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  --orca-pane-title-fg: var(--op-fg);
+  --orca-pane-title-button-fg: var(--sidebar-foreground);
+  --orca-pane-title-button-hover-fg: var(--op-fg);
+  --orca-pane-title-bg: var(--op-shell-bg);
+  --orca-pane-title-input-fg: var(--op-fg);
+  --orca-pane-title-placeholder: var(--op-muted-fg);
+  --orca-pane-title-input-bg: var(--op-tab-active);
+  --orca-pane-title-separator: var(--op-hairline);
+  color: var(--op-fg);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="obsidian-dark"], [data-orca-prism-theme="warm-dark"]) .pane-title-bar:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  --orca-pane-title-fg: var(--op-fg);
+  --orca-pane-title-button-fg: rgba(236, 240, 248, 0.78);
+  --orca-pane-title-button-hover-fg: var(--op-fg);
+  --orca-pane-title-bg: var(--op-shell-bg);
+  --orca-pane-title-input-fg: var(--op-fg);
+  --orca-pane-title-placeholder: var(--op-muted-fg);
+  --orca-pane-title-input-bg: var(--op-tab-active);
+  --orca-pane-title-separator: var(--op-hairline);
+  color: var(--op-fg);
+}
+
+html[data-orca-prism="1"] .pane-title-bar:not(.plugin-security-chrome):not(.plugin-security-chrome *) :is(.pane-title-split-trigger, .pane-title-close, .pane-title-actions button, button[data-variant="pane-title"]) {
+  color: var(--orca-pane-title-button-fg) !important;
+}
+
+html[data-orca-prism="1"] .pane-title-bar:not(.plugin-security-chrome):not(.plugin-security-chrome *) :is(.pane-title-split-trigger, .pane-title-close, .pane-title-actions button, button[data-variant="pane-title"]):is(:hover, :active, :focus-visible, [data-state="delayed-open"], [data-state="instant-open"]) {
+  color: var(--orca-pane-title-button-hover-fg) !important;
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .pane-title-bar[data-chromeless]:not(.plugin-security-chrome):not(.plugin-security-chrome *) :is(.pane-title-split-trigger, .pane-title-close)::before {
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.72) 0 46%, rgba(255, 255, 255, 0.36) 68%, transparent 100%);
 }
 
 /* ============================================================================

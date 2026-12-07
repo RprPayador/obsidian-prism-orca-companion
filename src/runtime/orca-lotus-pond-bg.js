@@ -1,13 +1,13 @@
-// Obsidian Prism — "Lotus Pond" Flowing Water Background Engine (inspired by BSOD Lotus Boat optical water)
+// Obsidian Prism — "Lotus Pond" Flowing Water Background Engine (Stage 2 Refined Edition)
 // Pure zero-dependency WebGL2 / WebGL1 single-pass GLSL shader + graceful Canvas2D fallback.
 // Optical layers:
-//   1) Elliptical radial deep-water pool gradient with artistic negative-space corners
-//   2) C1-continuous Snell-refracted diagonal monospace floor text with dual-scale cloud fade & caustic sparkles
-//   3) Deep-water streamlined curved fish silhouettes beneath caustics (gently turn away from click ripples)
-//   4) Strictly single-layer smooth Voronoi (F1 - Smooth F1) rounded pebble caustic web with meniscus linkage
-//   5) Multi-source hairline concentric ripples (ambient pond breath + pointer click/brush + mascot steps)
-//   6) Analytical 4-swell + ripple wave-slope specular sheen & crest shimmer
-//   7) Restrained surface fallen lotus petals (orbital wave drift) & breathing light motes
+//   1) Oblique-perspective elliptical deep-water pool gradient with restful negative-space corners
+//   2) Balanced multi-zone C1 Snell-refracted diagonal monospace floor text with caustic-stroke sparkles
+//   3) Deep-water diffused + refracted curved fish silhouettes beneath caustics (swerve & trail wake micro-ripples)
+//   4) Strictly single-layer smooth Voronoi (F1 - Smooth F1) rounded pebble caustic web with vein-only meniscus union
+//   5) Organically swell-warped, broken-arc hairline concentric ripples with tapered ink-wash endpoints
+//   6) Tight silky liquid-ribbon wave-slope specular sheen (zero fuzzy oval fog blobs)
+//   7) Sculpted translucent floating lotus petals, breathing water motes, and a peripheral gossamer dragonfly
 // Zero innerHTML writes. 100% clean GL/DOM/timer resource disposal with zero leaks.
 (function (root) {
   'use strict';
@@ -22,7 +22,8 @@
   const MAX_FISH = 5;
   const MAX_PETALS = 3;
   const MAX_MOTES = 7;
-  const WAVE_LOOP_SEC = 8.0; // Calm 8.0s periodic wave rhythm matching reference water cadence
+  const WAVE_LOOP_SEC = 8.0; // Calm 8.0s periodic wave rhythm
+  const PERSPECTIVE_Y = 1.15; // Gentle oblique overhead pond perspective foreshortening
 
   // Exact 4-frequency traveling swells (irrational angular spacing, calm organic ocean-pond breath)
   const WAVE_SWELLS = Object.freeze([
@@ -49,107 +50,111 @@
     'If quietude continues, drift softly along the midnight horizon.',
   ]);
 
-  // Four carefully calibrated IDE-grade water palettes (distinct mood, high text readability)
+  // Four refined IDE-grade water personalities (distinct poetic mood, crystal legibility)
   const PALETTES = Object.freeze({
-    // Classic BSOD Electric Cobalt-Ultramarine Night Pond (pure R≈G royal cobalt, faithful to reference & dark-calibrated for IDE)
+    // 1) Classic BSOD Electric Cobalt-Ultramarine Night Pond (deep restful midnight corners, electric sapphire heart)
     'obsidian-dark': Object.freeze({
       isLight: 0.0,
-      corner: [0.012, 0.020, 0.135],
-      mid: [0.020, 0.056, 0.320],
-      spot: [0.036, 0.118, 0.515],
-      causticA: [0.115, 0.285, 0.780],
-      causticB: [0.245, 0.510, 0.980],
-      ripple: [0.340, 0.660, 1.000],
-      spark: [0.620, 0.860, 1.000],
-      textA: [0.380, 0.500, 0.920],
-      textB: [0.740, 0.830, 1.000],
-      fishA: [0.140, 0.450, 0.950],
-      fishB: [0.072, 0.235, 0.700],
-      petalTip: [0.975, 0.745, 0.855],
-      petalBase: [0.995, 0.945, 0.965],
+      corner: [0.008, 0.014, 0.104],
+      mid: [0.016, 0.052, 0.305],
+      spot: [0.032, 0.114, 0.495],
+      causticA: [0.110, 0.285, 0.785],
+      causticB: [0.245, 0.525, 0.990],
+      ripple: [0.340, 0.675, 1.000],
+      spark: [0.640, 0.875, 1.000],
+      textA: [0.350, 0.485, 0.900],
+      textB: [0.715, 0.815, 1.000],
+      fishA: [0.135, 0.440, 0.945],
+      fishB: [0.068, 0.225, 0.690],
+      petalTip: [0.975, 0.720, 0.840],
+      petalBase: [0.995, 0.950, 0.968],
       mote: [0.720, 0.915, 1.000],
-      causticGain: 0.56,
-      textGain: 0.34,
-      rippleGain: 0.46,
-      fishAlpha: 0.32,
-      petalAlpha: 0.54,
-      moteGain: 0.52,
-      cssBg: '#030620',
+      dragonfly: [0.780, 0.855, 1.000],
+      causticGain: 0.58,
+      textGain: 0.30,
+      rippleGain: 0.34,
+      fishAlpha: 0.30,
+      petalAlpha: 0.62,
+      moteGain: 0.50,
+      cssBg: '#02051b',
     }),
-    // Moonlit Ink & Warm Amber Pond
+    // 2) Moonlit Ink-Indigo & Warm Amber Pond (deep nocturnal indigo-charcoal basin + silver/warm-amber moonlight caustics)
     'warm-dark': Object.freeze({
       isLight: 0.0,
-      corner: [0.048, 0.050, 0.068],
-      mid: [0.075, 0.082, 0.114],
-      spot: [0.118, 0.120, 0.154],
-      causticA: [0.390, 0.325, 0.265],
-      causticB: [0.680, 0.500, 0.345],
-      ripple: [0.760, 0.620, 0.465],
-      spark: [0.950, 0.830, 0.665],
-      textA: [0.560, 0.495, 0.425],
-      textB: [0.825, 0.730, 0.605],
-      fishA: [0.470, 0.350, 0.260],
-      fishB: [0.275, 0.250, 0.310],
-      petalTip: [0.955, 0.760, 0.695],
-      petalBase: [0.985, 0.940, 0.895],
-      mote: [0.980, 0.835, 0.585],
-      causticGain: 0.46,
-      textGain: 0.30,
-      rippleGain: 0.40,
+      corner: [0.026, 0.032, 0.064],
+      mid: [0.052, 0.068, 0.126],
+      spot: [0.088, 0.108, 0.180],
+      causticA: [0.335, 0.395, 0.520],
+      causticB: [0.785, 0.585, 0.375],
+      ripple: [0.855, 0.735, 0.560],
+      spark: [0.985, 0.895, 0.715],
+      textA: [0.525, 0.540, 0.590],
+      textB: [0.850, 0.760, 0.615],
+      fishA: [0.240, 0.345, 0.485],
+      fishB: [0.455, 0.355, 0.270],
+      petalTip: [0.965, 0.745, 0.680],
+      petalBase: [0.990, 0.945, 0.900],
+      mote: [0.995, 0.865, 0.590],
+      dragonfly: [0.925, 0.870, 0.775],
+      causticGain: 0.56,
+      textGain: 0.28,
+      rippleGain: 0.32,
       fishAlpha: 0.28,
-      petalAlpha: 0.48,
-      moteGain: 0.48,
-      cssBg: '#0d0e12',
+      petalAlpha: 0.58,
+      moteGain: 0.46,
+      cssBg: '#07080f',
     }),
-    // Sunlit Crystal Azure Lotus Pond
+    // 3) Sunlit Crystal Azure Lotus Pond (pure spring-water sky azure + crisp luminous sunlit caustic veins, zero grey)
     'crystal-light': Object.freeze({
       isLight: 1.0,
-      corner: [0.916, 0.950, 0.988],
-      mid: [0.858, 0.918, 0.982],
-      spot: [0.794, 0.888, 0.978],
-      causticA: [0.315, 0.590, 0.905],
-      causticB: [0.992, 0.998, 1.000],
-      ripple: [0.275, 0.545, 0.875],
-      spark: [0.998, 1.000, 1.000],
-      textA: [0.345, 0.500, 0.755],
-      textB: [0.215, 0.390, 0.690],
-      fishA: [0.205, 0.460, 0.835],
-      fishB: [0.310, 0.550, 0.865],
-      petalTip: [0.960, 0.665, 0.775],
-      petalBase: [1.000, 0.960, 0.975],
-      mote: [1.000, 0.985, 0.940],
-      causticGain: 0.76,
-      textGain: 0.30,
-      rippleGain: 0.52,
-      fishAlpha: 0.22,
-      petalAlpha: 0.64,
-      moteGain: 0.45,
-      cssBg: '#eaf3fc',
+      corner: [0.916, 0.954, 0.992],
+      mid: [0.818, 0.904, 0.985],
+      spot: [0.735, 0.865, 0.982],
+      causticA: [0.180, 0.515, 0.905],
+      causticB: [0.995, 1.000, 1.000],
+      ripple: [0.175, 0.485, 0.865],
+      spark: [1.000, 1.000, 1.000],
+      textA: [0.285, 0.465, 0.755],
+      textB: [0.165, 0.360, 0.685],
+      fishA: [0.170, 0.445, 0.835],
+      fishB: [0.275, 0.540, 0.865],
+      petalTip: [0.960, 0.625, 0.755],
+      petalBase: [1.000, 0.965, 0.978],
+      mote: [1.000, 0.990, 0.945],
+      dragonfly: [0.420, 0.535, 0.910],
+      causticGain: 0.92,
+      textGain: 0.28,
+      rippleGain: 0.38,
+      fishAlpha: 0.21,
+      petalAlpha: 0.74,
+      moteGain: 0.40,
+      cssBg: '#ebf4fd',
     }),
-    // Morning Celadon Porcelain Pond
+    // 4) Morning Celadon Porcelain Pond (warm rice-paper ivory corners + refined Song-celadon water-jade caustics & warm sun glint)
     'alabaster-light': Object.freeze({
       isLight: 1.0,
-      corner: [0.956, 0.942, 0.908],
-      mid: [0.904, 0.930, 0.904],
-      spot: [0.848, 0.906, 0.876],
-      causticA: [0.355, 0.595, 0.540],
-      causticB: [0.998, 0.992, 0.968],
-      ripple: [0.315, 0.550, 0.495],
-      spark: [1.000, 0.994, 0.965],
-      textA: [0.385, 0.505, 0.460],
-      textB: [0.265, 0.415, 0.370],
-      fishA: [0.265, 0.480, 0.435],
-      fishB: [0.395, 0.540, 0.485],
-      petalTip: [0.945, 0.680, 0.725],
-      petalBase: [0.995, 0.965, 0.945],
-      mote: [0.995, 0.940, 0.780],
-      causticGain: 0.72,
-      textGain: 0.28,
-      rippleGain: 0.48,
-      fishAlpha: 0.21,
-      petalAlpha: 0.62,
-      moteGain: 0.42,
-      cssBg: '#f4f0e8',
+      corner: [0.952, 0.942, 0.908],
+      mid: [0.858, 0.916, 0.880],
+      spot: [0.785, 0.884, 0.842],
+      causticA: [0.195, 0.530, 0.468],
+      causticB: [1.000, 0.992, 0.952],
+      ripple: [0.185, 0.495, 0.440],
+      spark: [1.000, 0.992, 0.955],
+      textA: [0.310, 0.465, 0.415],
+      textB: [0.205, 0.385, 0.335],
+      fishA: [0.210, 0.465, 0.415],
+      fishB: [0.335, 0.530, 0.468],
+      petalTip: [0.950, 0.645, 0.695],
+      petalBase: [0.998, 0.968, 0.948],
+      mote: [0.998, 0.940, 0.760],
+      dragonfly: [0.330, 0.560, 0.535],
+      causticGain: 0.90,
+      textGain: 0.27,
+      rippleGain: 0.37,
+      fishAlpha: 0.20,
+      petalAlpha: 0.72,
+      moteGain: 0.38,
+      cssBg: '#f4f1e9',
     }),
   });
 
@@ -183,7 +188,6 @@
     return { z, dzdx, dzdy, orbx, orby };
   }
 
-  // Deterministic pseudo-random helper for organic text & initial ecology placement
   function seededRand(seed) {
     let s = seed >>> 0;
     return () => {
@@ -215,7 +219,6 @@
     const charW = fontPx * 0.60;
 
     for (let r = 0; r < nRows; r += 1) {
-      // Airy 2-row paragraph breathing gaps (faithful to build_scene.py ensure_bsod_texture)
       if (r % 7 === 5 || r % 7 === 6) continue;
       const y = round(r * rowH + rowH * 0.24);
       const s1 = POND_TEXT_SNIPPETS[(r * 3 + 1) % POND_TEXT_SNIPPETS.length];
@@ -272,21 +275,24 @@ uniform vec3 u_colFishB;
 uniform vec3 u_colPetalTip;
 uniform vec3 u_colPetalBase;
 uniform vec3 u_colMote;
+uniform vec3 u_colDragonfly;
 uniform vec4 u_gains;      // x: causticGain, y: textGain, z: rippleGain, w: fishAlpha
 uniform vec4 u_ecoParams;  // x: petalAlpha, y: moteGain, z: fishCount, w: petalCount
 uniform float u_moteCount;
 
 uniform sampler2D u_textTex;
-uniform vec4 u_ripples[${MAX_RIPPLES}]; // xy: world center, z: age sec, w: strength (>0 active)
-uniform vec4 u_fish[${MAX_FISH}];       // xy: world center, z: heading rad, w: swim phase
+uniform vec4 u_ripples[${MAX_RIPPLES}]; // xy: pond world center, z: age sec, w: strength (>0 active)
+uniform vec4 u_fish[${MAX_FISH}];       // xy: pond world center, z: heading rad, w: swim phase
 uniform vec4 u_fishMeta[${MAX_FISH}];   // x: scale, y: toneMix (0..1), z: turnBend, w: alphaMul
-uniform vec4 u_petals[${MAX_PETALS}];   // xy: world pos, z: yaw rad, w: scale
-uniform vec4 u_motes[${MAX_MOTES}];     // xy: world pos, z: radius, w: alpha
+uniform vec4 u_petals[${MAX_PETALS}];   // xy: pond world pos, z: yaw rad, w: scale
+uniform vec4 u_motes[${MAX_MOTES}];     // xy: pond world pos, z: radius, w: alpha
+uniform vec4 u_dragonfly;               // xy: pond world pos, z: heading rad, w: alpha (0 = hidden)
+uniform vec4 u_dragonflyMeta;           // x: wingFlap (-1..1), y: scale, z: hoverGlow, w: unused
 
 const float PI_VAL = 3.14159265;
 const float TAU_VAL = 6.28318530;
+const float PERSP_Y = ${PERSPECTIVE_Y.toFixed(2)};
 
-// Fast smooth 2D hash & value noise (zero texture lookups)
 vec2 hash22(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
   p3 += dot(p3, p3.yzx + 33.33);
@@ -317,8 +323,7 @@ float fbm2(vec2 p) {
   return v;
 }
 
-// Strictly single-layer smooth Voronoi (F1 - Smooth F1) via order-independent exp-smin:
-// produces rounded pebble-like organic caustic cells & clean Y-junction cusps with ZERO polygon tearing!
+// Strictly single-layer smooth Voronoi (F1 - Smooth F1) via order-independent exp-smin
 float voronoiCausticDiff(vec2 x, float phase) {
   vec2 n = floor(x);
   vec2 f = fract(x);
@@ -327,7 +332,6 @@ float voronoiCausticDiff(vec2 x, float phase) {
     for (int i = -1; i <= 1; i++) {
       vec2 g = vec2(float(i), float(j));
       vec2 h = hash22(n + g);
-      // Gentle periodic cellular breathing synchronized with the 8s wave loop
       vec2 anim = 0.085 * vec2(
         sin(phase + h.x * TAU_VAL),
         cos(phase + h.y * TAU_VAL)
@@ -338,8 +342,7 @@ float voronoiCausticDiff(vec2 x, float phase) {
       if (d < dMin) dMin = d;
     }
   }
-  // Second pass using exact dMin (subtracting dMin prevents exp underflow and guarantees C-infinity symmetry)
-  float k = 11.2;
+  float k = 11.4;
   float sumExp = 0.0;
   for (int j = -1; j <= 1; j++) {
     for (int i = -1; i <= 1; i++) {
@@ -355,86 +358,145 @@ float voronoiCausticDiff(vec2 x, float phase) {
       sumExp += exp(-k * (d - dMin));
     }
   }
-  // F1 - SmoothF1 = log(sumExp) / k (0 at cell center, ln(2)/k ≈ 0.062 at ridge, ln(3)/k ≈ 0.098 at Y-cusp)
   return log(max(1.0, sumExp)) / k;
 }
 
-// Streamlined curved underwater fish silhouette SDF (tail at -x, snout at +x)
-float evalFishMask(vec2 p, vec4 fishData, vec4 meta) {
+// Deep-water curved fish silhouette SDF returning vec2(softCoreMask, deepScatterHalo)
+// Soft feathered submerged edge + dorsal-to-tail depth falloff eliminates paper-cutout look!
+vec2 evalFishSubmerged(vec2 p, vec4 fishData, vec4 meta) {
   vec2 d = p - fishData.xy;
   float sc = meta.x;
-  float maxR = sc * 1.15;
-  if (dot(d, d) > maxR * maxR) return 0.0;
+  float maxR = sc * 1.25;
+  if (dot(d, d) > maxR * maxR) return vec2(0.0);
 
   float ca = cos(-fishData.z);
   float sa = sin(-fishData.z);
   vec2 lp = vec2(d.x * ca - d.y * sa, d.x * sa + d.y * ca) / max(0.001, sc);
 
-  if (lp.x < -0.95 || lp.x > 0.62 || abs(lp.y) > 0.42) return 0.0;
+  if (lp.x < -0.98 || lp.x > 0.66 || abs(lp.y) > 0.48) return vec2(0.0);
 
-  // S-wave swimming spine oscillation + turn curvature
   float tailFactor = smoothstep(0.42, -0.88, lp.x);
   float spineY = (sin(lp.x * 5.2 - fishData.w) * 0.095 + meta.z * 0.14) * tailFactor;
   float ly = lp.y - spineY;
   float aly = abs(ly);
 
-  // Body width profile: rounded snout -> slender torso -> narrow peduncle -> forked tail fin
   float bodyW = 0.0;
   if (lp.x >= 0.14 && lp.x <= 0.56) {
     float u = (lp.x - 0.14) / 0.42;
-    bodyW = 0.132 * sqrt(max(0.0, 1.0 - u * u));
+    bodyW = 0.130 * sqrt(max(0.0, 1.0 - u * u));
   } else if (lp.x >= -0.50 && lp.x < 0.14) {
     float u = (0.14 - lp.x) / 0.64;
-    bodyW = mix(0.132, 0.024, pow(u, 0.88));
+    bodyW = mix(0.130, 0.023, pow(u, 0.88));
   } else if (lp.x >= -0.88 && lp.x < -0.50) {
     float u = (-0.50 - lp.x) / 0.38;
-    bodyW = mix(0.024, 0.125, smoothstep(0.0, 0.85, u));
-    // Soft V-notch at trailing tail tip
+    bodyW = mix(0.023, 0.122, smoothstep(0.0, 0.85, u));
     float notch = 0.036 * smoothstep(0.45, 1.0, u);
-    if (aly < notch) return 0.0;
+    if (aly < notch) bodyW *= 0.25;
   }
 
-  float bodyMask = smoothstep(bodyW + 0.018, bodyW - 0.014, aly) *
-                   smoothstep(-0.90, -0.82, lp.x) *
-                   smoothstep(0.58, 0.52, lp.x);
+  float xSpan = smoothstep(-0.92, -0.78, lp.x) * smoothstep(0.60, 0.48, lp.x);
+  float dorsalDepth = mix(0.58, 1.0, smoothstep(-0.85, 0.32, lp.x));
 
-  // Delicate paired pectoral fins near lp.x = 0.04
-  vec2 pf = vec2(lp.x - 0.04, aly - 0.115);
+  // Soft water-refracted body core + wider deep-water scatter halo
+  float coreMask = smoothstep(bodyW + 0.030, bodyW - 0.022, aly) * xSpan * dorsalDepth;
+  float haloMask = smoothstep(bodyW + 0.088, bodyW - 0.015, aly) * smoothstep(-0.96, -0.70, lp.x) * smoothstep(0.64, 0.42, lp.x) * 0.45;
+
+  // Gossamer translucent pectoral fins
+  vec2 pf = vec2(lp.x - 0.04, aly - 0.112);
   float pc = 0.82;
   float ps = 0.57;
   vec2 pfr = vec2(pf.x * pc + pf.y * ps, -pf.x * ps + pf.y * pc);
-  float finD = length(vec2(pfr.x * 1.15, pfr.y * 2.65));
-  float finMask = smoothstep(0.135, 0.075, finD) * 0.58;
+  float finD = length(vec2(pfr.x * 1.15, pfr.y * 2.55));
+  float finMask = smoothstep(0.145, 0.065, finD) * 0.42;
 
-  return clamp(max(bodyMask, finMask), 0.0, 1.0) * meta.w;
+  return vec2(clamp(max(coreMask, finMask), 0.0, 1.0), clamp(haloMask, 0.0, 1.0)) * meta.w;
 }
 
-// Delicate floating lotus petal teardrop SDF (with base->tip color gradient)
-vec2 evalPetal(vec2 p, vec4 petalData) {
+// Sculpted floating lotus petal SDF returning vec4(mask, tipT, cuppingShade, rimGlow)
+vec4 evalPetalSculpted(vec2 p, vec4 petalData, vec2 waveSlope) {
   vec2 d = p - petalData.xy;
   float sc = petalData.w;
-  float maxR = sc * 1.6;
-  if (dot(d, d) > maxR * maxR) return vec2(0.0);
+  float maxR = sc * 1.8;
+  if (dot(d, d) > maxR * maxR) return vec4(0.0);
 
   float ca = cos(-petalData.z);
   float sa = sin(-petalData.z);
   vec2 lp = vec2(d.x * ca - d.y * sa, d.x * sa + d.y * ca) / max(0.001, sc);
-  if (lp.x < -0.62 || lp.x > 0.68 || abs(lp.y) > 0.45) return vec2(0.0);
+  if (lp.x < -0.68 || lp.x > 0.72 || abs(lp.y) > 0.52) return vec4(0.0);
 
-  // Teardrop contour: rounded base (-0.52), graceful pointed tip (+0.58)
-  float t = clamp((lp.x + 0.52) / 1.10, 0.0, 1.0);
-  float halfW = 0.30 * sin(pow(t, 0.72) * PI_VAL) * (1.0 - 0.18 * t);
-  float mask = smoothstep(halfW + 0.032, halfW - 0.024, abs(lp.y)) *
-               smoothstep(-0.56, -0.46, lp.x) *
-               smoothstep(0.62, 0.52, lp.x);
-  return vec2(mask, t);
+  // Organic curled boat-like lotus petal contour with delicate asymmetric arch
+  float t = clamp((lp.x + 0.54) / 1.12, 0.0, 1.0);
+  float archY = 0.035 * sin(t * PI_VAL) * (lp.x + 0.1);
+  float ly = lp.y - archY;
+  float halfW = 0.34 * sin(pow(t, 0.68) * PI_VAL) * (1.0 - 0.14 * t);
+  float edgeDist = halfW - abs(ly);
+
+  float mask = smoothstep(-0.030, 0.026, edgeDist) *
+               smoothstep(-0.58, -0.46, lp.x) *
+               smoothstep(0.64, 0.50, lp.x);
+  if (mask <= 0.001) return vec4(0.0);
+
+  // Soft 3D cupping shade + delicate center vein + curled luminous translucent rim
+  float crossU = clamp(abs(ly) / max(0.02, halfW), 0.0, 1.0);
+  float vein = exp(-crossU * crossU * 26.0) * 0.16 * sin(t * PI_VAL);
+  float tiltLight = clamp(0.5 + dot(vec2(lp.x, ly), waveSlope * 3.5 + vec2(0.35, 0.45)), 0.0, 1.0);
+  float cupping = mix(0.84, 1.06, crossU * 0.55 + tiltLight * 0.45) - vein;
+  float rimGlow = smoothstep(0.68, 0.98, crossU) * smoothstep(0.08, 0.92, t);
+  return vec4(mask, t, cupping, rimGlow);
+}
+
+// Restrained gossamer ice-lavender dragonfly SDF returning vec2(bodyMask, wingMask)
+vec2 evalDragonfly(vec2 p, vec4 df, vec4 meta) {
+  if (df.w <= 0.001) return vec2(0.0);
+  vec2 d = p - df.xy;
+  float sc = meta.y;
+  float maxR = sc * 1.45;
+  if (dot(d, d) > maxR * maxR) return vec2(0.0);
+
+  float ca = cos(-df.z);
+  float sa = sin(-df.z);
+  vec2 lp = vec2(d.x * ca - d.y * sa, d.x * sa + d.y * ca) / max(0.001, sc);
+  if (lp.x < -1.05 || lp.x > 0.65 || abs(lp.y) > 1.15) return vec2(0.0);
+
+  float aly = abs(lp.y);
+  // Needle-slender abdomen (-0.95..0.15) + tiny thorax/head (0.15..0.44)
+  float bodyW = lp.x > 0.12
+    ? mix(0.052, 0.020, smoothstep(0.18, 0.44, lp.x))
+    : mix(0.044, 0.014, smoothstep(0.12, -0.92, lp.x));
+  float bodyMask = smoothstep(bodyW + 0.018, bodyW - 0.008, aly) *
+                   smoothstep(-0.96, -0.88, lp.x) *
+                   smoothstep(0.46, 0.36, lp.x);
+
+  // Two pairs of gossamer elongated wings with fluttering span scale & leading-edge costa vein
+  float flap = 0.80 + 0.20 * meta.x;
+  // Forewing (swept slightly forward)
+  vec2 fw = vec2((lp.x - 0.16) * 0.95 - (aly - 0.04) * 0.24, (aly - 0.04) / flap);
+  float fwSpan = clamp(fw.y / 0.88, 0.0, 1.0);
+  float fwChord = 0.105 * sin(pow(fwSpan, 0.72) * PI_VAL);
+  float fwEdge = fwChord - abs(fw.x);
+  float fwFill = smoothstep(-0.016, 0.018, fwEdge) * smoothstep(0.01, 0.07, fwSpan) * smoothstep(1.0, 0.88, fwSpan);
+  float fwCosta = smoothstep(0.026, 0.004, abs(fw.x - fwChord * 0.58)) * fwFill;
+
+  // Hindwing (swept slightly aft)
+  vec2 hw = vec2((lp.x - 0.01) * 0.95 + (aly - 0.04) * 0.28, (aly - 0.04) / (0.82 + 0.18 * -meta.x));
+  float hwSpan = clamp(hw.y / 0.74, 0.0, 1.0);
+  float hwChord = 0.098 * sin(pow(hwSpan, 0.70) * PI_VAL);
+  float hwEdge = hwChord - abs(hw.x);
+  float hwFill = smoothstep(-0.016, 0.018, hwEdge) * smoothstep(0.01, 0.07, hwSpan) * smoothstep(1.0, 0.88, hwSpan);
+  float hwCosta = smoothstep(0.024, 0.004, abs(hw.x - hwChord * 0.55)) * hwFill;
+
+  // Airy translucent wing membrane (0.34) + luminous leading-edge costa vein (0.88)
+  float wingMem = max(fwFill, hwFill) * 0.36;
+  float wingVein = max(fwCosta, hwCosta) * 0.85;
+  return vec2(bodyMask, clamp(max(wingMem, wingVein), 0.0, 1.0));
 }
 
 void main() {
   vec2 uv = gl_FragCoord.xy / max(u_resolution, vec2(1.0));
   float aspect = u_resolution.x / max(u_resolution.y, 1.0);
-  // Centered aspect-preserved world coordinates (~ -1.9..+1.9 x -1.2..+1.2 on 16:10)
-  vec2 p = (uv - 0.5) * vec2(aspect * 2.45, 2.45);
+  // Centered screen-space coordinates + gentle oblique pond perspective foreshortening (PERSP_Y = 1.15)
+  vec2 pScreen = (uv - 0.5) * vec2(aspect * 2.45, 2.45);
+  vec2 pw = vec2(pScreen.x, pScreen.y * PERSP_Y);
   float ph = u_time * (TAU_VAL / ${WAVE_LOOP_SEC.toFixed(1)});
 
   // -------------------------------------------------------------------------
@@ -445,59 +507,62 @@ void main() {
 
   {
     vec2 d0 = vec2(0.882948, 0.469472);
-    float a0 = 2.40 * dot(d0, p) - 2.0 * ph;
+    float a0 = 2.40 * dot(d0, pw) - 2.0 * ph;
     swellH += 0.0175 * sin(a0);
     swellGrad += d0 * (0.0175 * 2.40 * cos(a0));
 
     vec2 d1 = vec2(0.615661, -0.788011);
-    float a1 = 3.70 * dot(d1, p) - 3.0 * ph;
+    float a1 = 3.70 * dot(d1, pw) - 3.0 * ph;
     swellH += 0.0105 * sin(a1);
     swellGrad += d1 * (0.0105 * 3.70 * cos(a1));
 
     vec2 d2 = vec2(-0.342020, 0.939693);
-    float a2 = 5.40 * dot(d2, p) - 4.0 * ph;
+    float a2 = 5.40 * dot(d2, pw) - 4.0 * ph;
     swellH += 0.0052 * sin(a2);
     swellGrad += d2 * (0.0052 * 5.40 * cos(a2));
 
     vec2 d3 = vec2(-0.766044, -0.642788);
-    float a3 = 7.60 * dot(d3, p) - 5.0 * ph;
+    float a3 = 7.60 * dot(d3, pw) - 5.0 * ph;
     swellH += 0.0042 * sin(a3);
     swellGrad += d3 * (0.0042 * 7.60 * cos(a3));
   }
 
-  // Soft animated warp noise & ripple break noise
   vec2 wShift = vec2(0.11 * cos(ph), 0.11 * sin(ph));
-  float nWarpX = fbm2(p * 1.12 + wShift) - 0.5;
-  float nWarpY = fbm2(p * 1.12 + vec2(11.3, 7.7) - wShift) - 0.5;
+  float nWarpX = fbm2(pw * 1.12 + wShift) - 0.5;
+  float nWarpY = fbm2(pw * 1.12 + vec2(11.3, 7.7) - wShift) - 0.5;
   vec2 warpVec = vec2(nWarpX, nWarpY);
 
-  float ripWobble = (vnoise(p * 1.85 + vec2(0.07 * cos(ph), 0.07 * sin(ph))) - 0.5) * 0.048;
-  float ripBreak = smoothstep(0.32, 0.70, fbm2(p * 1.80 + vec2(5.2, -3.4) + vec2(0.08 * sin(ph))));
-  float ripBreakMod = mix(0.05, 1.0, ripBreak);
+  float ripWobble = (vnoise(pw * 1.85 + vec2(0.07 * cos(ph), 0.07 * sin(ph))) - 0.5) * 0.052;
+  float ripBreak = fbm2(pw * 1.65 + vec2(5.2, -3.4) + vec2(0.08 * sin(ph)));
 
   // -------------------------------------------------------------------------
   // 2. Elliptical Artistic Negative Space & Pool Spotlight Envelopes
   // -------------------------------------------------------------------------
-  float yGrad = smoothstep(1.28, -1.15, p.y);
-  vec2 spotP = (p - vec2(0.03, -0.05)) * vec2(0.48 / max(1.0, aspect * 0.62), 0.78);
-  float spotFalloff = smoothstep(1.30, 0.24, length(spotP));
+  float yGrad = smoothstep(1.38, -1.24, pw.y);
+  vec2 spotP = (pScreen - vec2(0.02, -0.05)) * vec2(0.49 / max(1.0, aspect * 0.62), 0.78);
+  float spotFalloff = smoothstep(1.30, 0.22, length(spotP));
 
-  vec2 vigP = (p - vec2(0.02, -0.03)) * vec2(0.55 / max(1.0, aspect * 0.62), 0.86);
-  float radVignette = smoothstep(1.36, 0.42, length(vigP));
-  float fgBoost = mix(0.64, 1.06, smoothstep(1.20, -1.05, p.y));
+  vec2 vigP = (pScreen - vec2(0.02, -0.03)) * vec2(0.56 / max(1.0, aspect * 0.62), 0.86);
+  float radVignette = smoothstep(1.34, 0.42, length(vigP));
+  float fgBoost = mix(0.62, 1.06, smoothstep(1.30, -1.15, pw.y));
 
-  // Dual-scale cloud fade mask for submerged diagonal text (2-3 airy poetic clearings)
-  vec2 fadeP = p + vec2(0.45, -0.16);
-  float fadeN1 = fbm2(fadeP * 0.58 + vec2(0.03 * cos(ph), 0.03 * sin(ph)));
-  float fadeN2 = fbm2(fadeP * 1.12 + vec2(9.1, -4.3));
-  float fadeMix = mix(fadeN1, fadeN2, 0.30);
-  float fadeRamp = smoothstep(0.35, 0.55, fadeMix);
+  // Balanced 3-zone airy submerged text clearings (upper-left, center-right, lower-left; calm breathable center!)
+  vec2 fadeP = pw + vec2(0.32, -0.14);
+  float fadeN1 = fbm2(fadeP * 0.78 + vec2(0.03 * cos(ph), 0.03 * sin(ph)));
+  float fadeN2 = fbm2(fadeP * 1.56 + vec2(9.1, -4.3));
+  float fadeMix = mix(fadeN1, fadeN2, 0.34);
 
-  vec2 txtSpotP = (p - vec2(0.04, -0.04)) * vec2(0.56 / max(1.0, aspect * 0.62), 0.84);
-  float txtSpot = smoothstep(1.14, 0.32, length(txtSpotP));
+  float lobeUL = exp(-dot(pScreen - vec2(-0.84, 0.40), pScreen - vec2(-0.84, 0.40)) * 1.35);
+  float lobeCR = exp(-dot(pScreen - vec2(0.70, 0.08), pScreen - vec2(0.70, 0.08)) * 1.20);
+  float lobeLL = exp(-dot(pScreen - vec2(-0.46, -0.52), pScreen - vec2(-0.46, -0.52)) * 1.40);
+  float clearingField = clamp((lobeUL + lobeCR + lobeLL) * 0.56 + 0.16, 0.0, 1.0);
+  float fadeRamp = smoothstep(0.42, 0.66, fadeMix * 0.64 + clearingField * 0.46);
+
+  vec2 txtSpotP = (pScreen - vec2(0.01, -0.03)) * vec2(0.54 / max(1.0, aspect * 0.62), 0.84);
+  float txtSpot = smoothstep(1.16, 0.30, length(txtSpotP));
 
   // -------------------------------------------------------------------------
-  // 3. Multi-Source Concentric Hairline Ripples (Razor-Fine Broken Arcs + Triple Linkage)
+  // 3. Organically Warped, Broken-Arc Hairline Concentric Ripples (Zero Compass Circles!)
   // -------------------------------------------------------------------------
   float ringHairTotal = 0.0;
   float ringMenTotal = 0.0;
@@ -510,176 +575,213 @@ void main() {
     vec4 rp = u_ripples[i];
     if (rp.w <= 0.001) continue;
     float age = rp.z;
-    if (age < 0.0 || age > 7.5) continue;
+    if (age < 0.0 || age > 7.4) continue;
 
-    vec2 diffR = p - rp.xy;
+    vec2 diffR = pw - rp.xy;
     float dist = length(diffR);
-    float front = age * 0.33 + 0.08;
-    // Only evaluate inside active expanding ring band
-    if (dist > front + 0.25 || dist < 0.045) continue;
+    float front = age * 0.32 + 0.08;
+    if (dist > front + 0.24 || dist < 0.05) continue;
 
     vec2 rDir = diffR / max(0.0001, dist);
-    float dWob = dist + ripWobble;
-    float wavePhase = 24.0 * dWob - age * 7.8;
+    // Swell-coupled organic radius warp so arcs undulate naturally with passing swells
+    float lowWarp = (vnoise(pw * 0.92 + rp.xy * 1.8 + vec2(0.05 * cos(ph))) - 0.5) * 0.072;
+    float dOrganic = dist + ripWobble * 1.25 + lowWarp + swellH * 2.4;
+    float wavePhase = 24.5 * dOrganic - age * 7.6;
     float rCos = cos(wavePhase);
     float rSin = sin(wavePhase);
 
-    // Smooth wave-packet envelope: 2-3 delicate trailing crests, clean center clearance (zero bullseye dot)
+    // Smooth wave-packet envelope: 2-3 gentle trailing crests, zero center dot
     float trail = front - dist;
-    float bandEnv = smoothstep(-0.02, 0.05, trail) * smoothstep(0.54, 0.05, trail);
-    float radialFade = smoothstep(0.045, 0.16, dist) * smoothstep(1.48, 0.22, dist);
-    float ageFade = smoothstep(0.0, 0.20, age) * smoothstep(6.6, 1.3, age);
+    float bandEnv = smoothstep(-0.02, 0.05, trail) * smoothstep(0.50, 0.05, trail);
+    float radialFade = smoothstep(0.05, 0.17, dist) * smoothstep(1.42, 0.24, dist);
+    float ageFade = smoothstep(0.0, 0.22, age) * smoothstep(6.4, 1.3, age);
     float env = bandEnv * radialFade * ageFade * rp.w;
     if (env <= 0.001) continue;
 
-    float envMod = env * ripBreakMod;
-    // Ultra-delicate hairline ring crest (matching build_scene.py 0.962..0.998) + subtle meniscus bridge
-    float hair = smoothstep(0.962, 0.998, rCos) * envMod;
-    float men = smoothstep(0.82, 0.992, rCos) * envMod;
+    // Dual-scale angular + spatial broken-arc mask with tapered ink-wash endpoints (true open breaks, 0% closed ring halo!)
+    float ang = atan(diffR.y, diffR.x);
+    float rSeed = float(i) * 1.97 + rp.x * 3.1 - rp.y * 2.7;
+    float angHarm = 0.5 + 0.32 * sin(ang * 2.0 + rSeed + dist * 2.8 - age * 0.42)
+                        + 0.22 * cos(ang * 3.0 - rSeed * 1.35 + ripWobble * 12.0);
+    float arcRaw = angHarm * 0.60 + ripBreak * 0.52;
+    float arcTaper = smoothstep(0.56, 0.85, arcRaw);
+    arcTaper = arcTaper * arcTaper * (3.0 - 2.0 * arcTaper);
+
+    // Razor-delicate hairline crest (broken into 2-3 calligraphic tapering organic arcs!)
+    float hair = smoothstep(0.976, 0.999, rCos) * env * arcTaper;
+    float men = smoothstep(0.86, 0.994, rCos) * env * mix(0.05, 1.0, arcTaper);
 
     ringHairTotal = max(ringHairTotal, hair);
     ringMenTotal = min(1.0, ringMenTotal + men);
-    ringShimmer += rCos * env * 0.20;
+    ringShimmer += rCos * env * arcTaper * 0.18;
 
-    // Linkage 1: Radially flex Voronoi caustic web coordinates as ripple crests sweep through
-    ringCausticFlex += rDir * (rSin * env * 0.055);
-    // Snell refraction of submerged diagonal text by concentric ripple wave slopes
-    ringTxtRefract += rDir * (rSin * env * -0.024);
-    // Restrained micro wave-slope for subtle liquid sheen (NO thick soap-bubble crescent glare!)
-    ringSlopeGrad += rDir * (-rSin * env * 0.018);
+    // Linkage 1: Stronger physical radial flexing of Voronoi caustics as wave fronts glide across!
+    ringCausticFlex += rDir * (rSin * env * 0.068);
+    // Snell refraction of submerged diagonal text by passing ripple slopes
+    ringTxtRefract += rDir * (rSin * env * -0.025);
+    // Ultra-subtle micro wave-slope (zero bubble ring glare!)
+    ringSlopeGrad += rDir * (-rSin * env * arcTaper * 0.012);
   }
 
   // -------------------------------------------------------------------------
-  // 4. Single-Layer Smooth Voronoi (F1 - Smooth F1) Caustic Web + Meniscus Union
+  // 4. Single-Layer Smooth Voronoi (F1 - Smooth F1) Caustic Web + Vein-Only Meniscus
   // -------------------------------------------------------------------------
-  vec2 warpedPos = p + warpVec * 0.145 + ringCausticFlex + swellGrad * 0.38;
-  float cDiff = voronoiCausticDiff(warpedPos * 4.05, ph);
+  vec2 warpedPos = pw + warpVec * 0.145 + ringCausticFlex + swellGrad * 0.38;
+  float cDiff = voronoiCausticDiff(warpedPos * 3.95, ph);
 
-  // Linkage 2: Liquid meniscus union ONLY near existing Voronoi veins (zero fake solid rings in open cell interiors!)
-  float veinProximity = smoothstep(0.014, 0.036, cDiff);
-  float cDiffLinked = cDiff + ringMenTotal * 0.0125 * veinProximity;
+  // Linkage 2: Liquid meniscus union strictly along existing Voronoi veins
+  float veinProximity = smoothstep(0.015, 0.036, cDiff);
+  float cDiffLinked = cDiff + ringMenTotal * 0.013 * veinProximity;
   float ridgeSoft = smoothstep(0.034, 0.062, cDiffLinked);
   float ridgeCore = smoothstep(0.047, 0.068, cDiffLinked);
-  float ridge = mix(ridgeSoft * 0.38, 1.0, ridgeCore) * smoothstep(0.030, 0.042, cDiffLinked);
+  float ridge = mix(ridgeSoft * 0.36, 1.0, ridgeCore) * smoothstep(0.030, 0.042, cDiffLinked);
 
-  float webCloud = smoothstep(0.32, 0.65, fbm2(p * 0.54 + vec2(0.045 * sin(ph), -0.045 * cos(ph))));
-  float webCloudMod = mix(0.20, 1.0, webCloud);
+  float webCloud = smoothstep(0.30, 0.66, fbm2(pw * 0.54 + vec2(0.045 * sin(ph), -0.045 * cos(ph))));
+  float webCloudMod = mix(0.22, 1.0, webCloud);
   float webEnv = radVignette * fgBoost * webCloudMod * (1.0 + ringShimmer);
-  float webPatch = smoothstep(0.40, 0.66, fbm2(p * 1.05 + wShift));
+  float webPatch = smoothstep(0.38, 0.66, fbm2(pw * 1.02 + wShift));
 
   // -------------------------------------------------------------------------
   // 5. Pool Floor Base Color (Elliptical Depth Gradient + Subtle Cloud Lift)
   // -------------------------------------------------------------------------
   vec3 col = mix(u_colCorner, u_colMid, yGrad);
   col = mix(col, u_colSpot, spotFalloff * u_spotStrength);
-  float seaVarMask = fadeRamp * spotFalloff * 0.22 * u_spotStrength;
-  col = mix(col, u_colSpot * (u_isLight > 0.5 ? 0.96 : 1.14), seaVarMask);
+  float seaVarMask = fadeRamp * spotFalloff * 0.18 * u_spotStrength;
+  col = mix(col, u_colSpot * (u_isLight > 0.5 ? 0.96 : 1.12), seaVarMask);
 
   // -------------------------------------------------------------------------
   // 6. C1-Continuous Snell-Refracted Submerged Diagonal Monospace Text
   // -------------------------------------------------------------------------
-  vec2 refractPos = p + warpVec * 0.056 + vec2(0.075, -0.065) * cDiff + swellGrad * 0.35 + ringTxtRefract;
-  // Upright diagonal projection (-30 deg) matching Canvas2D top-down atlas orientation cleanly
+  vec2 refractPos = pw + warpVec * 0.056 + vec2(0.075, -0.065) * cDiff + swellGrad * 0.35 + ringTxtRefract;
   vec2 txtU = vec2(0.866025, -0.500000);
   vec2 txtV = vec2(-0.500000, -0.866025);
-  vec2 txtUv = vec2(dot(refractPos, txtU), dot(refractPos, txtV)) * 0.31 + vec2(0.48, 0.46);
+  vec2 txtUv = vec2(dot(refractPos, txtU), dot(refractPos, txtV)) * 0.30 + vec2(0.46, 0.45);
   float rawGlyph = texture2D(u_textTex, txtUv).a;
-  float glyphCrisp = smoothstep(0.18, 0.84, rawGlyph);
+  float glyphCrisp = smoothstep(0.20, 0.84, rawGlyph);
 
   float txtVis = glyphCrisp * fadeRamp * txtSpot * u_gains.y * u_ambient;
   vec3 txtCol = mix(u_colTextA, u_colTextB, txtSpot);
-  col = mix(col, txtCol, clamp(txtVis, 0.0, 0.85));
+  col = mix(col, txtCol, clamp(txtVis, 0.0, 0.78));
 
-  // Restrained caustic-glyph intersection sparkle (only where crisp glyph meets caustic ridge in sunlit zone)
-  float txtSpark = smoothstep(0.30, 0.72, glyphCrisp) * smoothstep(0.32, 0.68, txtSpot * fadeRamp) * ridgeCore * u_ambient;
+  // Crisp spark_hit where sunlit Voronoi caustic filaments sweep directly across monospace strokes
+  float txtSpark = smoothstep(0.28, 0.72, glyphCrisp) * smoothstep(0.28, 0.66, txtSpot * fadeRamp) * ridgeCore * u_ambient;
   if (u_isLight < 0.5) {
-    col += u_colSpark * (txtSpark * 0.28);
+    col += u_colSpark * (txtSpark * 0.42);
   } else {
-    col = mix(col, u_colSpark, txtSpark * 0.22);
+    col = mix(col, u_colSpark, txtSpark * 0.30);
   }
 
   // -------------------------------------------------------------------------
-  // 7. Deep-Water Curved Streamlined Fish Silhouettes (STRICTLY BELOW Caustics!)
+  // 7. Deep-Water Diffused & Refracted Fish Silhouettes (STRICTLY BELOW Caustics!)
   // -------------------------------------------------------------------------
-  vec2 fishRefractP = p + swellGrad * 0.18 + ringTxtRefract * 0.65;
+  vec2 fishRefractP = pw + swellGrad * 0.19 + ringTxtRefract * 0.70;
   for (int i = 0; i < ${MAX_FISH}; i++) {
     if (float(i) >= u_ecoParams.z) break;
-    float fm = evalFishMask(fishRefractP, u_fish[i], u_fishMeta[i]);
-    if (fm > 0.001) {
+    // Soft deep-water floor shadow slightly offset beneath the fish
+    vec2 fSh = evalFishSubmerged(fishRefractP - vec2(0.016, -0.022), u_fish[i], u_fishMeta[i]);
+    if (fSh.y > 0.001) {
+      float shMul = fSh.y * u_gains.w * radVignette * u_ambient * (u_isLight > 0.5 ? 0.14 : 0.24);
+      col *= (1.0 - clamp(shMul, 0.0, 0.28));
+    }
+    vec2 fm = evalFishSubmerged(fishRefractP, u_fish[i], u_fishMeta[i]);
+    if (fm.x > 0.001 || fm.y > 0.001) {
       vec3 fCol = mix(u_colFishA, u_colFishB, u_fishMeta[i].y);
-      float fAlpha = fm * u_gains.w * radVignette * u_ambient;
-      col = mix(col, fCol, clamp(fAlpha, 0.0, 0.55));
+      // Blend wide water-scattering halo first, then soft refracted dorsal body
+      float hAlpha = fm.y * u_gains.w * 0.42 * radVignette * u_ambient;
+      float cAlpha = fm.x * u_gains.w * radVignette * u_ambient;
+      col = mix(col, mix(col, fCol, 0.65), clamp(hAlpha, 0.0, 0.30));
+      col = mix(col, fCol, clamp(cAlpha, 0.0, 0.48));
     }
   }
 
   // -------------------------------------------------------------------------
-  // 8. Surface Optical Layer: Voronoi Caustics + Hairline Ripples + Specular Sheen
+  // 8. Surface Optical Layer: Voronoi Caustics + Hairline Ripples + Silky Ribbon Specular
   // -------------------------------------------------------------------------
   float ringStr = ringHairTotal * radVignette * u_gains.z * u_ambient;
-  float interStr = ridge * ringStr;
+  float interStr = ridge * (ringHairTotal * 0.72 + ringMenTotal * 0.32) * radVignette * u_ambient;
 
-  // Wave-slope specular sheen & high-crest shimmer
-  vec2 totalSlope = swellGrad + ringSlopeGrad;
-  vec3 surfN = normalize(vec3(-totalSlope.x * 1.45, -totalSlope.y * 1.45, 1.0));
+  // High-frequency capillary wave perturbation + sharp silky ribbon specular (ZERO fuzzy oval blobs!)
+  float capA = sin(dot(pw, vec2(11.4, -7.8)) - 4.0 * ph + warpVec.x * 3.0);
+  float capB = cos(dot(pw, vec2(-8.6, 13.2)) - 5.0 * ph + warpVec.y * 3.0);
+  vec2 capGrad = vec2(capA * 0.022 - capB * 0.016, capB * 0.022 + capA * 0.014);
+
+  vec2 totalSlope = swellGrad + ringSlopeGrad + capGrad;
+  vec3 surfN = normalize(vec3(-totalSlope.x * 1.55, -totalSlope.y * 1.55, 1.0));
   vec3 halfV = normalize(vec3(0.115, -0.095, 0.9888));
-  float glint = pow(smoothstep(0.9922, 0.9995, dot(surfN, halfV)), 1.55) * radVignette * u_ambient;
-  float crest = smoothstep(0.012, 0.034, swellH) * radVignette * u_ambient;
+  float specRaw = pow(smoothstep(0.9964, 0.9999, dot(surfN, halfV)), 3.0);
+  // Confine specular strictly to crisp wave crests & caustic filament edges (silk ribbon shimmer, never hazy fog!)
+  float ribbonGate = (0.20 + 0.80 * ridgeSoft) * smoothstep(0.002, 0.028, swellH + 0.009);
+  float glint = specRaw * ribbonGate * radVignette * u_ambient;
 
   if (u_isLight < 0.5) {
-    // Dark Pond: translucent additive luminous optics (matching Blender AddShader(Transparent, Emission))
     vec3 webCol = mix(u_colCausticA, u_colCausticB, webPatch);
     col += webCol * (ridge * webEnv * u_gains.x * u_ambient);
-    col += u_colRipple * (ringStr * 0.58);
-    // Linkage 3: Crisp ice-blue intersection sparks where sunlit ripples cross Voronoi veins
-    col += u_colSpark * (interStr * 0.85);
-    col += u_colSpark * (glint * 0.32);
-    col += u_colCausticB * (crest * 0.11);
+    // Restrained delicate broken hairline water arcs
+    col += u_colRipple * (ringStr * 0.42);
+    // Crisp ice-blue intersection sparks where ripple crests bend & cross Voronoi veins
+    col += u_colSpark * (interStr * 0.54);
+    col += u_colSpark * (glint * 0.52);
   } else {
-    // Light Pond: clear shallow-water cerulean/celadon caustic framing + bright sunlit ridge core
     float webAlpha = ridgeSoft * webEnv * u_gains.x * u_ambient;
-    col = mix(col, u_colCausticA, clamp(webAlpha * 0.44, 0.0, 0.52));
-    col = mix(col, u_colCausticB, clamp(ridgeCore * webEnv * u_gains.x * u_ambient * 0.68, 0.0, 0.78));
-    // Hairline ripples: delicate azure/jade meniscus edge + bright sunlit crest line
-    col = mix(col, u_colRipple, clamp(ringHairTotal * radVignette * u_gains.z * u_ambient * 0.48, 0.0, 0.52));
-    col = mix(col, u_colSpark, clamp(interStr * 0.65, 0.0, 0.75));
-    col = mix(col, u_colSpark, clamp(glint * 0.42 + crest * 0.14, 0.0, 0.58));
+    col = mix(col, u_colCausticA, clamp(webAlpha * 0.48, 0.0, 0.56));
+    col = mix(col, u_colCausticB, clamp(ridgeCore * webEnv * u_gains.x * u_ambient * 0.72, 0.0, 0.80));
+    col = mix(col, u_colRipple, clamp(ringStr * 0.58, 0.0, 0.46));
+    col = mix(col, u_colSpark, clamp(interStr * 0.48 + glint * 0.60, 0.0, 0.72));
   }
 
   // -------------------------------------------------------------------------
-  // 9. Restrained Surface Poetic Elements: Floating Lotus Petals & Breathing Motes
+  // 9. Sculpted Translucent Floating Lotus Petals, Breathing Motes & Peripheral Dragonfly
   // -------------------------------------------------------------------------
   for (int i = 0; i < ${MAX_PETALS}; i++) {
     if (float(i) >= u_ecoParams.w) break;
-    // Soft cast shadow just below petal on water surface
-    vec2 shRes = evalPetal(p - vec2(0.012, -0.014), u_petals[i]);
+    // Soft wave-shifted water cast shadow & subtle contact meniscus beneath petal
+    vec2 shOff = vec2(0.014, -0.018) + swellGrad * 0.035;
+    vec4 shRes = evalPetalSculpted(pw - shOff, u_petals[i], swellGrad);
     if (shRes.x > 0.001) {
       float shAmt = shRes.x * u_ecoParams.x * 0.24 * radVignette * u_ambient;
       col *= (1.0 - shAmt);
     }
-    vec2 pRes = evalPetal(p, u_petals[i]);
+    vec4 pRes = evalPetalSculpted(pw, u_petals[i], swellGrad);
     if (pRes.x > 0.001) {
-      vec3 pCol = mix(u_colPetalBase, u_colPetalTip, smoothstep(0.25, 0.92, pRes.y));
+      vec3 pCol = mix(u_colPetalBase, u_colPetalTip, smoothstep(0.22, 0.90, pRes.y)) * pRes.z;
+      pCol = mix(pCol, vec3(1.0), pRes.w * 0.26);
       float pAlpha = pRes.x * u_ecoParams.x * radVignette * u_ambient;
-      col = mix(col, pCol, clamp(pAlpha, 0.0, 0.72));
+      col = mix(col, clamp(pCol, 0.0, 1.0), clamp(pAlpha, 0.0, 0.78));
     }
   }
 
   for (int i = 0; i < ${MAX_MOTES}; i++) {
     if (float(i) >= u_moteCount) break;
     vec4 mt = u_motes[i];
-    vec2 dm = p - mt.xy;
-    float rMax = mt.z * 4.5;
+    vec2 dm = pw - mt.xy;
+    float rMax = mt.z * 4.2;
     if (dot(dm, dm) > rMax * rMax) continue;
     float dM = length(dm) / max(0.0005, mt.z);
-    float glowM = exp(-dM * dM * 0.65) * mt.w * u_ecoParams.y * radVignette * u_ambient;
+    float glowM = exp(-dM * dM * 1.55) * mt.w * u_ecoParams.y * radVignette * u_ambient;
     if (u_isLight < 0.5) {
       col += u_colMote * glowM;
     } else {
-      col = mix(col, u_colMote, clamp(glowM * 0.75, 0.0, 0.65));
+      col = mix(col, u_colMote, clamp(glowM * 0.72, 0.0, 0.62));
     }
   }
 
-  // Gentle fade-out towards base corner color as ambientIntensity approaches 0
+  // Gossamer translucent ice-lavender dragonfly gliding briefly along peripheral open space
+  if (u_dragonfly.w > 0.001 && u_ambient > 0.05) {
+    // Soft elevated shadow on water below the hovering dragonfly
+    vec2 dfSh = evalDragonfly(pw - vec2(0.032, -0.044), u_dragonfly, u_dragonflyMeta);
+    float dfShA = max(dfSh.x, dfSh.y * 0.55) * u_dragonfly.w * 0.18 * u_ambient;
+    if (dfShA > 0.001) col *= (1.0 - dfShA);
+
+    vec2 dfRes = evalDragonfly(pw, u_dragonfly, u_dragonflyMeta);
+    float dfWingA = dfRes.y * u_dragonfly.w * u_ambient;
+    float dfBodyA = dfRes.x * u_dragonfly.w * u_ambient;
+    if (u_isLight < 0.5) {
+      col += u_colDragonfly * (dfWingA * 0.58 + dfBodyA * 0.85);
+    } else {
+      col = mix(col, u_colDragonfly, clamp(dfWingA * 0.42 + dfBodyA * 0.68, 0.0, 0.76));
+    }
+  }
+
   vec3 baseFallback = mix(u_colCorner, u_colMid, yGrad * 0.45);
   col = mix(baseFallback, col, smoothstep(0.0, 0.14, u_ambient));
 
@@ -726,24 +828,22 @@ void main() {
   }
 
   // ============================================================================
-  // Shared Pond Ecology Simulation (Ripples, Deep-Water Fish, Floating Petals, Motes)
+  // Shared Pond Ecology Simulation (Ripples, Deep-Water Fish + Wakes, Petals, Motes, Dragonfly)
   // ============================================================================
   function createPondEcology() {
     const rand = seededRand(20261113);
 
-    // 8-slot ripple pool (unified natural ambient + pointer click + gentle brush + mascot steps)
     const ripples = [];
     for (let i = 0; i < MAX_RIPPLES; i += 1) {
       ripples.push({ x: 0, y: 0, age: 99, strength: 0, source: 'none' });
     }
 
-    // 5 serene deep-water fish swimming lazily in open basin
     const fishSpecs = [
-      { x: -0.78, y: -0.46, angle: 0.42, speed: 0.072, scale: 0.25, tone: 0.15, phase: 0.4, orbitDir: 1 },
-      { x: 0.64, y: -0.52, angle: 2.55, speed: 0.064, scale: 0.22, tone: 0.80, phase: 2.1, orbitDir: -1 },
-      { x: 0.88, y: 0.34, angle: -2.42, speed: 0.058, scale: 0.20, tone: 0.55, phase: 3.9, orbitDir: 1 },
-      { x: -0.92, y: 0.42, angle: -0.55, speed: 0.062, scale: 0.21, tone: 0.90, phase: 5.0, orbitDir: -1 },
-      { x: 0.12, y: 0.62, angle: -1.85, speed: 0.055, scale: 0.19, tone: 0.35, phase: 1.3, orbitDir: 1 },
+      { x: -0.78, y: -0.50, angle: 0.42, speed: 0.072, scale: 0.25, tone: 0.15, phase: 0.4, orbitDir: 1 },
+      { x: 0.64, y: -0.56, angle: 2.55, speed: 0.064, scale: 0.22, tone: 0.80, phase: 2.1, orbitDir: -1 },
+      { x: 0.88, y: 0.36, angle: -2.42, speed: 0.058, scale: 0.20, tone: 0.55, phase: 3.9, orbitDir: 1 },
+      { x: -0.92, y: 0.44, angle: -0.55, speed: 0.062, scale: 0.21, tone: 0.90, phase: 5.0, orbitDir: -1 },
+      { x: 0.12, y: 0.68, angle: -1.85, speed: 0.055, scale: 0.19, tone: 0.35, phase: 1.3, orbitDir: 1 },
     ];
     const fish = fishSpecs.map((f) => ({
       ...f,
@@ -751,21 +851,20 @@ void main() {
       turnRate: 0,
       turnBend: 0,
       boost: 0,
+      wakeCooldown: 0,
       wanderSeed: rand() * TAU,
     }));
 
-    // 3 tiny translucent floating lotus petals drifting serenely on wave field
     const petals = [
-      { bx: -0.62, by: -0.42, x: -0.62, y: -0.42, yaw: 0.58, scale: 0.062, driftPhase: 0.4 },
-      { bx: 0.72, by: -0.18, x: 0.72, y: -0.18, yaw: -0.85, scale: 0.056, driftPhase: 2.6 },
-      { bx: -0.14, by: 0.52, x: -0.14, y: 0.52, yaw: 1.95, scale: 0.054, driftPhase: 4.5 },
+      { bx: -0.66, by: -0.46, x: -0.66, y: -0.46, yaw: 0.58, scale: 0.066, driftPhase: 0.4 },
+      { bx: 0.74, by: -0.22, x: 0.74, y: -0.22, yaw: -0.85, scale: 0.060, driftPhase: 2.6 },
+      { bx: -0.18, by: 0.58, x: -0.18, y: 0.58, yaw: 1.95, scale: 0.058, driftPhase: 4.5 },
     ];
 
-    // 7 sparse breathing water-surface light motes
     const motes = [];
     const motePos = [
-      [-0.86, 0.18], [-0.44, -0.56], [0.48, -0.34],
-      [0.82, 0.22], [-0.18, 0.44], [0.22, -0.68], [-0.66, 0.54],
+      [-0.86, 0.22], [-0.46, -0.60], [0.50, -0.38],
+      [0.84, 0.26], [-0.20, 0.48], [0.22, -0.72], [-0.68, 0.58],
     ];
     for (let i = 0; i < MAX_MOTES; i += 1) {
       motes.push({
@@ -773,15 +872,26 @@ void main() {
         by: motePos[i][1],
         x: motePos[i][0],
         y: motePos[i][1],
-        radius: 0.0085 + (i % 3) * 0.0022,
+        radius: 0.0046 + (i % 3) * 0.0014,
         phase: rand() * TAU,
         speed: 0.45 + rand() * 0.35,
         alpha: 0.5,
       });
     }
 
+    // Restrained peripheral dragonfly (glides in along outer right margin every ~15s, hovers briefly, darts away)
+    const dragonfly = {
+      x: 1.65,
+      y: 0.32,
+      angle: 2.6,
+      alpha: 0,
+      wingFlap: 0,
+      scale: 0.145,
+      active: false,
+    };
+
     let nextRippleSlot = 0;
-    let ambientTimer = 1.4; // Spawn first soft ambient pond ripple soon after mount
+    let ambientTimer = 2.2;
     let lastBrushAt = -1000;
     let lastMascotAt = -1000;
     let lastSimMs = -1;
@@ -791,22 +901,22 @@ void main() {
       clickRipples: 0,
       brushRipples: 0,
       mascotRipples: 0,
+      wakeRipples: 0,
       ambientRipples: 0,
     };
 
     function spawnRippleWorld(wx, wy, opts = {}) {
       const source = opts.source || 'click';
       const nowMs = Number(opts.nowMs) || 0;
-      if (source === 'brush' && nowMs - lastBrushAt < 210) return false;
+      if (source === 'brush' && nowMs - lastBrushAt < 220) return false;
       if (source === 'mascot' && nowMs - lastMascotAt < 680) return false;
       if (source === 'brush') lastBrushAt = nowMs;
       if (source === 'mascot') lastMascotAt = nowMs;
 
-      // Prefer inactive or oldest slot
       let slotIdx = -1;
       let oldestAge = -1;
       for (let i = 0; i < MAX_RIPPLES; i += 1) {
-        if (ripples[i].strength <= 0.001 || ripples[i].age > 6.8) {
+        if (ripples[i].strength <= 0.001 || ripples[i].age > 6.5) {
           slotIdx = i;
           break;
         }
@@ -820,7 +930,7 @@ void main() {
         nextRippleSlot += 1;
       }
 
-      const strength = clamp(Number(opts.strength ?? 0.95), 0.15, 1.35);
+      const strength = clamp(Number(opts.strength ?? 0.90), 0.12, 1.25);
       const r = ripples[slotIdx];
       r.x = wx;
       r.y = wy;
@@ -832,35 +942,95 @@ void main() {
       if (source === 'click') counters.clickRipples += 1;
       else if (source === 'brush') counters.brushRipples += 1;
       else if (source === 'mascot') counters.mascotRipples += 1;
+      else if (source === 'wake') counters.wakeRipples += 1;
       else counters.ambientRipples += 1;
 
-      // Graceful fish avoidance impulse when a click/mascot/tide ripple lands nearby
       if (source === 'click' || source === 'mascot' || source === 'tide') {
         for (let i = 0; i < fish.length; i += 1) {
           const f = fish[i];
           const dx = f.x - wx;
           const dy = f.y - wy;
           const dist = hypot(dx, dy);
-          if (dist > 0.02 && dist < 0.92) {
+          if (dist > 0.02 && dist < 1.05) {
             const awayAng = atan2(dy, dx);
             let diff = awayAng - f.angle;
             while (diff > PI) diff -= TAU;
             while (diff < -PI) diff += TAU;
-            const closeness = 1 - dist / 0.92;
+            const closeness = 1 - dist / 1.05;
             const turnSign = diff >= 0 ? 1 : -1;
-            f.turnRate = clamp(f.turnRate + turnSign * (1.25 + closeness * 1.45), -2.4, 2.4);
-            f.boost = min(1.0, f.boost + 0.55 * closeness + 0.25);
+            f.turnRate = clamp(f.turnRate + turnSign * (1.35 + closeness * 1.55), -2.5, 2.5);
+            f.boost = min(1.0, f.boost + 0.62 * closeness + 0.28);
+            f.wakeCooldown = min(f.wakeCooldown, 0.12);
           }
         }
       }
       return true;
     }
 
-    // Seed one gentle opening pond ripple so the very first rendered frame already displays delicate concentric water rings
-    spawnRippleWorld(-0.18, -0.06, { strength: 0.72, source: 'ambient', nowMs: 0 });
-    ripples[0].age = 1.65;
+    // Seed one restrained opening pond ripple so the very first frame shows gentle organic liquid arcs
+    spawnRippleWorld(-0.24, -0.10, { strength: 0.62, source: 'ambient', nowMs: 0 });
+    ripples[0].age = 1.9;
 
-    function step(animMs, aspect, still) {
+    function stepDragonfly(tSec, aspect, allowDragonfly, still) {
+      if (!allowDragonfly || still) {
+        dragonfly.alpha = 0;
+        dragonfly.active = false;
+        return;
+      }
+      // 15.0s calm cycle: active window ~5.6s along outer right peripheral space (never blocks center chat/code!)
+      const cycle = 15.0;
+      const u = ((tSec + 1.2) % cycle);
+      const edgeX = clamp(aspect * 0.50, 0.68, 0.84);
+
+      if (u > 5.8) {
+        dragonfly.alpha = 0;
+        dragonfly.active = false;
+        return;
+      }
+
+      dragonfly.active = true;
+      let px;
+      let py;
+      let vx;
+      let vy;
+      let alpha;
+
+      if (u < 1.9) {
+        // Phase 1: Graceful curved peripheral glide-in from upper-right margin to outer right hover perch
+        const k = u / 1.9;
+        const ease = 1 - (1 - k) * (1 - k) * (1 - k);
+        px = edgeX + 0.55 - ease * 0.58;
+        py = 0.72 - ease * 0.44 + sin(k * PI) * 0.12;
+        vx = -0.30 * (1 - k * 0.75);
+        vy = -0.22 * (1 - k * 0.75) + cos(k * PI) * 0.14;
+        alpha = clamp(k / 0.28, 0, 1);
+      } else if (u < 4.2) {
+        // Phase 2: Tranquil brief hover with delicate figure-8 breath near right peripheral margin
+        const hT = u - 1.9;
+        px = edgeX - 0.03 + sin(hT * 1.45) * 0.038;
+        py = 0.28 + sin(hT * 2.9) * 0.020;
+        vx = -0.18 + cos(hT * 1.45) * 0.04;
+        vy = 0.06 + cos(hT * 2.9) * 0.03;
+        alpha = 1.0;
+      } else {
+        // Phase 3: Light effortless dart-out toward upper-right edge
+        const k = (u - 4.2) / 1.6;
+        const ease = k * k;
+        px = edgeX - 0.03 + ease * 0.68;
+        py = 0.28 + ease * 0.52 + sin(k * PI) * 0.08;
+        vx = 0.42 * k + 0.10;
+        vy = 0.34 * k + 0.08;
+        alpha = clamp((1 - k) / 0.32, 0, 1);
+      }
+
+      dragonfly.x = px;
+      dragonfly.y = py;
+      dragonfly.angle = atan2(vy, vx);
+      dragonfly.alpha = alpha * 0.82;
+      dragonfly.wingFlap = sin(tSec * 28.0);
+    }
+
+    function step(animMs, aspect, still, perfMode) {
       const tSec = animMs * 0.001;
       let dt = lastSimMs < 0 ? 0.016 : clamp((animMs - lastSimMs) * 0.001, 0, 0.065);
       if (still) dt = 0;
@@ -868,15 +1038,14 @@ void main() {
 
       const phase = tSec * (TAU / WAVE_LOOP_SEC);
       const boundX = max(1.15, aspect * 0.92);
-      const boundY = 0.88;
+      const boundY = 0.92 * PERSPECTIVE_Y;
 
-      // Advance ripples & spawn serene ambient pond breathing ripples every ~4.6-6.2s
       let activeRipples = 0;
       for (let i = 0; i < MAX_RIPPLES; i += 1) {
         const r = ripples[i];
         if (r.strength > 0.001) {
           r.age += dt;
-          if (r.age > 7.2) {
+          if (r.age > 6.8) {
             r.strength = 0;
           } else {
             activeRipples += 1;
@@ -887,21 +1056,20 @@ void main() {
       if (!still && dt > 0) {
         ambientTimer -= dt;
         if (ambientTimer <= 0) {
-          ambientTimer = 4.6 + rand() * 1.8;
-          // Choose calm open-water coordinates inside elliptical pond basin
-          const rx = (rand() - 0.5) * boundX * 1.15;
-          const ry = (rand() - 0.5) * boundY * 1.10;
-          spawnRippleWorld(rx, ry, { strength: 0.64 + rand() * 0.22, source: 'ambient', nowMs: animMs });
+          ambientTimer = 5.4 + rand() * 2.2;
+          const rx = (rand() - 0.5) * boundX * 1.12;
+          const ry = (rand() - 0.5) * boundY * 0.98;
+          spawnRippleWorld(rx, ry, { strength: 0.52 + rand() * 0.16, source: 'ambient', nowMs: animMs });
         }
       }
 
-      // Advance deep-water fish swimming smoothly inside elliptical basin
+      // Advance deep-water fish + startled wake micro-ripples
       for (let i = 0; i < fish.length; i += 1) {
         const f = fish[i];
-        const curSpeed = f.baseSpeed * (1.0 + f.boost * 1.35);
-        f.boost = max(0, f.boost - dt * 0.65);
+        const curSpeed = f.baseSpeed * (1.0 + f.boost * 1.45);
+        f.boost = max(0, f.boost - dt * 0.58);
+        f.wakeCooldown = max(0, f.wakeCooldown - dt);
 
-        // Gentle boundary steering back toward open pond interior
         const nx = f.x / (boundX * 0.95);
         const ny = f.y / (boundY * 0.92);
         const rNorm = hypot(nx, ny);
@@ -919,26 +1087,35 @@ void main() {
 
         f.x += cos(f.angle) * curSpeed * dt;
         f.y += sin(f.angle) * curSpeed * dt;
-        f.phase += dt * (4.2 + f.boost * 6.5);
+        f.phase += dt * (4.2 + f.boost * 7.2);
+
+        // Emit subtle trailing wake micro-ripple behind startled accelerating fish tail
+        if (!still && dt > 0 && f.boost > 0.34 && f.wakeCooldown <= 0) {
+          f.wakeCooldown = 0.42;
+          const tailX = f.x - cos(f.angle) * f.scale * 0.65;
+          const tailY = f.y - sin(f.angle) * f.scale * 0.65;
+          spawnRippleWorld(tailX, tailY, { strength: 0.32 + f.boost * 0.16, source: 'wake', nowMs: animMs });
+        }
       }
 
-      // Advance floating lotus petals along exact orbital wave motion
       for (let i = 0; i < petals.length; i += 1) {
         const pt = petals[i];
         const wv = evalWaterWave(pt.bx, pt.by, phase);
         pt.x = pt.bx + wv.orbx * 1.9 + sin(tSec * 0.19 + pt.driftPhase) * 0.055;
-        pt.y = pt.by + wv.orby * 1.9 + cos(tSec * 0.16 + pt.driftPhase) * 0.042;
+        pt.y = pt.by + wv.orby * 1.9 + cos(tSec * 0.16 + pt.driftPhase) * 0.045;
         pt.yaw += dt * 0.035 * (i % 2 === 0 ? 1 : -1) + wv.dzdx * 0.02 * dt;
       }
 
-      // Advance breathing light motes
       for (let i = 0; i < motes.length; i += 1) {
         const mt = motes[i];
         mt.x = mt.bx + sin(tSec * 0.22 * mt.speed + mt.phase) * 0.07;
-        mt.y = mt.by + cos(tSec * 0.18 * mt.speed + mt.phase * 1.3) * 0.05;
+        mt.y = mt.by + cos(tSec * 0.18 * mt.speed + mt.phase * 1.3) * 0.055;
         const breath = 0.5 + 0.5 * sin(tSec * 0.75 * mt.speed + mt.phase);
         mt.alpha = 0.22 + 0.78 * breath * breath;
       }
+
+      const allowDragonfly = perfMode !== 'eco';
+      stepDragonfly(tSec, aspect, allowDragonfly, still);
 
       return activeRipples;
     }
@@ -956,6 +1133,7 @@ void main() {
       fish,
       petals,
       motes,
+      dragonfly,
       counters,
       spawnRippleWorld,
       step,
@@ -992,27 +1170,25 @@ void main() {
       return { fish: 4, petals: 3, motes: 5 };
     };
 
-    // Pre-allocated uniform upload buffers (zero per-frame GC allocations)
     const uRipplesBuf = new Float32Array(MAX_RIPPLES * 4);
     const uFishBuf = new Float32Array(MAX_FISH * 4);
     const uFishMetaBuf = new Float32Array(MAX_FISH * 4);
     const uPetalsBuf = new Float32Array(MAX_PETALS * 4);
     const uMotesBuf = new Float32Array(MAX_MOTES * 4);
 
-    // Coordinate converter: CSS pixel (pxX, pxY) -> world space (wx, wy) matching GLSL gl_FragCoord
+    // Coordinate converter: CSS pixel (pxX, pxY) -> oblique pond world space (pw.x, pw.y)
     function pxToWorld(pxX, pxY) {
       const w = max(1, cssW);
       const h = max(1, cssH);
       const aspect = w / h;
       const u = clamp(pxX / w, 0, 1);
-      const v = clamp(1 - pxY / h, 0, 1); // WebGL gl_FragCoord Y is bottom-up
+      const v = clamp(1 - pxY / h, 0, 1);
       return {
         wx: (u - 0.5) * aspect * 2.45,
-        wy: (v - 0.5) * 2.45,
+        wy: (v - 0.5) * 2.45 * PERSPECTIVE_Y,
       };
     }
 
-    // Attempt WebGL2 -> WebGL1 -> Canvas2D
     let mode = 'none';
     let gl = null;
     let ctx2d = null;
@@ -1065,7 +1241,6 @@ void main() {
       );
       aPosLoc = gl.getAttribLocation(prog, 'a_pos');
 
-      // Build power-of-two offscreen monospace text atlas once
       if (!textAtlasCanvas && doc) {
         textAtlasCanvas = createMonospaceTextAtlas(doc, 1024);
       }
@@ -1109,6 +1284,7 @@ void main() {
         colPetalTip: loc('u_colPetalTip'),
         colPetalBase: loc('u_colPetalBase'),
         colMote: loc('u_colMote'),
+        colDragonfly: loc('u_colDragonfly'),
         gains: loc('u_gains'),
         ecoParams: loc('u_ecoParams'),
         moteCount: loc('u_moteCount'),
@@ -1118,6 +1294,8 @@ void main() {
         fishMeta: loc('u_fishMeta[0]') || loc('u_fishMeta'),
         petals: loc('u_petals[0]') || loc('u_petals'),
         motes: loc('u_motes[0]') || loc('u_motes'),
+        dragonfly: loc('u_dragonfly'),
+        dragonflyMeta: loc('u_dragonflyMeta'),
       };
       return true;
     }
@@ -1147,7 +1325,6 @@ void main() {
       }
     }
 
-    // Handle WebGL context lost & restored cleanly
     const onCtxLost = (ev) => {
       if (ev && isFn(ev.preventDefault)) ev.preventDefault();
       contextLost = true;
@@ -1185,7 +1362,7 @@ void main() {
     applyCanvasSize();
 
     // ========================================================================
-    // Graceful Canvas2D Fallback Renderer (Real artistic pond, never blank!)
+    // Graceful Canvas2D Fallback Renderer
     // ========================================================================
     const rgbCss = (arr, a = 1) =>
       `rgba(${round(arr[0] * 255)},${round(arr[1] * 255)},${round(arr[2] * 255)},${clamp(a, 0, 1).toFixed(3)})`;
@@ -1200,13 +1377,12 @@ void main() {
       const amb = clamp(Number(state.ambientIntensity ?? 1), 0, 1);
       const spotOn = state.homeGlow !== false ? 1.0 : 0.45;
       const worldToPxX = (wx) => (wx / (aspect * 2.45) + 0.5) * w;
-      const worldToPxY = (wy) => (0.5 - wy / 2.45) * h;
-      const unitPx = h / 2.45;
+      const worldToPxY = (wy) => (0.5 - wy / (2.45 * PERSPECTIVE_Y)) * h;
+      const unitPx = h / (2.45 * PERSPECTIVE_Y);
 
       ctx2d.save();
       ctx2d.setTransform(1, 0, 0, 1, 0, 0);
 
-      // 1. Deep radial pool gradient with dark/light corners
       if (isFn(ctx2d.createRadialGradient)) {
         const rg = ctx2d.createRadialGradient(w * 0.52, h * 0.53, min(w, h) * 0.05, w * 0.50, h * 0.50, max(w, h) * 0.72);
         rg.addColorStop(0, rgbCss(pal.spot, 1));
@@ -1219,10 +1395,9 @@ void main() {
       ctx2d.fillRect(0, 0, w, h);
 
       if (amb > 0.001) {
-        // 2. Submerged oblique diagonal monospace floor text (gently refracted by wave offset)
         if (textAtlasCanvas && isFn(ctx2d.drawImage)) {
           ctx2d.save();
-          ctx2d.globalAlpha = pal.textGain * amb * 0.85;
+          ctx2d.globalAlpha = pal.textGain * amb * 0.80;
           ctx2d.translate(w * 0.5 + sin(ph) * 6, h * 0.5 + cos(ph) * 5);
           ctx2d.rotate(0.5236);
           const span = max(w, h) * 1.15;
@@ -1230,7 +1405,6 @@ void main() {
           ctx2d.restore();
         }
 
-        // 3. Deep-water curved fish silhouettes beneath caustics
         if (isFn(ctx2d.beginPath)) {
           for (let i = 0; i < counts.fish; i += 1) {
             const f = eco.fish[i];
@@ -1240,17 +1414,17 @@ void main() {
             ctx2d.save();
             ctx2d.translate(fx, fy);
             ctx2d.rotate(-f.angle);
-            ctx2d.fillStyle = rgbCss(i % 2 === 0 ? pal.fishA : pal.fishB, pal.fishAlpha * amb);
+            ctx2d.fillStyle = rgbCss(i % 2 === 0 ? pal.fishA : pal.fishB, pal.fishAlpha * amb * 0.85);
             ctx2d.beginPath();
             const wag = sin(f.phase) * fLen * 0.08;
             ctx2d.moveTo(fLen * 0.55, 0);
             if (isFn(ctx2d.quadraticCurveTo)) {
-              ctx2d.quadraticCurveTo(fLen * 0.12, -fLen * 0.16, -fLen * 0.50, wag * 0.5);
+              ctx2d.quadraticCurveTo(fLen * 0.12, -fLen * 0.15, -fLen * 0.50, wag * 0.5);
               ctx2d.lineTo(-fLen * 0.86, wag - fLen * 0.12);
               ctx2d.lineTo(-fLen * 0.72, wag);
               ctx2d.lineTo(-fLen * 0.86, wag + fLen * 0.12);
               ctx2d.lineTo(-fLen * 0.50, wag * 0.5);
-              ctx2d.quadraticCurveTo(fLen * 0.12, fLen * 0.16, fLen * 0.55, 0);
+              ctx2d.quadraticCurveTo(fLen * 0.12, fLen * 0.15, fLen * 0.55, 0);
             } else {
               ctx2d.lineTo(-fLen * 0.8, wag);
             }
@@ -1260,10 +1434,9 @@ void main() {
           }
         }
 
-        // 4. Single-layer organic rounded caustic cells (smooth ellipses modulated by radial vignette)
         if (isFn(ctx2d.beginPath) && isFn(ctx2d.ellipse || ctx2d.arc)) {
           ctx2d.save();
-          ctx2d.lineWidth = max(1, 1.35 * dpr);
+          ctx2d.lineWidth = max(1, 1.3 * dpr);
           const cols = 10;
           const rows = 7;
           const cellW = w / cols;
@@ -1277,11 +1450,11 @@ void main() {
               const vig = clamp(1 - hypot(nx, ny), 0, 1);
               if (vig <= 0.04) continue;
               const radX = cellW * (0.42 + 0.06 * sin(ph + c + r));
-              const radY = cellH * (0.42 + 0.06 * cos(ph - c + r));
-              ctx2d.strokeStyle = rgbCss(pal.causticB, vig * vig * pal.causticGain * amb * 0.55 * spotOn);
+              const radY = cellH * (0.38 + 0.05 * cos(ph - c + r));
+              ctx2d.strokeStyle = rgbCss(pal.causticB, vig * vig * pal.causticGain * amb * 0.52 * spotOn);
               ctx2d.beginPath();
               if (isFn(ctx2d.ellipse)) {
-                ctx2d.ellipse(cx, cy, radX, radY, 0.3 * sin(ph + r), 0, TAU);
+                ctx2d.ellipse(cx, cy, radX, radY, 0.25 * sin(ph + r), 0, TAU);
               } else {
                 ctx2d.arc(cx, cy, min(radX, radY), 0, TAU);
               }
@@ -1291,31 +1464,37 @@ void main() {
           ctx2d.restore();
         }
 
-        // 5. Concentric hairline expanding ripples
+        // Broken hairline elliptical ripple arcs (zero rigid closed bullseyes!)
         if (isFn(ctx2d.beginPath) && isFn(ctx2d.arc)) {
           ctx2d.save();
-          ctx2d.lineWidth = max(0.85, 1.15 * dpr);
+          ctx2d.lineWidth = max(0.75, 1.0 * dpr);
           for (let i = 0; i < MAX_RIPPLES; i += 1) {
             const rp = eco.ripples[i];
-            if (rp.strength <= 0.001 || rp.age > 6.8) continue;
+            if (rp.strength <= 0.001 || rp.age > 6.4) continue;
             const rx = worldToPxX(rp.x);
             const ry = worldToPxY(rp.y);
-            const ageFade = clamp(rp.age / 0.22, 0, 1) * clamp((6.8 - rp.age) / 5.2, 0, 1);
-            for (let k = 0; k < 3; k += 1) {
-              const ringR = (rp.age * 0.34 - k * 0.14) * unitPx;
-              if (ringR <= 4) continue;
-              const alpha = ageFade * rp.strength * (1 - k * 0.28) * pal.rippleGain * amb * 0.65;
+            const ageFade = clamp(rp.age / 0.22, 0, 1) * clamp((6.4 - rp.age) / 5.0, 0, 1);
+            for (let k = 0; k < 2; k += 1) {
+              const ringR = (rp.age * 0.32 - k * 0.14) * unitPx;
+              if (ringR <= 10) continue;
+              const alpha = ageFade * rp.strength * (1 - k * 0.35) * pal.rippleGain * amb * 0.52;
               if (alpha <= 0.01) continue;
               ctx2d.strokeStyle = rgbCss(pal.ripple, alpha);
-              ctx2d.beginPath();
-              ctx2d.arc(rx, ry, ringR, 0, TAU);
-              ctx2d.stroke();
+              for (let a = 0; a < 3; a += 1) {
+                const startA = i * 1.4 + a * (TAU / 3) + k * 0.6;
+                ctx2d.beginPath();
+                if (isFn(ctx2d.ellipse)) {
+                  ctx2d.ellipse(rx, ry, ringR, ringR / PERSPECTIVE_Y, 0, startA, startA + 1.15);
+                } else {
+                  ctx2d.arc(rx, ry, ringR, startA, startA + 1.15);
+                }
+                ctx2d.stroke();
+              }
             }
           }
           ctx2d.restore();
         }
 
-        // 6. Tiny fallen lotus petals & breathing light motes
         if (isFn(ctx2d.beginPath)) {
           for (let i = 0; i < counts.petals; i += 1) {
             const pt = eco.petals[i];
@@ -1328,7 +1507,7 @@ void main() {
             ctx2d.fillStyle = rgbCss(pal.petalTip, pal.petalAlpha * amb);
             ctx2d.beginPath();
             if (isFn(ctx2d.ellipse)) {
-              ctx2d.ellipse(0, 0, pr * 0.56, pr * 0.24, 0, 0, TAU);
+              ctx2d.ellipse(0, 0, pr * 0.56, pr * 0.25, 0, 0, TAU);
             } else {
               ctx2d.arc(0, 0, pr * 0.35, 0, TAU);
             }
@@ -1364,7 +1543,7 @@ void main() {
       const counts = perfTierCounts(perfMode);
       const aspect = max(1, cssW) / max(1, cssH);
 
-      activeRipplesCount = eco.step(animMs, aspect, Boolean(still));
+      activeRipplesCount = eco.step(animMs, aspect, Boolean(still), perfMode);
 
       if (gl && prog && uLoc) {
         const bw = max(1, canvas.width);
@@ -1400,6 +1579,7 @@ void main() {
         gl.uniform3f(uLoc.colPetalTip, pal.petalTip[0], pal.petalTip[1], pal.petalTip[2]);
         gl.uniform3f(uLoc.colPetalBase, pal.petalBase[0], pal.petalBase[1], pal.petalBase[2]);
         gl.uniform3f(uLoc.colMote, pal.mote[0], pal.mote[1], pal.mote[2]);
+        gl.uniform3f(uLoc.colDragonfly, pal.dragonfly[0], pal.dragonfly[1], pal.dragonfly[2]);
         gl.uniform4f(uLoc.gains, pal.causticGain, pal.textGain, pal.rippleGain, pal.fishAlpha);
         gl.uniform4f(uLoc.ecoParams, pal.petalAlpha, pal.moteGain, counts.fish, counts.petals);
         gl.uniform1f(uLoc.moteCount, counts.motes);
@@ -1449,6 +1629,9 @@ void main() {
         }
         gl.uniform4fv(uLoc.motes, uMotesBuf);
 
+        gl.uniform4f(uLoc.dragonfly, eco.dragonfly.x, eco.dragonfly.y, eco.dragonfly.angle, eco.dragonfly.alpha);
+        gl.uniform4f(uLoc.dragonflyMeta, eco.dragonfly.wingFlap, eco.dragonfly.scale, 1.0, 0.0);
+
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, textTex);
         gl.uniform1i(uLoc.textTex, 0);
@@ -1490,11 +1673,11 @@ void main() {
     }
 
     function triggerTideSwell(nowMs = 0) {
-      return spawnRippleNorm(0.5, 0.52, { strength: 1.15, source: 'tide', nowMs });
+      return spawnRippleNorm(0.5, 0.52, { strength: 1.05, source: 'tide', nowMs });
     }
 
     function triggerLiftoffBurst(nx = 0.5, ny = 0.72, nowMs = 0) {
-      return spawnRippleNorm(nx, ny, { strength: 1.05, source: 'mascot', nowMs });
+      return spawnRippleNorm(nx, ny, { strength: 0.95, source: 'mascot', nowMs });
     }
 
     function dispose(loseContext = true) {
@@ -1538,6 +1721,7 @@ void main() {
         fishCount: eco.fish.length,
         petalCount: eco.petals.length,
         moteCount: eco.motes.length,
+        dragonflyActive: eco.dragonfly.active,
         width: cssW,
         height: cssH,
         backingWidth: canvas.width || 0,
@@ -1555,6 +1739,7 @@ void main() {
     MAX_PETALS,
     MAX_MOTES,
     WAVE_LOOP_SEC,
+    PERSPECTIVE_Y,
     WAVE_SWELLS,
     POND_TEXT_SNIPPETS,
     PALETTES,
