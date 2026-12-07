@@ -1,4 +1,4 @@
-// Obsidian Prism Orca Companion — Verified Orca Desktop v1.4.287 Live Data & Interaction Bridge
+// Obsidian Prism Orca Companion — Verified Orca Desktop v1.4.287-v1.4.294 Live Data & Interaction Bridge
 // Zero external dependencies. Dual Node (CommonJS module.exports) + Browser/Electron (window.__ORCA_PRISM_BRIDGE__).
 // Event-driven subscriptions ONLY (zero per-frame DOM polling). Never calls popout-gated revealAgent.
 (function (root) {
@@ -36,12 +36,16 @@
     codex: 'dragon',
     antigravity: 'cat',
     agy: 'cat',
+    gemini: 'cat',
+    'gemini-cli': 'cat',
     pi: 'pi',
     omp: 'pi',
     claude: 'clawd',
     'claude-agent-teams': 'clawd',
     openclaude: 'clawd',
     dsh: 'whale',
+    deepseek: 'whale',
+    reasonix: 'whale',
   });
 
   const STORE_WATCH_KEYS = Object.freeze([
@@ -118,10 +122,10 @@
       return raw;
     }
     if (raw.includes('codex')) return 'dragon';
-    if (raw.startsWith('antigravity') || raw === 'agy' || raw.startsWith('agy-') || raw.startsWith('agy_')) return 'cat';
+    if (raw.startsWith('antigravity') || raw === 'agy' || raw.startsWith('agy-') || raw.startsWith('agy_') || raw.startsWith('gemini')) return 'cat';
     if (raw === 'omp' || raw.startsWith('omp-') || raw.startsWith('pi-') || raw.startsWith('pi_')) return 'pi';
     if (raw.includes('claude') || raw.includes('clawd')) return 'clawd';
-    if (raw.startsWith('dsh') || raw.includes('whale')) return 'whale';
+    if (raw.startsWith('dsh') || raw.includes('deepseek') || raw.includes('reasonix') || raw.includes('whale')) return 'whale';
     return fallback;
   }
 
@@ -148,24 +152,69 @@
   }
 
   // ============================================================================
-  // 2. Hash- & Minifier-Resilient Live Zustand Store Discovery
+  // 2. Hash-, Bundler- (Rollup v1.4.287 + Rolldown v1.4.294) & Minifier-Resilient Live Zustand Store Discovery
   // ============================================================================
 
-  function findStoreUrlInDocument(doc, win) {
-    if (!doc) return null;
-    const link =
-      safeTry(() => doc.querySelector('link[rel="modulepreload"][href*="/store-"]')) ||
-      safeTry(() => doc.querySelector('link[rel="modulepreload"][href^="assets/store-"]')) ||
-      safeTry(() => doc.querySelector('link[rel="modulepreload"][href*="./assets/store-"]')) ||
-      safeTry(() => doc.querySelector('script[type="module"][src*="store-"]'));
+  function resolveModuleHref(rawHref, doc, win) {
+    if (!rawHref) return null;
+    try {
+      const base = doc?.baseURI || win?.location?.href || 'file:///';
+      return new URL(rawHref, base).href;
+    } catch {
+      return String(rawHref);
+    }
+  }
 
-    const href = link ? (link.getAttribute('href') || link.getAttribute('src')) : null;
-    if (href) {
-      try {
-        const base = doc.baseURI || win?.location?.href || 'file:///';
-        return new URL(href, base).href;
-      } catch {
-        return href;
+  function classifyStoreChunkTier(url) {
+    const s = String(url || '');
+    if (!/\.m?js(?:\?|$)/i.test(s)) return 0;
+    // Tier 1: Orca v1.4.287 Rollup exact store-<hash>.js (excluding decoy chunks like store-patch-*.js)
+    if (/(?:^|\/)store-(?!patch-|helper-|utils-|types-)[A-Za-z0-9_-]+\.m?js(?:\?|$)/i.test(s)) return 1;
+    // Tier 2: Orca v1.4.294 Rolldown core shell chunks (client-*.js holds useAppStore)
+    if (/(?:^|\/)(?:client|index|App)-[A-Za-z0-9_-]+\.m?js(?:\?|$)/i.test(s)) return 2;
+    // Tier 3: Other store-* chunks
+    if (/(?:^|\/)store-[A-Za-z0-9_-]+\.m?js(?:\?|$)/i.test(s)) return 3;
+    // Tier 4: General preloaded JS fallback (skip runtime-only stubs)
+    if (/(?:^|\/)rolldown-runtime-/i.test(s)) return 0;
+    return 4;
+  }
+
+  function findStoreCandidateUrlsInDocument(doc, win) {
+    const buckets = { 1: [], 2: [], 3: [], 4: [] };
+    const seen = new Set();
+    const pushUrl = (rawHref) => {
+      const resolved = resolveModuleHref(rawHref, doc, win);
+      if (!resolved || seen.has(resolved)) return;
+      const tier = classifyStoreChunkTier(resolved);
+      if (!tier) return;
+      seen.add(resolved);
+      buckets[tier].push(resolved);
+    };
+
+    if (doc) {
+      const qsaNodes = safeTry(() =>
+        isFn(doc.querySelectorAll)
+          ? Array.from(doc.querySelectorAll('link[rel="modulepreload"], script[type="module"]'))
+          : []
+      ) || [];
+      for (let i = 0; i < qsaNodes.length; i += 1) {
+        const el = qsaNodes[i];
+        const href = safeTry(() => el?.getAttribute?.('href') || el?.getAttribute?.('src')) || null;
+        if (href) pushUrl(href);
+      }
+
+      // Compatibility fallback for minimal unit-test DOM stubs that implement querySelector only
+      if (seen.size === 0 && isFn(doc.querySelector)) {
+        const single =
+          safeTry(() => doc.querySelector('link[rel="modulepreload"][href*="/store-"]')) ||
+          safeTry(() => doc.querySelector('link[rel="modulepreload"][href^="assets/store-"]')) ||
+          safeTry(() => doc.querySelector('link[rel="modulepreload"][href*="./assets/store-"]')) ||
+          safeTry(() => doc.querySelector('link[rel="modulepreload"][href*="/client-"]')) ||
+          safeTry(() => doc.querySelector('link[rel="modulepreload"][href*="./assets/client-"]')) ||
+          safeTry(() => doc.querySelector('script[type="module"][src*="store-"]')) ||
+          safeTry(() => doc.querySelector('script[type="module"][src*="client-"]'));
+        const href = single ? safeTry(() => single.getAttribute?.('href') || single.getAttribute?.('src')) : null;
+        if (href) pushUrl(href);
       }
     }
 
@@ -174,18 +223,36 @@
       const entries = safeTry(() => perf.getEntriesByType('resource')) || [];
       for (let i = 0; i < entries.length; i += 1) {
         const name = String(entries[i]?.name || '');
-        if (/\/assets\/store-[A-Za-z0-9_-]+\.js(?:\?|$)/.test(name)) {
-          return name;
+        if (/\/assets\/[^/?#]+\.m?js(?:\?|$)/i.test(name)) {
+          pushUrl(name);
         }
       }
     }
-    return null;
+
+    return [...buckets[1], ...buckets[2], ...buckets[3], ...buckets[4]];
+  }
+
+  function findStoreUrlInDocument(doc, win) {
+    const candidates = findStoreCandidateUrlsInDocument(doc, win);
+    return candidates.length > 0 ? candidates[0] : null;
   }
 
   function isValidOrcaAppStore(candidate) {
     if (!candidate || !isFn(candidate.getState) || !isFn(candidate.subscribe)) return false;
     const st = safeTry(() => candidate.getState());
     return Boolean(st && st.agentStatusByPaneKey && st.unifiedTabsByWorktree);
+  }
+
+  function extractValidStoreFromModule(mod) {
+    if (!mod || typeof mod !== 'object') return null;
+    for (const val of Object.values(mod)) {
+      const candidate =
+        val && typeof val === 'object' && isFn(val.useAppStore) ? val.useAppStore : val;
+      if (isValidOrcaAppStore(candidate)) {
+        return candidate;
+      }
+    }
+    return null;
   }
 
   async function acquireOrcaAppStore(opts = {}) {
@@ -196,28 +263,26 @@
       return win.__store;
     }
 
-    const storeUrl = opts.storeUrl || findStoreUrlInDocument(doc, win);
-    if (!storeUrl) return null;
+    const candidateUrls = opts.storeUrl
+      ? [opts.storeUrl]
+      : findStoreCandidateUrlsInDocument(doc, win);
+    if (!candidateUrls.length) return null;
 
-    let mod = null;
-    try {
-      if (isFn(opts.importModule)) {
-        mod = await opts.importModule(storeUrl);
-      } else {
-        mod = await import(/* @vite-ignore */ storeUrl);
+    const maxAttempts = Math.min(candidateUrls.length, 600);
+    for (let i = 0; i < maxAttempts; i += 1) {
+      const url = candidateUrls[i];
+      let mod = null;
+      try {
+        if (isFn(opts.importModule)) {
+          mod = await opts.importModule(url);
+        } else {
+          mod = await import(/* @vite-ignore */ url);
+        }
+      } catch {
+        continue;
       }
-    } catch {
-      return null;
-    }
-
-    if (!mod || typeof mod !== 'object') return null;
-
-    for (const val of Object.values(mod)) {
-      const candidate =
-        val && typeof val === 'object' && isFn(val.useAppStore) ? val.useAppStore : val;
-      if (isValidOrcaAppStore(candidate)) {
-        return candidate;
-      }
+      const hit = extractValidStoreFromModule(mod);
+      if (hit) return hit;
     }
     return null;
   }
@@ -318,7 +383,16 @@
     const lbl = safeTry(() =>
       rootEl.querySelector('[data-composer-control="model"] [data-composer-label]')
     );
-    return sanitizeResolvedModelLabel(lbl && lbl.textContent ? String(lbl.textContent) : '');
+    if (!lbl) return null;
+    // Orca v1.4.294 NativeChatSessionOptionPickerTrigger renders multi-span labels:
+    // <span class="truncate text-chat-foreground">{model}</span> + optional "· {agent}" + "· {effort}"
+    const primarySpan = isFn(lbl.querySelector)
+      ? safeTry(() => lbl.querySelector('.truncate.text-chat-foreground, span.truncate'))
+      : null;
+    const rawPrimary = primarySpan && primarySpan.textContent ? String(primarySpan.textContent).trim() : '';
+    const rawFull = lbl.textContent ? String(lbl.textContent).trim() : '';
+    const candidate = rawPrimary || (rawFull.includes('·') ? rawFull.split(/\s*·\s*/)[0] : rawFull);
+    return sanitizeResolvedModelLabel(candidate);
   }
 
   async function fetchStructuredSessionModel(win, sessionId) {
@@ -1998,15 +2072,49 @@
         }
       } else {
         // Non-resident Sessions & Workers (EVEN Bot-spawned workers!) resolve their OWN sidebar anchor
-        // strictly inside [data-worktree-sidebar] (NEVER matching [data-bot-sidebar-entry]!).
+        // strictly inside [data-worktree-sidebar] (NEVER matching [data-bot-sidebar-entry] or v1.4.294
+        // tab strips / workspace bodies which also carry data-worktree-id!).
         scrollerEl = safeTry(() => d.querySelector('[data-worktree-sidebar]')) || null;
-        const scope = scrollerEl && isFn(scrollerEl.querySelector) ? scrollerEl : d;
-        const isNotBotEntry = (el) => Boolean(el && !findClosestAncestor(el, '[data-bot-sidebar-entry]'));
-        const pickSafe = (el) => (isNotBotEntry(el) ? el : null);
+        const sidebarContainer =
+          scrollerEl ||
+          safeTry(() => d.querySelector('[data-worktree-sidebar-container]')) ||
+          leftCol ||
+          null;
+        const scope =
+          sidebarContainer && isFn(sidebarContainer.querySelector) ? sidebarContainer : d;
+        const isNotBotOrWorkspace = (el) =>
+          Boolean(
+            el &&
+            !findClosestAncestor(el, '[data-bot-sidebar-entry]') &&
+            !findClosestAncestor(el, '[data-workspace-shell-content]') &&
+            !findClosestAncestor(el, '[data-tab-group-strip-id]') &&
+            !findClosestAncestor(el, '[data-tab-group-body-id]') &&
+            !(isFn(el.hasAttribute) && (el.hasAttribute('data-tab-group-strip-id') || el.hasAttribute('data-tab-group-body-id')))
+          );
+        const pickSafe = (el) => (isNotBotOrWorkspace(el) ? el : null);
 
-        const wtContainer = conv.worktreeId
-          ? pickSafe(safeTry(() => scope.querySelector(`[data-worktree-id="${cssEscape(conv.worktreeId)}"]`)))
-          : null;
+        // Multi-repo / folder workspace ID candidates (exact, stripped, folder:-prefixed)
+        const wtCandidates = [];
+        if (conv.worktreeId) {
+          const rawWt = String(conv.worktreeId).trim();
+          const strippedWt = stripWorkspacePrefix(rawWt);
+          if (rawWt) wtCandidates.push(rawWt);
+          if (strippedWt && !wtCandidates.includes(strippedWt)) wtCandidates.push(strippedWt);
+          const prefixedWt = strippedWt ? `folder:${strippedWt}` : '';
+          if (prefixedWt && !wtCandidates.includes(prefixedWt)) wtCandidates.push(prefixedWt);
+        }
+
+        const queryWtEl = (suffix = '') => {
+          for (let wi = 0; wi < wtCandidates.length; wi += 1) {
+            const hit = pickSafe(
+              safeTry(() => scope.querySelector(`[data-worktree-id="${cssEscape(wtCandidates[wi])}"]${suffix}`))
+            );
+            if (hit) return hit;
+          }
+          return null;
+        };
+
+        const wtContainer = wtCandidates.length > 0 ? queryWtEl('') : null;
         const sessionScope = wtContainer || scrollerEl || null;
 
         // Priority 1: Exact visible session sub-row inside [data-worktree-id="<conv.worktreeId>"] (or [data-worktree-sidebar])
@@ -2035,7 +2143,7 @@
               ) || [];
             for (let si = 0; si < subRows.length; si += 1) {
               const sr = subRows[si];
-              if (!isNotBotEntry(sr)) continue;
+              if (!isNotBotOrWorkspace(sr)) continue;
               if (isFn(sr.hasAttribute) && sr.hasAttribute('data-worktree-card-surface')) continue;
               const txt = String(sr.textContent || '').trim();
               if (txt && (txt === targetTitle || txt.includes(targetTitle))) {
@@ -2048,11 +2156,9 @@
           }
         }
 
-        // Priority 2: Worktree card surface inside [data-worktree-sidebar]
-        if (!rowEl && conv.worktreeId) {
-          rowEl =
-            pickSafe(safeTry(() => scope.querySelector(`[data-worktree-id="${cssEscape(conv.worktreeId)}"] [data-worktree-card-surface]`))) ||
-            pickSafe(safeTry(() => scope.querySelector(`[data-worktree-id="${cssEscape(conv.worktreeId)}"]`)));
+        // Priority 2: Worktree card surface inside [data-worktree-sidebar] (supports both classic & v1.4.294 minimal v2 cards + multi-repo folders)
+        if (!rowEl && wtCandidates.length > 0) {
+          rowEl = queryWtEl(' [data-worktree-card-surface]') || queryWtEl('');
         }
 
         // Priority 3: Repo header fallback inside [data-worktree-sidebar]
@@ -3205,11 +3311,24 @@
     }
 
     if (!worktreeId) return false;
-    const wtCard = safeTry(() =>
-      doc.querySelector(
-        `[data-worktree-sidebar] [data-worktree-id="${cssEscape(worktreeId)}"] [data-worktree-card-surface]`
-      )
-    );
+    const rawWt = String(worktreeId).trim();
+    const strippedWt = stripWorkspacePrefix(rawWt);
+    const wtCands = [rawWt];
+    if (strippedWt && !wtCands.includes(strippedWt)) wtCands.push(strippedWt);
+    if (strippedWt && !wtCands.includes(`folder:${strippedWt}`)) wtCands.push(`folder:${strippedWt}`);
+    let wtCard = null;
+    for (let wi = 0; wi < wtCands.length; wi += 1) {
+      wtCard =
+        safeTry(() =>
+          doc.querySelector(
+            `[data-worktree-sidebar] [data-worktree-id="${cssEscape(wtCands[wi])}"] [data-worktree-card-surface]`
+          )
+        ) ||
+        safeTry(() =>
+          doc.querySelector(`[data-worktree-sidebar] [data-worktree-id="${cssEscape(wtCands[wi])}"]`)
+        );
+      if (wtCard) break;
+    }
     if (!wtCard) return false;
     if (isFn(wtCard.click)) safeTry(() => wtCard.click());
 
@@ -4388,6 +4507,8 @@
     resolveAgentSpecies,
     shouldIgnoreAgentStatusPacket,
     extractExplicitAgentState,
+    findStoreUrlInDocument,
+    findStoreCandidateUrlsInDocument,
     acquireOrcaAppStore,
     fetchBotsCatalog,
     stripWorkspacePrefix,

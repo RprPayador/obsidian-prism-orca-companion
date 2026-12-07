@@ -11,7 +11,7 @@
   const TRIGGER_ID = 'orca-prism-statusbar-trigger';
   const POPOVER_ID = 'orca-prism-quick-popover';
   const APPEARANCE_TEXT_RE = /^(?:外观|Appearance)$/i;
-  const SETTINGS_EXCLUDE_TAB_RE = /^(?:通用|General|代理|Agents?|MCP|编排|Orchestration|计算机控制|语音|Voice|工作区清理|集成|移动端|Bots|自动化|聊天界面|输入与编辑|通知|快捷键|Shortcuts?|统计和使用情况|SSH|远程|隐私|插件|Plugins?|高级|Advanced)$/i;
+  const SETTINGS_EXCLUDE_TAB_RE = /^(?:通用|General|代理|Agents?|MCP(?:\s*服务器)?|AI\s*提供商账户.*|AI\s*Provider\s*Accounts?.*|Orca\s*账户|Orca\s*Account|编排|Orchestration|计算机控制|Computer\s*Use|语音|Voice|工作区清理|Workspace\s*Cleanup|集成|Integrations?|移动端|Mobile|Bots|自动化|Automations?|产物.*|Artifacts?.*|分享技能.*|Shared\s*Skills?.*|分享链接|Shared\s*Links?|代理会话搜索|Agent\s*Session\s*Search|Git\s*和源代码控制|Git\s*&\s*Source\s*Control|Source\s*Control|任务来源|Task\s*Sources?|终端|Terminal|快捷命令|Quick\s*Commands?|浏览器|Browser|手机模拟器|Mobile\s*Simulator|聊天界面|Chat\s*Interface|输入与编辑|Input\s*&\s*Editing|通知|Notifications?|快捷键|Shortcuts?|统计和使用情况|Usage(?:\s*&\s*Stats)?|SSH(?:\s*主机)?|远程(?:\s*Orca\s*服务器)?|Remote(?:\s*Orca\s*Servers?)?|隐私(?:与遥测)?|Privacy(?:\s*&\s*Telemetry)?|插件.*|Plugins?.*|实验性|Experimental|高级|Advanced)$/i;
 
   const THEME_OPTIONS = Object.freeze([
     { id: 'auto',            label: '跟随系统', short: '跟随', c1: '#151924', c2: '#eef3fb', accent: '#5ba4cf' },

@@ -1,5 +1,5 @@
-/* Obsidian Prism Route B-CDP — Zero-Veil Obsidian/Crystal Glass Surface System for Orca Desktop v1.4.287
- * Calibrated directly against installed Orca v1.4.287 renderer CSS/JSX (client-CWiHwToo.css, native-chat-appearance-style-DiRHRLS8.css).
+/* Obsidian Prism Route B-CDP — Zero-Veil Obsidian/Crystal Glass Surface System for Orca Desktop v1.4.287-v1.4.294
+ * Calibrated directly against installed Orca v1.4.287 and v1.4.294 renderer CSS/JSX (shell-card, rounded pill tabs, auto-hide app rail, Settings card).
  * Performance Iron Law: ZERO blur filters on scrolling or full-window containers.
  * Security Iron Law: NEVER touches security-dialog custom properties or .plugin-security-chrome; modals and popovers stay opaque.
  */
@@ -285,10 +285,45 @@ html[data-orca-prism="1"] [data-terminal-tab-id]:not([data-terminal-chat-pane]) 
   background-color: var(--op-chat-canvas) !important;
 }
 
+html[data-orca-prism="1"] .terminal-pane-root,
+html[data-orca-prism="1"] .terminal-pane-root.has-multiple-panes:not([data-pane-zoomed]) .pane,
 html[data-orca-prism="1"] [data-terminal-tab-id] .terminal.xterm,
 html[data-orca-prism="1"] [data-terminal-tab-id] .xterm-viewport,
 html[data-orca-prism="1"] [data-terminal-tab-id] .xterm-scrollable-element {
   background-color: transparent !important;
+}
+
+/* Real Orca v1.4.294 [data-shell-card] opaque frame & workspace pseudo-backdrop shattering (dual-compat with v1.4.287) */
+html[data-orca-prism="1"] .app-shell-frame[data-shell-card] {
+  background-color: transparent !important;
+  box-shadow: none !important;
+}
+
+html[data-orca-prism="1"] [data-shell-card] [data-workspace-shell-content] {
+  border-color: var(--op-hairline) !important;
+}
+
+html[data-orca-prism="1"] [data-shell-card] [data-workspace-shell-content]::before,
+html[data-orca-prism="1"] .tab-group-canvas,
+html[data-orca-prism="1"] [data-shell-card] .tab-group-canvas,
+html[data-orca-prism="1"] [data-shell-card] [data-creation-surface] {
+  background-color: transparent !important;
+}
+
+/* Real Orca v1.4.294 Settings card & sidebar shell (translucent glass without double-stacking) */
+html[data-orca-prism="1"] #root [data-shell-card] .settings-view-shell,
+html[data-orca-prism="1"] #root [data-shell-card] .settings-view-shell:has(> [data-settings-sidebar]) {
+  background-color: transparent !important;
+}
+
+html[data-orca-prism="1"] #root [data-shell-card] [data-settings-sidebar] {
+  background-color: var(--op-left-sidebar) !important;
+  border-right: 1px solid var(--op-left-border) !important;
+}
+
+html[data-orca-prism="1"] #root [data-shell-card] [data-settings-card] {
+  background-color: var(--op-shell-bg) !important;
+  border-color: var(--op-hairline) !important;
 }
 
 /* Real Orca non-terminal tab bodies & pending/empty shell .bg-background wrappers (excluding modals/dialogs/security chrome) */
@@ -303,7 +338,7 @@ html[data-orca-prism="1"]:is([data-window-material], [data-theme-background]) [d
   background-color: var(--op-chat-canvas) !important;
 }
 
-html[data-orca-prism="1"] #root .bg-background:not([role="dialog"]):not([role="alertdialog"]):not([role="menu"]):not([role="listbox"]):not(.plugin-security-chrome):not([data-radix-popper-content-wrapper] *):not([role="dialog"] *):not([role="alertdialog"] *):not(.plugin-security-chrome *) {
+html[data-orca-prism="1"] #root .bg-background:not([data-shell-card] .settings-view-shell):not([role="dialog"]):not([role="alertdialog"]):not([role="menu"]):not([role="listbox"]):not(.plugin-security-chrome):not([data-radix-popper-content-wrapper] *):not([role="dialog"] *):not([role="alertdialog"] *):not(.plugin-security-chrome *) {
   background-color: var(--op-shell-bg) !important;
 }
 
@@ -317,12 +352,18 @@ html[data-orca-prism="1"] [data-app-left-column] {
   border-right: 1px solid var(--op-left-border) !important;
 }
 
+/* When v1.4.294 App Rail is auto-hidden and worktree sidebar is closed, clear empty 0px column chrome */
+html[data-orca-prism="1"] [data-app-left-column]:has(> [data-app-rail-auto-hide]):not(:has([data-worktree-sidebar-container])) {
+  background-color: transparent !important;
+  border-right-color: transparent !important;
+}
+
 html[data-orca-prism="1"] .bg-worktree-sidebar,
 html[data-orca-prism="1"] [data-worktree-sidebar-container] {
   background-color: var(--op-left-sidebar) !important;
 }
 
-html[data-orca-prism="1"] [data-app-left-column] .bg-worktree-sidebar,
+html[data-orca-prism="1"] [data-app-left-column] .bg-worktree-sidebar:not([data-app-rail-auto-hide] *),
 html[data-orca-prism="1"] [data-app-left-column] [data-worktree-sidebar-container],
 html[data-orca-prism="1"] [data-app-left-column] [data-worktree-sidebar],
 html[data-orca-prism="1"] [data-app-left-column] .worktree-sidebar-scrollbar,
@@ -332,6 +373,14 @@ html[data-orca-prism="1"] [data-app-left-column] .titlebar-left {
   border-right-color: transparent;
 }
 
+/* v1.4.294 auto-hidden / peeking floating App Rail keeps crisp opaque surface over workspace content */
+html[data-orca-prism="1"] [data-app-rail-auto-hide] > nav,
+html[data-orca-prism="1"] [data-app-rail-auto-hide] .bg-worktree-sidebar {
+  background-color: var(--op-modal-solid) !important;
+  border: 1px solid var(--op-hairline) !important;
+  box-shadow: var(--op-card-shadow) !important;
+}
+
 html[data-orca-prism="1"] .titlebar-left,
 html[data-orca-prism="1"] .titlebar-left-floating {
   background: var(--op-left-sidebar) !important;
@@ -339,11 +388,20 @@ html[data-orca-prism="1"] .titlebar-left-floating {
 }
 
 html[data-orca-prism="1"] .titlebar,
-html[data-orca-prism="1"] .bg-tab-bar {
+html[data-orca-prism="1"] .bg-tab-bar,
+html[data-orca-prism="1"] [data-tab-group-strip-id],
+html[data-orca-prism="1"] [data-shell-card] [data-tab-group-strip-id],
+html[data-orca-prism="1"] [data-shell-card] [data-creation-tab-strip] {
   background-color: var(--op-tab-bar) !important;
   border-bottom: 1px solid var(--op-hairline) !important;
 }
 
+/* v1.4.294 sticky active tab dock backing matches translucent tab strip */
+html[data-orca-prism="1"] [data-shell-card] .terminal-tab-strip > [data-active-tab-dock] {
+  --tab-dock-fill: var(--op-tab-bar);
+}
+
+/* v1.4.287 square tab bar active treatment (preserved 100%) */
 html[data-orca-prism="1"] .bg-tab-bar [data-active="true"],
 html[data-orca-prism="1"] .bg-tab-bar [aria-selected="true"],
 html[data-orca-prism="1"] .bg-tab-bar .tab-active {
@@ -352,16 +410,37 @@ html[data-orca-prism="1"] .bg-tab-bar .tab-active {
   box-shadow: inset 0 -2px 0 var(--op-accent);
 }
 
-/* Real Orca right sidebar wrapper (.bg-sidebar) + side activity bar (.side-activity-bar-windows-inset) */
-html[data-orca-prism="1"] #root .bg-sidebar:not([role="dialog"]):not([role="alertdialog"]):not(.plugin-security-chrome):not([role="dialog"] *):not(.plugin-security-chrome *) {
+/* v1.4.294 rounded pill tab active treatment (clean pill framing, no square bottom bar artifact) */
+html[data-orca-prism="1"] [data-tab-group-strip-id]:not(.bg-tab-bar) [data-testid="sortable-tab"][data-active="true"],
+html[data-orca-prism="1"] [data-shell-card] [data-creation-tab-strip] > [data-creation-tab] {
+  background-color: var(--op-tab-active) !important;
+  border: 1px solid var(--op-hairline);
+  box-shadow: inset 0 1px 0 var(--op-specular-top);
+}
+
+html[data-orca-prism="1"] [data-tab-group-strip-id]:not(.bg-tab-bar)[data-unfocused-split-group] [data-testid="sortable-tab"][data-active="true"] {
+  background-color: var(--op-shell-bg) !important;
+  border: 1px solid var(--op-hairline);
+}
+
+/* Real Orca right sidebar wrapper (.bg-sidebar) + v1.4.294 shell-card right column + side activity bar */
+html[data-orca-prism="1"] #root .bg-sidebar:not([data-shell-card] [data-right-sidebar-panel-card]):not([role="dialog"]):not([role="alertdialog"]):not(.plugin-security-chrome):not([role="dialog"] *):not(.plugin-security-chrome *) {
   background-color: var(--op-right-sidebar) !important;
 }
 
-html[data-orca-prism="1"] [data-right-sidebar-panel] {
+/* Unify v1.4.294 right sidebar header (0..36px) + panel card without alpha double-stacking */
+html[data-orca-prism="1"] #root [data-shell-card] [data-right-sidebar-open] > :has(> [data-right-sidebar-panel-card]) {
+  background-color: var(--op-right-sidebar) !important;
+  border-left-color: var(--op-hairline) !important;
+}
+
+html[data-orca-prism="1"] #root [data-shell-card] [data-right-sidebar-panel-card],
+html[data-orca-prism="1"] #root [data-right-sidebar-panel] {
   background-color: transparent !important;
 }
 
-html[data-orca-prism="1"] #root .side-activity-bar-windows-inset {
+html[data-orca-prism="1"] #root .side-activity-bar-windows-inset,
+html[data-orca-prism="1"] [data-shell-card] .side-activity-bar-windows-inset {
   background-color: var(--op-activity-bar) !important;
   border-left: 1px solid var(--op-hairline) !important;
 }
@@ -415,12 +494,14 @@ html[data-orca-prism="1"] .monaco-editor .monaco-editor-background {
 
 /* ============================================================================
  * Opaque Modal / Menu Protection (Dialogs Stay Solid; .plugin-security-chrome 100% Untouched — P2-3)
+ * Preserves v1.4.294 image-annotation dark media canvas (.bg-media-canvas) and avoids double-boxing
+ * nested [role="listbox"] inside popovers / redesigned left-rail agent & model pickers.
  * ============================================================================ */
 
-html[data-orca-prism="1"] [role="dialog"]:not(.plugin-security-chrome):not(:has(.plugin-security-chrome)),
+html[data-orca-prism="1"] [role="dialog"]:not(.plugin-security-chrome):not(:has(.plugin-security-chrome)):not(.bg-media-canvas):not(:has(.bg-media-canvas)),
 html[data-orca-prism="1"] [role="alertdialog"]:not(.plugin-security-chrome):not(:has(.plugin-security-chrome)),
 html[data-orca-prism="1"] [role="menu"]:not(.plugin-security-chrome),
-html[data-orca-prism="1"] [role="listbox"]:not(.plugin-security-chrome):not([data-worktree-sidebar]):not([data-app-left-column] *),
+html[data-orca-prism="1"] [role="listbox"]:not(.plugin-security-chrome):not([data-worktree-sidebar]):not([data-app-left-column] *):not([data-radix-popper-content-wrapper] *):not([role="dialog"] *):not([data-agent-launch-picker] *),
 html[data-orca-prism="1"] [data-radix-popper-content-wrapper] > div:not(.plugin-security-chrome) {
   background-color: var(--op-modal-solid);
   border: 1px solid var(--op-hairline);

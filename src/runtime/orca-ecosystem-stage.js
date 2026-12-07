@@ -1136,11 +1136,13 @@
       // Auto-bind to real mounted Orca sidebar row, active top tab, and visible chat pane for isolated verification
       if (!anchors.sidebar) {
         const scroller = safeTry(() => doc.querySelector('[data-worktree-sidebar]'));
-        const scope = scroller && isFn(scroller.querySelector) ? scroller : doc;
-        const rowEl =
-          safeTry(() => scope.querySelector('[data-worktree-id] [data-worktree-card-surface]')) ||
-          safeTry(() => scope.querySelector('[data-worktree-card-surface]')) ||
-          safeTry(() => scope.querySelector('[data-worktree-id]'));
+        const leftCol = scroller || safeTry(() => doc.querySelector('[data-worktree-sidebar-container]')) || safeTry(() => doc.querySelector('[data-app-left-column]'));
+        const scope = leftCol && isFn(leftCol.querySelector) ? leftCol : null;
+        const rowEl = scope
+          ? safeTry(() => scope.querySelector('[data-worktree-id] [data-worktree-card-surface]')) ||
+            safeTry(() => scope.querySelector('[data-worktree-card-surface]')) ||
+            safeTry(() => scope.querySelector('[data-worktree-id]'))
+          : null;
         const r = checkVis(rowEl);
         if (r) {
           const clipR = scroller && isFn(scroller.getBoundingClientRect) ? safeTry(() => scroller.getBoundingClientRect()) : null;
@@ -4398,6 +4400,8 @@
         const landmarkSelectors = [
           '[data-app-left-column]',
           '[data-right-sidebar-panel]',
+          '[data-right-sidebar-panel-card]',
+          '[data-right-sidebar-open]',
           '[data-workspace-shell-content]',
           '[data-orca-status-bar]',
         ];
@@ -4469,6 +4473,47 @@
           });
           shellMo.observe(shell, { childList: true, subtree: false });
           cleanupFns.push(() => safeTry(() => shellMo.disconnect()));
+        }
+      });
+
+      // v1.4.294 collapsible App Rail & Right Sidebar toggle observer (scoped; zero full-document subtree storm)
+      safeTry(() => {
+        const leftColEl = safeTry(() => doc.querySelector('[data-app-left-column]'));
+        const shellFrameEl = safeTry(() => doc.querySelector('.app-shell-frame, [data-shell-card]'));
+        if (leftColEl || shellFrameEl) {
+          const railAttrObserver = new win.MutationObserver(() => {
+            scheduleFastTerrainRebuild();
+          });
+          let observedAutoHideEl = null;
+          const syncAutoHideObserver = () => {
+            const nextAutoHide = safeTry(() => doc.querySelector('[data-app-rail-auto-hide]')) || null;
+            if (nextAutoHide && nextAutoHide !== observedAutoHideEl) {
+              observedAutoHideEl = nextAutoHide;
+              safeTry(() =>
+                railAttrObserver.observe(nextAutoHide, {
+                  attributes: true,
+                  subtree: false,
+                  attributeFilter: ['data-app-rail-auto-hide'],
+                })
+              );
+            }
+          };
+          syncAutoHideObserver();
+
+          const chromeMo = new win.MutationObserver(() => {
+            syncAutoHideObserver();
+            scheduleFastTerrainRebuild();
+          });
+          if (leftColEl) {
+            safeTry(() => chromeMo.observe(leftColEl, { childList: true, subtree: false }));
+          }
+          if (shellFrameEl && shellFrameEl !== leftColEl) {
+            safeTry(() => chromeMo.observe(shellFrameEl, { childList: true, subtree: false }));
+          }
+          cleanupFns.push(() => {
+            safeTry(() => chromeMo.disconnect());
+            safeTry(() => railAttrObserver.disconnect());
+          });
         }
       });
     }

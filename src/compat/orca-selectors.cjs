@@ -1,4 +1,4 @@
-// Centralized 3-tier resilient selector registry for Orca Desktop v1.4.287 (L0 readonly data + evaluator, zero deps)
+// Centralized 3-tier resilient selector registry for Orca Desktop v1.4.287-v1.4.294 (L0 readonly data + evaluator, zero deps)
 'use strict';
 
 const CONTRACT_TIERS = Object.freeze({
@@ -73,8 +73,8 @@ const ORCA_SELECTOR_CONTRACTS = Object.freeze([
     'shell',
     '1.4.287',
     ['orca-glass.css', 'orca-mascot-dock.js'],
-    ['[data-right-sidebar-panel]', 'Right inspector / plugin sidebar panel'],
-    ['[data-testid="right-sidebar"], .bg-sidebar[data-side="right"]', 'Right sidebar fallback anchor'],
+    ['[data-right-sidebar-panel], [data-right-sidebar-panel-card]', 'Right inspector / plugin sidebar panel'],
+    ['[data-right-sidebar-open], [data-testid="right-sidebar"], .bg-sidebar[data-side="right"]', 'Right sidebar fallback anchor'],
     ['#root aside:last-of-type', 'Last aside structural fallback']
   ),
   mkContract(
@@ -93,7 +93,7 @@ const ORCA_SELECTOR_CONTRACTS = Object.freeze([
     'shell',
     '1.4.287',
     ['orca-glass.css'],
-    ['.bg-tab-bar, .titlebar-left, .titlebar-left-floating', 'Top window tab bar or left titlebar shell'],
+    ['[data-tab-group-strip-id], .bg-tab-bar, .titlebar-left, .titlebar-left-floating', 'Top window tab bar (v1.4.294 rounded pill strip + v1.4.287 .bg-tab-bar) or left titlebar shell'],
     ['.titlebar, [role="tablist"]', 'Titlebar / tablist semantic fallback'],
     ['#root header', 'Header structural fallback']
   ),

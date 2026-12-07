@@ -17,12 +17,16 @@
     codex: 'dragon',
     antigravity: 'cat',
     agy: 'cat',
+    gemini: 'cat',
+    'gemini-cli': 'cat',
     pi: 'pi',
     omp: 'pi',
     claude: 'clawd',
     'claude-agent-teams': 'clawd',
     openclaude: 'clawd',
     dsh: 'whale',
+    deepseek: 'whale',
+    reasonix: 'whale',
   });
 
   const SPECIES_LIST = Object.freeze(['dragon', 'cat', 'pi', 'clawd', 'whale']);
@@ -183,10 +187,10 @@
       return raw;
     }
     if (raw.startsWith('codex') || raw.includes('codex')) return 'dragon';
-    if (raw.startsWith('antigravity') || raw === 'agy' || raw.startsWith('agy-') || raw.startsWith('agy_')) return 'cat';
+    if (raw.startsWith('antigravity') || raw === 'agy' || raw.startsWith('agy-') || raw.startsWith('agy_') || raw.startsWith('gemini')) return 'cat';
     if (raw.startsWith('claude') || raw.includes('clawd')) return 'clawd';
     if (raw === 'pi' || raw === 'omp' || raw.startsWith('pi-') || raw.startsWith('pi_') || raw.startsWith('omp-')) return 'pi';
-    if (raw.startsWith('dsh') || raw.includes('whale')) return 'whale';
+    if (raw.startsWith('dsh') || raw.includes('deepseek') || raw.includes('reasonix') || raw.includes('whale')) return 'whale';
     return SPECIES_PHYSICS[fallback] ? fallback : 'clawd';
   }
 
@@ -473,9 +477,9 @@
   const COMPOSER_CONTAINER_CLOSEST_SEL = '[data-native-chat-dock], .bg-chat-composer-surface, [data-native-chat-composer-scope], form, [class*="rounded"]';
   const TAB_BAR_SEL = '[data-tab-group-strip-id], .bg-tab-bar, .titlebar, [role="tablist"]';
   const LEFT_SIDEBAR_SEL = '[data-app-left-column], [data-worktree-sidebar-container], .bg-worktree-sidebar';
-  const RIGHT_SIDEBAR_SEL = '[data-right-sidebar-panel], [data-plugin-panel-surface], [data-testid="right-sidebar"], .bg-sidebar[data-side="right"], .side-activity-bar-windows-inset';
+  const RIGHT_SIDEBAR_SEL = '[data-right-sidebar-panel], [data-right-sidebar-panel-card], [data-right-sidebar-open], [data-plugin-panel-surface], [data-testid="right-sidebar"], .bg-sidebar[data-side="right"], .side-activity-bar-windows-inset';
   const SPLIT_DIVIDER_SEL = '[data-panel-resize-handle-id], [data-sidebar-bots-resize-handle], [role="separator"], [data-split-divider], .orca-split-divider-horizontal, .orca-split-divider-vertical';
-  const MODAL_EXCLUSION_SEL = '[role="dialog"], [role="alertdialog"], [role="menu"], [data-radix-popper-content-wrapper], [data-sonner-toaster], [data-floating-terminal-panel], [data-workspace-board-sheet], [data-contextual-tour-panel]';
+  const MODAL_EXCLUSION_SEL = '[role="dialog"], [role="alertdialog"], [role="menu"], [data-radix-popper-content-wrapper], [data-sonner-toaster], [data-floating-terminal-panel], [data-workspace-board-sheet], [data-contextual-tour-panel], [data-app-rail-auto-hide="peeking"] > nav';
   const BUTTON_EXCLUSION_SEL = '[data-native-chat-dock] button, .bg-chat-composer-surface button, [data-native-chat-critical-action], [data-native-chat-jump-latest], [data-composer-control], [data-send-button], button[type="submit"], button[aria-label*="Send"], button[aria-label*="send"]';
   const SIDEBAR_PROJECT_ROW_SEL = '[data-bot-sidebar-chat], [data-bot-sidebar-line], [data-worktree-id], [data-repo-header-id], [data-project-group-header-id], [data-bot-sidebar-entry], [data-project-key], [data-project-id], [data-workspace-id], [data-repo-id], [data-sidebar-project-key], [data-worktree-path], [role="treeitem"], [role="option"]';
   const TAB_ITEM_SEL = '[data-testid="sortable-tab"][data-tab-id], [data-project-key], [data-worktree-id], [data-tab-id], [data-session-id], [role="tab"]';
@@ -544,12 +548,33 @@
       }
     }
 
-    // --- 3.2 Left Sidebar Right Border ---
+    // --- 3.2 Left Sidebar / Docked App Rail Right Border ---
+    // v1.4.294: [data-app-left-column] can be 40px when App Rail is docked & worktree sidebar is closed,
+    // OR 0px when App Rail is auto-hidden (in which case the floating peeking <nav class="bg-worktree-sidebar">
+    // inside [data-app-rail-auto-hide] MUST be ignored here so wall:left-sidebar never teleports!).
     let leftSidebarRect = null;
     let leftSidebarEl = null;
     for (const el of safeQsa(doc, LEFT_SIDEBAR_SEL)) {
+      if (isFn(el.closest)) {
+        try {
+          if (el.closest('[data-app-rail-auto-hide]')) continue;
+        } catch {}
+      } else {
+        let cur = el;
+        let inAutoHide = false;
+        while (cur) {
+          if (isFn(cur.hasAttribute) && cur.hasAttribute('data-app-rail-auto-hide')) {
+            inAutoHide = true;
+            break;
+          }
+          cur = cur.parentNode || cur.parentElement || null;
+        }
+        if (inAutoHide) continue;
+      }
       const r = readRect(el, vw, vh);
-      if (r && r.width >= 44 && r.height >= 100 && r.left <= vw * 0.35) {
+      const isLeftCol = Boolean(isFn(el.hasAttribute) && el.hasAttribute('data-app-left-column'));
+      const minW = isLeftCol ? 32 : 44;
+      if (r && r.width >= minW && r.height >= 100 && r.left <= vw * 0.35) {
         leftSidebarRect = r;
         leftSidebarEl = el;
         break;
@@ -595,8 +620,8 @@
     // [data-native-chat-composer-scope] + prompt editor container fallback) into ONE clean ledge per chat pane!
     const hasLeftSidebar = Boolean(leftSidebarRect && leftInnerX > 0);
     const hasRightSidebar = Boolean(rightSidebarRect && rightInnerX < vw);
-    // Keep grounded workspace status-bar floor out of the open left sidebar (wall:left-sidebar is the left boundary)
-    if (leftInnerX > 40) {
+    // Keep grounded workspace status-bar floor out of the open left sidebar or 40px docked App Rail (wall:left-sidebar is the left boundary)
+    if (leftInnerX >= 32) {
       statusLeftX = M.max(statusLeftX, leftInnerX + 2);
     }
 
@@ -1043,6 +1068,14 @@
     const tabs = safeQsa(tabContainer, TAB_ITEM_SEL);
     for (let i = 0; i < tabs.length; i += 1) {
       const tab = tabs[i];
+      // v1.4.294 puts data-worktree-id on the tab-strip & tab-body containers themselves; never treat a container as a tab item
+      if (
+        tab === tabBarEl ||
+        (isFn(tab.hasAttribute) &&
+          (tab.hasAttribute('data-tab-group-strip-id') || tab.hasAttribute('data-tab-group-body-id')))
+      ) {
+        continue;
+      }
       const r = readRect(tab, vw, vh);
       if (!r || r.bottom > tabBarY + 24 || r.width < 20) continue;
       const key =
