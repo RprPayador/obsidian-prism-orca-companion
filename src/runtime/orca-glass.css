@@ -30,23 +30,45 @@ html[data-orca-prism="1"][data-orca-prism-theme="obsidian-dark"] {
   --op-composer: rgba(19, 21, 28, 0.88);
   --op-monaco: rgba(14, 14, 17, 0.88);
   --op-modal-solid: #17181E;
+  --op-tooltip-bg: #17181E;
+  --op-tooltip-fg: #F2F2F5;
+  --op-tooltip-muted: #B0B6C8;
+  --op-tooltip-border: rgba(218, 228, 255, 0.16);
+  --op-tooltip-kbd-bg: rgba(242, 242, 245, 0.10);
+  --op-tooltip-kbd-border: rgba(242, 242, 245, 0.22);
+  --op-tooltip-shadow: 0 10px 28px rgba(0, 0, 0, 0.48), 0 2px 6px rgba(0, 0, 0, 0.28);
   --op-hairline: rgba(218, 228, 255, 0.12);
   --op-specular-top: rgba(255, 255, 255, 0.08);
   --op-card-shadow: 0 8px 26px rgba(0, 0, 0, 0.34);
   --op-ripple-ink: #92949C;
   --op-ripple-wave: #D6DAE4;
-  /* Synchronized real Orca foreground/chrome tokens for >=10:1 WCAG legibility across explicit & auto themes */
+  /* Synchronized real Orca foreground/chrome/floating tokens for >=10:1 WCAG legibility across explicit & auto themes */
   --background: #0B0B0E;
   --foreground: #F2F2F5;
   --card: #12141C;
   --card-foreground: #F2F2F5;
-  --popover: #151822;
+  --popover: #17181E;
   --popover-foreground: #F2F2F5;
   --secondary: #1A1E2A;
   --secondary-foreground: #E6E8F0;
   --muted: #1A1E29;
   --muted-foreground: #9EA3B4;
+  --accent: #222738;
+  --accent-foreground: #F2F2F5;
   --input: #232838;
+  --ring: #669DF6;
+  --floating-surface: #17181E;
+  --floating-border: rgba(218, 228, 255, 0.16);
+  --menu-separator: rgba(218, 228, 255, 0.12);
+  --dialog-surface: #17181E;
+  --notice-surface: #17181E;
+  --notice-border: rgba(218, 228, 255, 0.16);
+  --notice-muted: #1E212D;
+  --notice-muted-foreground: #B0B6C8;
+  --notice-accent: #222738;
+  --notice-accent-foreground: #F2F2F5;
+  --notice-secondary: #1E212D;
+  --notice-description: #C8CDDC;
   --sidebar-foreground: #C4C4CE;
   --sidebar-accent-foreground: #F2F2F5;
   --worktree-sidebar-foreground: #C4C4CE;
@@ -81,6 +103,13 @@ html[data-orca-prism="1"][data-orca-prism-theme="crystal-light"] {
   --op-composer: rgba(255, 255, 255, 0.90);
   --op-monaco: rgba(255, 255, 255, 0.92);
   --op-modal-solid: #FFFFFF;
+  --op-tooltip-bg: #FFFFFF;
+  --op-tooltip-fg: #0F172A;
+  --op-tooltip-muted: #475569;
+  --op-tooltip-border: rgba(15, 23, 42, 0.14);
+  --op-tooltip-kbd-bg: rgba(15, 23, 42, 0.06);
+  --op-tooltip-kbd-border: rgba(15, 23, 42, 0.18);
+  --op-tooltip-shadow: 0 10px 26px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.07);
   --op-hairline: rgba(15, 23, 42, 0.11);
   --op-specular-top: rgba(255, 255, 255, 0.85);
   --op-card-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
@@ -96,7 +125,22 @@ html[data-orca-prism="1"][data-orca-prism-theme="crystal-light"] {
   --secondary-foreground: #0F172A;
   --muted: #E4ECF7;
   --muted-foreground: #4B5B73;
+  --accent: #E2EAF6;
+  --accent-foreground: #0F172A;
   --input: #D1DDEC;
+  --ring: #2563EB;
+  --floating-surface: #FFFFFF;
+  --floating-border: rgba(15, 23, 42, 0.14);
+  --menu-separator: rgba(15, 23, 42, 0.11);
+  --dialog-surface: #FFFFFF;
+  --notice-surface: #FFFFFF;
+  --notice-border: rgba(15, 23, 42, 0.14);
+  --notice-muted: #EBF0F8;
+  --notice-muted-foreground: #475569;
+  --notice-accent: #E2EAF6;
+  --notice-accent-foreground: #0F172A;
+  --notice-secondary: #EEF3FA;
+  --notice-description: #334155;
   --sidebar-foreground: #334155;
   --sidebar-accent-foreground: #0F172A;
   --worktree-sidebar-foreground: #334155;
@@ -131,6 +175,13 @@ html[data-orca-prism="1"][data-orca-prism-theme="warm-dark"] {
   --op-composer: rgba(27, 26, 24, 0.88);
   --op-monaco: rgba(20, 19, 18, 0.88);
   --op-modal-solid: #191816;
+  --op-tooltip-bg: #191816;
+  --op-tooltip-fg: #F2EFE9;
+  --op-tooltip-muted: #B8B2A6;
+  --op-tooltip-border: rgba(245, 240, 230, 0.16);
+  --op-tooltip-kbd-bg: rgba(242, 239, 233, 0.10);
+  --op-tooltip-kbd-border: rgba(242, 239, 233, 0.22);
+  --op-tooltip-shadow: 0 10px 28px rgba(0, 0, 0, 0.50), 0 2px 6px rgba(0, 0, 0, 0.30);
   --op-hairline: rgba(245, 240, 230, 0.11);
   --op-specular-top: rgba(255, 245, 230, 0.08);
   --op-card-shadow: 0 8px 26px rgba(0, 0, 0, 0.36);
@@ -140,13 +191,28 @@ html[data-orca-prism="1"][data-orca-prism-theme="warm-dark"] {
   --foreground: #F2EFE9;
   --card: #1B1A18;
   --card-foreground: #F2EFE9;
-  --popover: #1D1B19;
+  --popover: #191816;
   --popover-foreground: #F2EFE9;
   --secondary: #24221F;
   --secondary-foreground: #F2EFE9;
   --muted: #24221F;
   --muted-foreground: #A39E93;
+  --accent: #2C2925;
+  --accent-foreground: #F2EFE9;
   --input: #2F2B27;
+  --ring: #D97757;
+  --floating-surface: #191816;
+  --floating-border: rgba(245, 240, 230, 0.16);
+  --menu-separator: rgba(245, 240, 230, 0.11);
+  --dialog-surface: #191816;
+  --notice-surface: #191816;
+  --notice-border: rgba(245, 240, 230, 0.16);
+  --notice-muted: #24221F;
+  --notice-muted-foreground: #B8B2A6;
+  --notice-accent: #2C2925;
+  --notice-accent-foreground: #F2EFE9;
+  --notice-secondary: #24221F;
+  --notice-description: #D4CEC2;
   --sidebar-foreground: #CEC8BC;
   --sidebar-accent-foreground: #F2EFE9;
   --worktree-sidebar-foreground: #CEC8BC;
@@ -181,6 +247,13 @@ html[data-orca-prism="1"][data-orca-prism-theme="alabaster-light"] {
   --op-composer: rgba(255, 255, 255, 0.92);
   --op-monaco: rgba(255, 255, 255, 0.94);
   --op-modal-solid: #FDFBF7;
+  --op-tooltip-bg: #FDFBF7;
+  --op-tooltip-fg: #1C1814;
+  --op-tooltip-muted: #574F45;
+  --op-tooltip-border: rgba(42, 32, 20, 0.15);
+  --op-tooltip-kbd-bg: rgba(28, 24, 20, 0.07);
+  --op-tooltip-kbd-border: rgba(28, 24, 20, 0.19);
+  --op-tooltip-shadow: 0 10px 26px rgba(42, 32, 20, 0.14), 0 2px 6px rgba(42, 32, 20, 0.07);
   --op-hairline: rgba(42, 32, 20, 0.12);
   --op-specular-top: rgba(255, 255, 255, 0.88);
   --op-card-shadow: 0 8px 24px rgba(42, 32, 20, 0.08);
@@ -196,7 +269,22 @@ html[data-orca-prism="1"][data-orca-prism-theme="alabaster-light"] {
   --secondary-foreground: #1C1814;
   --muted: #EAE3D5;
   --muted-foreground: #574F45;
+  --accent: #E8E0D1;
+  --accent-foreground: #1C1814;
   --input: #D9D0C0;
+  --ring: #C25934;
+  --floating-surface: #FDFBF7;
+  --floating-border: rgba(42, 32, 20, 0.15);
+  --menu-separator: rgba(42, 32, 20, 0.12);
+  --dialog-surface: #FDFBF7;
+  --notice-surface: #FDFBF7;
+  --notice-border: rgba(42, 32, 20, 0.15);
+  --notice-muted: #EFE9DC;
+  --notice-muted-foreground: #574F45;
+  --notice-accent: #E8E0D1;
+  --notice-accent-foreground: #1C1814;
+  --notice-secondary: #F2ECE0;
+  --notice-description: #3F3830;
   --sidebar-foreground: #3F3830;
   --sidebar-accent-foreground: #1C1814;
   --worktree-sidebar-foreground: #3F3830;
@@ -497,7 +585,9 @@ html[data-orca-prism="1"] .monaco-editor .monaco-editor-background {
 }
 
 /* ============================================================================
- * Opaque Modal / Menu Protection (Dialogs Stay Solid; .plugin-security-chrome 100% Untouched — P2-3)
+ * Opaque Modal / Menu / HoverCard / Popover / Tooltip Protection (P2-3 + Issue #1)
+ * Dialogs, menus, hover cards, popovers & tooltips stay solid and theme-synchronized;
+ * .plugin-security-chrome remains 100% untouched.
  * Preserves v1.4.294 image-annotation dark media canvas (.bg-media-canvas) and avoids double-boxing
  * nested [role="listbox"] inside popovers / redesigned left-rail agent & model pickers.
  * ============================================================================ */
@@ -506,8 +596,137 @@ html[data-orca-prism="1"] [role="dialog"]:not(.plugin-security-chrome):not(:has(
 html[data-orca-prism="1"] [role="alertdialog"]:not(.plugin-security-chrome):not(:has(.plugin-security-chrome)),
 html[data-orca-prism="1"] [role="menu"]:not(.plugin-security-chrome),
 html[data-orca-prism="1"] [role="listbox"]:not(.plugin-security-chrome):not([data-worktree-sidebar]):not([data-app-left-column] *):not([data-radix-popper-content-wrapper] *):not([role="dialog"] *):not([data-agent-launch-picker] *),
-html[data-orca-prism="1"] [data-radix-popper-content-wrapper] > div:not(.plugin-security-chrome) {
+html[data-orca-prism="1"] [data-radix-popper-content-wrapper] > :not(.plugin-security-chrome):not(:has(.plugin-security-chrome)):not(.bg-media-canvas):not(:has(.bg-media-canvas)) {
   background-color: var(--op-modal-solid);
+  color: var(--op-fg);
   border: 1px solid var(--op-hairline);
   box-shadow: var(--op-card-shadow);
+}
+
+/* Radix Tooltip surfaces (v1.4.287 + v1.4.294: default, tab-preview, tab-preview-interactive,
+ * notice-card, data-cursor-tooltip, and custom popper role="tooltip") */
+html[data-orca-prism="1"] [data-radix-popper-content-wrapper] > :is(
+  [data-slot="tooltip-content"],
+  [role="tooltip"]
+):not(.plugin-security-chrome):not(:has(.plugin-security-chrome)):not(.bg-media-canvas):not(:has(.bg-media-canvas)) {
+  background-color: var(--op-tooltip-bg);
+  color: var(--op-tooltip-fg);
+  border: 1px solid var(--op-tooltip-border);
+  box-shadow: var(--op-tooltip-shadow);
+}
+
+/* Inverted Radix poppers (Orca default TooltipContent, custom popper role="tooltip", PopoverContent tone="inverted",
+ * and shadcn bg-primary/text-primary-foreground tooltips):
+ * Native Orca pairs bg-foreground + text-background (plus descendant text-background/50..80,
+ * bg-background/10..20, border-background/15..30 for hints, shortcut caps, dividers & quota bars).
+ * Scoped strictly to inverted popper containers so normal Dialogs/Popovers/HoverCards keep real --background
+ * for primary CTA buttons, checked boxes & unread count badges. */
+html[data-orca-prism="1"] [data-radix-popper-content-wrapper] > :is(
+  .bg-foreground,
+  .text-background,
+  .bg-primary,
+  .text-primary-foreground
+):not(.plugin-security-chrome):not(:has(.plugin-security-chrome)):not(.bg-media-canvas):not(:has(.bg-media-canvas)) {
+  background-color: var(--op-tooltip-bg);
+  color: var(--op-tooltip-fg);
+  border: 1px solid var(--op-tooltip-border);
+  box-shadow: var(--op-tooltip-shadow);
+  --background: var(--op-tooltip-fg);
+  --primary-foreground: var(--op-tooltip-fg);
+}
+
+/* Elevate muted inverted secondary text steps (>= 7:1 WCAG AAA contrast across all 4 themes) */
+html[data-orca-prism="1"] [data-radix-popper-content-wrapper] > :is(
+  .bg-foreground,
+  .text-background,
+  .bg-primary,
+  .text-primary-foreground
+):not(.plugin-security-chrome):not(:has(.plugin-security-chrome)) :is(
+  .text-background\/50,
+  .text-background\/55,
+  .text-background\/60,
+  .text-background\/70,
+  .text-primary-foreground\/50,
+  .text-primary-foreground\/60,
+  .text-primary-foreground\/70
+),
+html[data-orca-prism="1"] [data-radix-popper-content-wrapper] > :is(
+  [data-slot="tooltip-content"],
+  [role="tooltip"]
+):not(.plugin-security-chrome):not(:has(.plugin-security-chrome)) .text-muted-foreground\/70 {
+  color: var(--op-tooltip-muted);
+}
+
+/* Crisp shortcut keycaps (<kbd>) inside Radix tooltips & inverted popovers */
+html[data-orca-prism="1"] [data-radix-popper-content-wrapper] > :is(
+  [data-slot="tooltip-content"],
+  [role="tooltip"],
+  .bg-foreground,
+  .text-background,
+  .bg-primary,
+  .text-primary-foreground
+):not(.plugin-security-chrome):not(:has(.plugin-security-chrome)) kbd:not(.bg-transparent) {
+  background-color: var(--op-tooltip-kbd-bg);
+  border-color: var(--op-tooltip-kbd-border);
+  color: var(--op-tooltip-fg);
+}
+
+html[data-orca-prism="1"] [data-radix-popper-content-wrapper] > :is(
+  [data-slot="tooltip-content"],
+  [role="tooltip"],
+  .bg-foreground,
+  .text-background,
+  .bg-primary,
+  .text-primary-foreground
+):not(.plugin-security-chrome):not(:has(.plugin-security-chrome)) kbd.bg-transparent {
+  color: var(--op-tooltip-fg);
+}
+
+/* Rotated-diamond tooltip arrows (Orca TooltipArrow default/tab-preview/notice-card & custom popper tooltips):
+ * Sync fill & border to --op-tooltip-bg / --op-tooltip-border with seamless calc(-50% + 1px) alignment,
+ * eliminating inverted white-on-dark / black-on-light diamond artifacts across all 4 placement sides. */
+html[data-orca-prism="1"] [data-radix-popper-content-wrapper] > :is(
+  [data-slot="tooltip-content"],
+  [role="tooltip"],
+  .bg-foreground,
+  .bg-primary
+):not(.plugin-security-chrome):not(:has(.plugin-security-chrome)) > span > svg.rotate-45,
+html[data-orca-prism="1"] [data-radix-popper-content-wrapper] > :is(
+  [data-slot="tooltip-content"],
+  [role="tooltip"],
+  .bg-foreground,
+  .bg-primary
+):not(.plugin-security-chrome):not(:has(.plugin-security-chrome)) > svg.rotate-45,
+html[data-orca-prism="1"] [data-radix-popper-content-wrapper] > :not(.plugin-security-chrome):not(:has(.plugin-security-chrome)) [data-slot="tooltip-arrow"].rotate-45,
+html[data-orca-prism="1"] [data-radix-popper-content-wrapper] > :is(
+  [data-slot="tooltip-content"],
+  [role="tooltip"],
+  .bg-foreground,
+  .bg-primary
+):not(.plugin-security-chrome):not(:has(.plugin-security-chrome)) > span > div.rotate-45 {
+  box-sizing: border-box;
+  background-color: var(--op-tooltip-bg) !important;
+  fill: transparent !important;
+  border-top: 0;
+  border-left: 0;
+  border-right: 1px solid var(--op-tooltip-border);
+  border-bottom: 1px solid var(--op-tooltip-border);
+  border-radius: 0 0 2px 0;
+  --tw-translate-y: calc(-50% + 1px);
+  translate: var(--tw-translate-x, 0px) calc(-50% + 1px);
+}
+
+/* Triangle SVG arrows (PopoverArrow default & tone="inverted", plus non-rotated Radix TooltipArrow fallback):
+ * Fill matches the solid popper surface (never solid background-color on triangle SVGs) with subtle edge contrast. */
+html[data-orca-prism="1"] [data-radix-popper-content-wrapper] > :not(.plugin-security-chrome):not(:has(.plugin-security-chrome)) [data-slot="popover-arrow"],
+html[data-orca-prism="1"] [data-radix-popper-content-wrapper] > :not(.plugin-security-chrome):not(:has(.plugin-security-chrome)) [data-slot="tooltip-arrow"]:not(.rotate-45),
+html[data-orca-prism="1"] [data-radix-popper-content-wrapper] > :is(
+  [data-slot="tooltip-content"],
+  [role="tooltip"],
+  .bg-foreground,
+  .bg-primary
+):not(.plugin-security-chrome):not(:has(.plugin-security-chrome)) > span[style*="position"] > svg:is(.fill-foreground, .fill-primary, .fill-popover):not(.rotate-45) {
+  fill: var(--op-tooltip-bg) !important;
+  background-color: transparent !important;
+  filter: drop-shadow(0 1px 0 var(--op-tooltip-border));
 }

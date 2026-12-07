@@ -49,7 +49,7 @@
   color: var(--op-ui-fg);
   margin: 0;
 }
-:root:not(.dark) #${CARD_ID},
+:root:not(.dark):not([data-orca-prism-theme="obsidian-dark"]):not([data-orca-prism-theme="warm-dark"]) #${CARD_ID},
 :root[data-orca-prism-theme="crystal-light"] #${CARD_ID},
 :root[data-orca-prism-theme="alabaster-light"] #${CARD_ID} {
   --op-ui-bg: var(--card, #ffffff);
@@ -369,7 +369,7 @@
   font-family: var(--app-font-family, "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif);
   user-select: none;
 }
-:root:not(.dark) #${POPOVER_ID},
+:root:not(.dark):not([data-orca-prism-theme="obsidian-dark"]):not([data-orca-prism-theme="warm-dark"]) #${POPOVER_ID},
 :root[data-orca-prism-theme="crystal-light"] #${POPOVER_ID},
 :root[data-orca-prism-theme="alabaster-light"] #${POPOVER_ID} {
   --op-ui-bg: var(--popover, #ffffff);
