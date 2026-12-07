@@ -430,8 +430,8 @@ test('Gate 21.2: orca-glass.css enforces 0 blur / 0 security overrides, WCAG AA 
     '--strip-bg-unfocused-group: var(--op-shell-bg);',
     '.pane-title-status-pill[data-tone="warning"]:not(.plugin-security-chrome *)',
     '.pane-title-status-pill[data-tone="danger"]:not(.plugin-security-chrome *)',
-    ':not(.bg-media-canvas):not(:has(.bg-media-canvas))',
-    ':not(.bg-transparent):not(.text-media-canvas-foreground):not([data-native-chat-copy-image-src]):not(:has(.bg-media-surface))',
+    ':not(.bg-media-canvas):not(:has(.bg-media-canvas)):where(:not(.bg-transparent):not(.text-media-canvas-foreground):not([data-native-chat-copy-image-src]):not(:has(.bg-media-surface)))',
+    ':not(.bg-media-canvas):not(:has(.bg-media-canvas)):where(:not(.bg-transparent):not(:has(.bg-media-surface)))',
     '[data-unfocused-split-group] [data-tab-group-strip-id]:not(.bg-tab-bar) [data-testid="sortable-tab"][data-active="true"]',
   ]) {
     assert.ok(css.includes(required), `orca-glass.css must include v1.4.295 contract selector: ${required}`);
@@ -546,10 +546,16 @@ test('Gate 21.3: Real Blink CSS engine verifies v1.4.295 pane-matched tab strip,
 .bg-media-canvas { background-color: var(--media-canvas); }
 .bg-media-surface { background-color: var(--media-surface); }
 .bg-media-paper { background-color: var(--media-paper); }
+.bg-foreground { background-color: var(--foreground); }
+.text-background { color: var(--background); }
+.fill-foreground { fill: var(--foreground); }
+.rotate-45 { rotate: 45deg; }
 .text-media-canvas-foreground { color: var(--media-canvas-foreground); }
 .text-media-paper-foreground { color: var(--media-paper-foreground); }
 .text-destructive { color: var(--destructive); }
 .border-0 { border-width: 0px; border-style: solid; }
+#probe-tooltip-token { border: 1px solid var(--op-tooltip-border); box-shadow: var(--op-tooltip-shadow); }
+#probe-card-token { border: 1px solid var(--op-hairline); box-shadow: var(--op-card-shadow); }
 `;
 
   const html = `<!doctype html>
@@ -583,6 +589,28 @@ test('Gate 21.3: Real Blink CSS engine verifies v1.4.295 pane-matched tab strip,
     <div id="media-dock" class="bg-media-surface text-media-paper-foreground">Annotate</div>
     <section id="media-notes" class="bg-media-paper text-media-paper-foreground">Notes</section>
   </div>
+  <!-- v1.4.295 Transparent media popper (guards line 707 :where(...) exclusion) -->
+  <div data-radix-popper-content-wrapper="">
+    <div id="popper-media-295" class="border-0 bg-transparent">
+      <div class="bg-media-surface">Toolbar</div>
+    </div>
+  </div>
+  <!-- Radix Tooltip & Inverted Popover (Phase 2 P1-1 specificity regression guard: must win over L703/L707!) -->
+  <div data-radix-popper-content-wrapper="">
+    <div id="tip-295" data-slot="tooltip-content" data-side="bottom" class="bg-foreground text-background">
+      <span>Tooltip 295</span>
+      <span style="position:absolute;top:0;left:50%;transform:rotate(180deg);">
+        <svg id="tip-295-arrow" class="rotate-45 bg-foreground fill-foreground" width="10" height="5" viewBox="0 0 30 10"><polygon points="0,0 30,0 15,10"/></svg>
+      </span>
+    </div>
+  </div>
+  <div data-radix-popper-content-wrapper="">
+    <div id="inv-pop-295" data-slot="popover-content" role="dialog" class="bg-foreground text-background">
+      Inverted Popover 295
+    </div>
+  </div>
+  <div id="probe-tooltip-token"></div>
+  <div id="probe-card-token"></div>
   <!-- v1.4.294 Legacy dark media viewer dialog (surface="media-canvas" with .bg-media-canvas) -->
   <div id="dlg-media-294" role="dialog" data-slot="dialog-content" class="border-0 bg-media-canvas text-media-canvas-foreground">Legacy Media</div>
   <!-- v1.4.295 Normal confirmation dialog (e.g. CodexResetConfirmation / Claude reset) -->
@@ -660,6 +688,9 @@ test('Gate 21.3: Real Blink CSS engine verifies v1.4.295 pane-matched tab strip,
               bg: g.backgroundColor,
               color: g.color,
               borderW: g.borderTopWidth,
+              borderTopColor: g.borderTopColor,
+              borderRightColor: g.borderRightColor,
+              boxShadow: g.boxShadow,
               tabBase: g.getPropertyValue('--tab-active-base').trim(),
             };
           };
@@ -670,6 +701,12 @@ test('Gate 21.3: Real Blink CSS engine verifies v1.4.295 pane-matched tab strip,
             pillWarn: s('pill-warn'),
             pillDanger: s('pill-danger'),
             dlgMedia295: s('dlg-media-295'),
+            popperMedia295: s('popper-media-295'),
+            tip295: s('tip-295'),
+            tip295Arrow: s('tip-295-arrow'),
+            invPop295: s('inv-pop-295'),
+            probeTooltip: s('probe-tooltip-token'),
+            probeCard: s('probe-card-token'),
             mediaNotes: s('media-notes'),
             dlgMedia294: s('dlg-media-294'),
             dlgNormal: s('dlg-normal'),
@@ -697,10 +734,44 @@ test('Gate 21.3: Real Blink CSS engine verifies v1.4.295 pane-matched tab strip,
       assert.ok(wcagContrast(r.pillWarn.color, warnBgComp) >= 4.5, `[${tag}] Split Needs-input pill must meet AA >= 4.5:1`);
       assert.ok(wcagContrast(r.pillDanger.color, dangerBgComp) >= 4.5, `[${tag}] Split Failed pill must meet AA >= 4.5:1`);
 
-      // 3. v1.4.295 transparent full-window media viewer dialog is NEVER painted solid by companion modal rule
+      // 3. v1.4.295 transparent full-window media viewer dialog & media popper are NEVER painted solid
       assert.equal(r.dlgMedia295.bg, 'rgba(0, 0, 0, 0)', `[${tag}] v1.4.295 surface="media-canvas" dialog must remain transparent over frosted scrim`);
       assert.equal(r.dlgMedia295.borderW, '0px', `[${tag}] v1.4.295 surface="media-canvas" dialog must remain borderless`);
+      assert.equal(r.popperMedia295.bg, 'rgba(0, 0, 0, 0)', `[${tag}] v1.4.295 transparent media popper must remain transparent`);
+      assert.equal(r.popperMedia295.borderW, '0px', `[${tag}] v1.4.295 transparent media popper must remain borderless`);
       assert.ok(wcagContrast(r.mediaNotes.color, r.mediaNotes.bg) >= 14, `[${tag}] Media viewer notes paper must maintain >= 14:1 contrast`);
+
+      // 3b. Phase 2 P1-1 regression guard: Radix Tooltip & Inverted Popover MUST beat L703/L707 (0,6,1) < (0,7,1)
+      assert.equal(
+        r.tip295.borderTopColor,
+        r.tip295Arrow.borderRightColor,
+        `[${tag}] Tooltip borderTopColor (${r.tip295.borderTopColor}) must match diamond arrow borderRightColor (${r.tip295Arrow.borderRightColor})`
+      );
+      assert.equal(
+        r.tip295.borderTopColor,
+        r.probeTooltip.borderTopColor,
+        `[${tag}] Tooltip border must equal --op-tooltip-border (${r.probeTooltip.borderTopColor}), not --op-hairline`
+      );
+      assert.equal(
+        r.tip295.boxShadow,
+        r.probeTooltip.boxShadow,
+        `[${tag}] Tooltip boxShadow must equal --op-tooltip-shadow, not --op-card-shadow`
+      );
+      assert.notEqual(
+        r.tip295.boxShadow,
+        r.probeCard.boxShadow,
+        `[${tag}] Tooltip boxShadow must not fall back to --op-card-shadow`
+      );
+      assert.equal(
+        r.invPop295.borderTopColor,
+        r.probeTooltip.borderTopColor,
+        `[${tag}] Inverted Popover border must match --op-tooltip-border`
+      );
+      assert.equal(
+        r.invPop295.boxShadow,
+        r.probeTooltip.boxShadow,
+        `[${tag}] Inverted Popover boxShadow must match --op-tooltip-shadow`
+      );
 
       // 4. v1.4.294 legacy .bg-media-canvas & normal dialogs stay intact
       assert.equal(r.dlgMedia294.borderW, '0px', `[${tag}] v1.4.294 .bg-media-canvas dialog must stay borderless`);
@@ -767,6 +838,17 @@ test('Gate 21.4: orca-orca-bridge.js supports v1.4.295 botOwner workspaces, nest
   assert.equal(bridgeMod.resolveBotOwnerForWorktree(state, 'wt-stamped-child', bots)?.id, 'bot-asuka', 'Child of botOwner-stamped worktree must inherit Bot owner');
   assert.equal(bridgeMod.resolveBotOwnerForWorktree(state, 'folder:folder-handed', bots)?.id, 'bot-asuka', 'FolderWorkspace.botOwner must resolve owning Bot');
   assert.equal(bridgeMod.resolveBotOwnerForWorktree(state, 'wt-plain', bots), null, 'Unstamped plain user worktree must remain unowned');
+  // Phase 2 P2-3a: non-array truthy state.folderWorkspaces must NEVER throw TypeError
+  assert.equal(
+    bridgeMod.resolveBotOwnerForWorktree({ ...state, folderWorkspaces: { invalid: true } }, 'wt-stamped', bots)?.id,
+    'bot-asuka',
+    'Non-array object folderWorkspaces must not throw and must still resolve Worktree.botOwner'
+  );
+  assert.equal(
+    bridgeMod.resolveBotOwnerForWorktree({ ...state, folderWorkspaces: 'corrupt-string' }, 'wt-plain', bots),
+    null,
+    'Non-array string folderWorkspaces must not throw'
+  );
 
   // Verify discoverLiveConversations keeps stamped child workspace as an affiliated non-resident session (NOT collapsed into bot home!)
   const fakeStore = { getState: () => state, subscribe: () => () => {} };
@@ -852,6 +934,137 @@ test('Gate 21.4: orca-orca-bridge.js supports v1.4.295 botOwner workspaces, nest
     { structuredStatus: { conversationName: 'Host User Rename', conversationNameSource: 'user' } }
   );
   assert.equal(userRenamedSummary, 'Host User Rename', 'v1.4.295 host user rename must outrank legacy tab.customLabel');
+
+  // 5) Phase 2 P2-2: extractBotEntryCardSurface() MUST return entryEl (NOT nested [data-bot-sidebar-line] card!)
+  //    when the Bot entry header itself lacks [data-worktree-card-surface] — on BOTH querySelectorAll and querySelector fallback paths
+  const noHdrEnv = createDomTree(1600, 1000);
+  const noHdrLeft = noHdrEnv.mkEl('div', makeRect(0, 0, 300, 976), { 'data-app-left-column': '' });
+  const noHdrList = noHdrEnv.mkEl('div', makeRect(40, 40, 260, 400), { 'data-bot-sidebar-list': '' });
+  const noHdrEntry = noHdrEnv.mkEl('div', makeRect(44, 90, 250, 96), { 'data-bot-sidebar-entry': 'local/bot-no-hdr' });
+  const noHdrNestedLine = noHdrEnv.mkEl('div', makeRect(54, 152, 236, 30), { 'data-bot-sidebar-line': 'local/wt-nested-1' });
+  const noHdrNestedSurf = noHdrEnv.mkEl('div', makeRect(56, 152, 234, 30), { 'data-worktree-card-surface': 'true' });
+  noHdrNestedLine.appendChild(noHdrNestedSurf);
+  noHdrEntry.appendChild(noHdrNestedLine);
+  noHdrList.appendChild(noHdrEntry);
+  noHdrLeft.appendChild(noHdrList);
+  noHdrEnv.body.appendChild(noHdrLeft);
+
+  const noHdrAnchors = bridgeMod.resolveHighlightAnchorsForConversation(
+    { isResident: true, botId: 'bot-no-hdr', botName: 'NoHdrBot', sessionId: 'bot:bot-no-hdr', affiliation: { ownerKind: 'bot-resident', ownerBotId: 'bot-no-hdr' } },
+    noHdrEnv.doc,
+    noHdrEnv.win
+  );
+  assert.ok(
+    noHdrAnchors.sidebar && noHdrAnchors.sidebar.top === 90,
+    `Bot entry without header [data-worktree-card-surface] must resolve to entryEl y=90 (NEVER nested child surface y=152), got ${JSON.stringify(noHdrAnchors.sidebar)}`
+  );
+  // Also exercise fallback querySelector-only path (when querySelectorAll is unavailable on entryEl)
+  const savedQsa = noHdrEntry.querySelectorAll;
+  noHdrEntry.querySelectorAll = undefined;
+  try {
+    const fallbackAnchors = bridgeMod.resolveHighlightAnchorsForConversation(
+      { isResident: true, botId: 'bot-no-hdr', botName: 'NoHdrBot', sessionId: 'bot:bot-no-hdr', affiliation: { ownerKind: 'bot-resident', ownerBotId: 'bot-no-hdr' } },
+      noHdrEnv.doc,
+      noHdrEnv.win
+    );
+    assert.ok(
+      fallbackAnchors.sidebar && fallbackAnchors.sidebar.top === 90,
+      `Fallback querySelector path must also refuse nested [data-bot-sidebar-line] card and return entryEl y=90, got ${JSON.stringify(fallbackAnchors.sidebar)}`
+    );
+  } finally {
+    noHdrEntry.querySelectorAll = savedQsa;
+  }
+
+  // 6) Phase 2 P2-1: Live createLiveOrcaBridge() multi-hop (snapshot -> unnamed status -> conversationNames)
+  //    MUST preserve conversationNameSource === 'user' so taskSummary never reverts to stale tab.customLabel
+  let runtimeSubCb = null;
+  const liveDom = createDomTree(1600, 1000);
+  liveDom.win.api = {
+    runtime: {
+      subscribe(req, cb) {
+        if (req && req.method === 'agentSession.subscribeStatus') {
+          runtimeSubCb = cb;
+        }
+        return () => { runtimeSubCb = null; };
+      },
+    },
+    bots: { list: async () => bots },
+  };
+  const liveStore = {
+    getState: () => state,
+    subscribe: () => () => {},
+  };
+  const liveBridge = bridgeMod.createLiveOrcaBridge({
+    window: liveDom.win,
+    document: liveDom.doc,
+    store: liveStore,
+  });
+  try {
+    await liveBridge.ready;
+    assert.equal(typeof runtimeSubCb, 'function', 'Live bridge must subscribe to runtime agentSession.subscribeStatus');
+
+    // Hop 1: snapshot carries user-renamed conversationName + conversationNameSource: 'user'
+    runtimeSubCb({
+      type: 'snapshot',
+      sessions: [
+        { sessionId: 's-agy', status: 'working', conversationName: 'My Explicit Rename', conversationNameSource: 'user' },
+      ],
+    });
+    assert.equal(
+      liveBridge.getConversation('structured-agent-session-s-agy:default')?.taskSummary,
+      'My Explicit Rename',
+      'Snapshot user rename must outrank Old Tab Alias'
+    );
+
+    // Hop 2: subsequent unnamed status packet (tool call update) must NOT erase conversationNameSource: 'user'
+    runtimeSubCb({
+      type: 'status',
+      session: { sessionId: 's-agy', status: 'working', toolName: 'edit_file', toolInput: 'src/runtime/orca-glass.css' },
+    });
+    assert.equal(
+      liveBridge.getConversation('structured-agent-session-s-agy:default')?.taskSummary,
+      'My Explicit Rename',
+      'Unnamed status packet must preserve conversationNameSource: user and never revert to Old Tab Alias'
+    );
+
+    // Hop 3: conversationNames Record payload carrying conversationNameSource: 'user'
+    runtimeSubCb({
+      type: 'snapshot',
+      sessions: [{ sessionId: 's-agy', status: 'working' }],
+      conversationNames: {
+        's-agy': { conversationName: 'Snapshot Map User Rename', conversationNameSource: 'user' },
+      },
+    });
+    runtimeSubCb({
+      type: 'status',
+      session: { sessionId: 's-agy', status: 'working', toolName: 'read_file' },
+    });
+    assert.equal(
+      liveBridge.getConversation('structured-agent-session-s-agy:default')?.taskSummary,
+      'Snapshot Map User Rename',
+      'applyConversationNames() Record payload must preserve conversationNameSource across subsequent status packets'
+    );
+
+    // Hop 4: conversationNames Array payload carrying conversationNameSource: 'user'
+    runtimeSubCb({
+      type: 'snapshot',
+      sessions: [{ sessionId: 's-agy', status: 'working' }],
+      conversationNames: [
+        { sessionId: 's-agy', conversationName: 'Snapshot Array User Rename', conversationNameSource: 'user' },
+      ],
+    });
+    runtimeSubCb({
+      type: 'status',
+      session: { sessionId: 's-agy', status: 'working', toolName: 'grep_search' },
+    });
+    assert.equal(
+      liveBridge.getConversation('structured-agent-session-s-agy:default')?.taskSummary,
+      'Snapshot Array User Rename',
+      'applyConversationNames() Array payload must preserve conversationNameSource across subsequent status packets'
+    );
+  } finally {
+    liveBridge.dispose();
+  }
 });
 
 test('Gate 21.5: v1.4.295 model insignia & 3-way species parity (Antigravity ACP, Qoder CN, Pi, OpenCode, Devin, Amp, Grok, Codex, Claude, ZCode, Muse)', () => {
@@ -950,8 +1163,8 @@ test('Gate 21.6: Settings UI handles v1.4.295 Settings -> Projects Scripts tabs 
     assert.ok(trigger, 'Status bar trigger must mount inside v1.4.295 [data-orca-status-bar]');
     assert.equal(statusBar.children.indexOf(trigger), 1, 'Trigger must mount cleanly right after [data-usage-area], before right-side cluster');
 
-    // Switching to v1.4.295 Settings -> Projects group Scripts tabs must unmount Appearance card cleanly
-    for (const label of ['Scripts', 'Scripts (Remote Host)', '脚本', '脚本 (WSL)', 'Projects', '项目']) {
+    // Switching to v1.4.295 Settings -> Projects group Scripts tabs (incl. full-width CJK parens, Phase 2 P2-3b) must unmount Appearance card cleanly
+    for (const label of ['Scripts', 'Scripts (Remote Host)', 'Scripts（Remote）', '脚本', '脚本 (WSL)', '脚本（WSL）', '脚本（远程主机）', 'Projects', '项目']) {
       navBtn.textContent = label;
       ui.rescan();
       assert.equal(doc.getElementById('orca-prism-appearance-card'), null, `Appearance card must unmount on v1.4.295 tab "${label}"`);

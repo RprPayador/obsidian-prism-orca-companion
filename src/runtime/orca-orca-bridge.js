@@ -396,7 +396,8 @@
     };
 
     const allFolders = new Map();
-    for (const f of state?.folderWorkspaces || []) {
+    const folderList = Array.isArray(state?.folderWorkspaces) ? state.folderWorkspaces : [];
+    for (const f of folderList) {
       if (!f || !f.id) continue;
       allFolders.set(f.id, f);
       const sf = stripWorkspacePrefix(f.id);
@@ -2052,11 +2053,15 @@
           return surfaces[i];
         }
       }
+      return entryEl;
     }
     const card = isFn(entryEl.querySelector)
       ? safeTry(() => entryEl.querySelector('[data-worktree-card-surface]'))
       : null;
-    return card || entryEl;
+    if (card && !findClosestAncestor(card, '[data-bot-sidebar-line]')) {
+      return card;
+    }
+    return entryEl;
   }
 
   // Orca v1.4.295: workspaces created by or handed over to a Bot render under [data-bot-sidebar-list]
@@ -4243,6 +4248,7 @@
         const merged = replaceVolatile
           ? {
               conversationName: prev.conversationName || undefined,
+              conversationNameSource: prev.conversationNameSource || undefined,
               ...sessObj,
               sessionId: sessId,
               awaitsApproval: sessObj.awaitsApproval ?? null,
@@ -4266,6 +4272,9 @@
         if (!merged.conversationName && prev.conversationName) {
           merged.conversationName = prev.conversationName;
         }
+        if (!merged.conversationNameSource && prev.conversationNameSource) {
+          merged.conversationNameSource = prev.conversationNameSource;
+        }
         structuredStatusBySessionId.set(sessId, merged);
 
         if (!storeConnected) {
@@ -4287,7 +4296,7 @@
       const applyConversationNames = (names) => {
         if (!names) return;
         const entries = Array.isArray(names)
-          ? names.map((item) => [item?.sessionId || item?.id, item?.conversationName || item?.name || item])
+          ? names.map((item) => [item?.sessionId || item?.id, item])
           : isFn(names.entries)
             ? Array.from(names.entries())
             : typeof names === 'object'
@@ -4301,10 +4310,20 @@
               ? rawVal.trim()
               : typeof rawVal?.conversationName === 'string'
                 ? rawVal.conversationName.trim()
-                : '';
+                : typeof rawVal?.name === 'string'
+                  ? rawVal.name.trim()
+                  : '';
+          const csource =
+            rawVal && typeof rawVal === 'object' && typeof rawVal.conversationNameSource === 'string'
+              ? rawVal.conversationNameSource.trim()
+              : '';
           if (!sid || !cname) continue;
           const prev = structuredStatusBySessionId.get(sid) || { sessionId: sid };
-          structuredStatusBySessionId.set(sid, { ...prev, conversationName: cname });
+          structuredStatusBySessionId.set(sid, {
+            ...prev,
+            conversationName: cname,
+            ...(csource ? { conversationNameSource: csource } : {}),
+          });
         }
       };
 

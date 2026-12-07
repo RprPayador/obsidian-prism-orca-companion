@@ -700,11 +700,11 @@ html[data-orca-prism="1"] .monaco-editor .monaco-editor-background {
  * and avoids double-boxing nested [role="listbox"] inside popovers / redesigned left-rail agent & model pickers.
  * ============================================================================ */
 
-html[data-orca-prism="1"] [role="dialog"]:not(.plugin-security-chrome):not(:has(.plugin-security-chrome)):not(.bg-media-canvas):not(:has(.bg-media-canvas)):not(.bg-transparent):not(.text-media-canvas-foreground):not([data-native-chat-copy-image-src]):not(:has(.bg-media-surface)),
+html[data-orca-prism="1"] [role="dialog"]:not(.plugin-security-chrome):not(:has(.plugin-security-chrome)):not(.bg-media-canvas):not(:has(.bg-media-canvas)):where(:not(.bg-transparent):not(.text-media-canvas-foreground):not([data-native-chat-copy-image-src]):not(:has(.bg-media-surface))),
 html[data-orca-prism="1"] [role="alertdialog"]:not(.plugin-security-chrome):not(:has(.plugin-security-chrome)),
 html[data-orca-prism="1"] [role="menu"]:not(.plugin-security-chrome),
 html[data-orca-prism="1"] [role="listbox"]:not(.plugin-security-chrome):not([data-worktree-sidebar]):not([data-app-left-column] *):not([data-radix-popper-content-wrapper] *):not([role="dialog"] *):not([data-agent-launch-picker] *),
-html[data-orca-prism="1"] [data-radix-popper-content-wrapper] > :not(.plugin-security-chrome):not(:has(.plugin-security-chrome)):not(.bg-media-canvas):not(:has(.bg-media-canvas)):not(.bg-transparent):not(:has(.bg-media-surface)) {
+html[data-orca-prism="1"] [data-radix-popper-content-wrapper] > :not(.plugin-security-chrome):not(:has(.plugin-security-chrome)):not(.bg-media-canvas):not(:has(.bg-media-canvas)):where(:not(.bg-transparent):not(:has(.bg-media-surface))) {
   background-color: var(--op-modal-solid);
   color: var(--op-fg);
   border: 1px solid var(--op-hairline);
