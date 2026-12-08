@@ -47,18 +47,18 @@ function killOrphanProfileTree(dirPath) {
   if (!tag || !/^orca-[a-z0-9-]+$/i.test(tag)) return;
   try {
     const ps = `Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*${tag}*' -and $_.ProcessId -ne $PID } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`;
-    spawnSync('powershell.exe', ['-NoProfile', '-Command', ps], { stdio: 'ignore', windowsHide: true, timeout: 6000 });
+    spawnSync('powershell.exe', ['-NoProfile', '-Command', ps], { stdio: 'ignore', windowsHide: true, timeout: 10000 });
   } catch {}
 }
 
-async function removeDirWithRetry(dirPath, maxAttempts = 15, delayMs = 200) {
+async function removeDirWithRetry(dirPath, maxAttempts = 25, delayMs = 240) {
   for (let i = 0; i < maxAttempts; i += 1) {
     try {
       if (!fs.existsSync(dirPath)) return true;
       fs.rmSync(dirPath, { recursive: true, force: true });
       if (!fs.existsSync(dirPath)) return true;
     } catch {}
-    if (i === 2 || i === 7) killOrphanProfileTree(dirPath);
+    if (i === 1 || i === 5 || i === 12) killOrphanProfileTree(dirPath);
     await sleep(delayMs);
   }
   return !fs.existsSync(dirPath);
@@ -635,6 +635,7 @@ test('Gate 21.4: Real headless Edge rendering (WebGL + Canvas2D fallback), dynam
     '--window-size=1280,800',
     '--disable-gpu-sandbox',
     '--disable-crash-reporter',
+    '--disable-component-update',
     '--disable-extensions',
     '--disable-background-networking',
     '--disable-sync',
@@ -720,14 +721,35 @@ test('Gate 21.4: Real headless Edge rendering (WebGL + Canvas2D fallback), dynam
         };
 
         // 1. Verify WebGL rendering across all 4 themes + dynamic frame change + click ripple
-        // Note: preserveDrawingBuffer is false for optimal GPU speed, so call bgHost.wake(true) right before readback
-        // to sample the live swapchain buffer in the same JS turn before Chromium composites it!
+        // Wait for autonomous OffscreenCanvas Worker initial link/frame commit (or immediate wake on main-thread fallback)
+        const waitRaf = () => new Promise((r) => requestAnimationFrame(() => r()));
+        const waitLotusFrame = async (minDraws, targetTheme, timeoutMs = 10000) => {
+          const dl = performance.now() + timeoutMs;
+          while (performance.now() < dl) {
+            const cur = bgHost.getStats();
+            const okDraws = cur.drawCalls >= minDraws;
+            const okTheme = !targetTheme || (cur.lotusStats && cur.lotusStats.theme === targetTheme);
+            if (okDraws && okTheme) break;
+            await wait(30);
+          }
+          await waitRaf();
+          await waitRaf();
+        };
+        if (bgHost.getStats().lotusWorkerMode) {
+          await waitLotusFrame(2, null, 11000);
+        } else {
+          bgHost.wake(true);
+        }
         const st0 = bgHost.getStats();
         const lotusCanvas = bgHost.getLotusCanvas();
-        bgHost.wake(true);
         const f1 = sampleCanvasPixels(lotusCanvas);
+        const drawsAtF1 = bgHost.getStats().drawCalls;
         await wait(450);
-        bgHost.wake(true);
+        if (bgHost.getStats().lotusWorkerMode) {
+          await waitLotusFrame(drawsAtF1 + 2, null, 3000);
+        } else {
+          bgHost.wake(true);
+        }
         const f2 = sampleCanvasPixels(lotusCanvas);
         const webglFrameDiff = diffSamples(f1.sample, f2.sample);
 
@@ -741,8 +763,12 @@ test('Gate 21.4: Real headless Edge rendering (WebGL + Canvas2D fallback), dynam
         const paneIconColors = {};
         const secIconColors = {};
         for (const t of ['obsidian-dark', 'warm-dark', 'crystal-light', 'alabaster-light']) {
+          const beforeThemeDraws = bgHost.getStats().drawCalls;
           comp.applyConfig({ theme: t });
           bgHost.wake(true);
+          if (bgHost.getStats().lotusWorkerMode) {
+            await waitLotusFrame(beforeThemeDraws + 2, t, 3000);
+          }
           themeMeans[t] = sampleCanvasPixels(bgHost.getLotusCanvas());
           paneIconColors[t] = getComputedStyle(document.getElementById('mock-pane-icon-btn')).color;
           secIconColors[t] = getComputedStyle(document.getElementById('mock-security-icon-btn')).color;
@@ -1395,8 +1421,8 @@ test('Gate 21.4: Real headless Edge rendering (WebGL + Canvas2D fallback), dynam
     try { proc.kill(); } catch {}
     try { server.close(); } catch {}
     await exited;
-    await sleep(150);
-    await removeDirWithRetry(profileDir, 15, 200);
+    await sleep(200);
+    await removeDirWithRetry(profileDir, 25, 240);
   }
 });
 
@@ -1438,6 +1464,7 @@ test('Gate 21.5 (Stage 3B): Real headless Edge/Blink P1-1 static snapshot under 
     '--window-size=960,600',
     '--disable-gpu-sandbox',
     '--disable-crash-reporter',
+    '--disable-component-update',
     '--disable-extensions',
     '--disable-background-networking',
     '--disable-sync',
@@ -1880,7 +1907,7 @@ test('Gate 21.5 (Stage 3B): Real headless Edge/Blink P1-1 static snapshot under 
     try { proc.kill(); } catch {}
     try { server.close(); } catch {}
     await exited;
-    await sleep(150);
-    await removeDirWithRetry(profileDir, 15, 200);
+    await sleep(200);
+    await removeDirWithRetry(profileDir, 25, 240);
   }
 });

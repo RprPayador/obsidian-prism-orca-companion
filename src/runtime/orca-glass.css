@@ -572,6 +572,13 @@ html[data-orca-prism="1"] [data-room-overlay-tab-id] {
   background-color: transparent !important;
 }
 
+/* Promote primary transparent scroll containers to independent GPU scroll layers so scrolling over WebGL2 never forces full-viewport main-thread repaints */
+html[data-orca-prism="1"] [data-native-chat-scroll],
+html[data-orca-prism="1"] [data-worktree-sidebar],
+html[data-orca-prism="1"] [data-bot-sidebar-list] {
+  will-change: scroll-position;
+}
+
 /* Real Orca terminal tab wrappers (v1.4.287 uses data-terminal-tab-id without .terminal-pane-root;
  * v1.4.294 adds .terminal-pane-root over [data-tab-group-body-id], which already paints var(--op-chat-canvas)) */
 html[data-orca-prism="1"] [data-terminal-tab-id]:not([data-terminal-chat-pane]):not(.terminal-pane-root) {

@@ -246,18 +246,18 @@
     };
     suppressHostVideos();
 
-    // Build fixed optical host container
+    // Build fixed optical host container (promoted to its own GPU compositor layer so scrolling #root never repaints the canvas)
     const host = doc.createElement('div');
     host.id = BG_ROOT_ID;
     host.setAttribute('aria-hidden', 'true');
     host.setAttribute('data-orca-prism-managed', '1');
-    host.style.cssText = 'position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;contain:strict;';
+    host.style.cssText = 'position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;contain:strict;transform:translateZ(0);will-change:transform;';
 
     const mkCanvas = (cls, zIdx) => {
       const c = doc.createElement('canvas');
       c.className = cls;
       c.setAttribute('aria-hidden', 'true');
-      c.style.cssText = `position:absolute;inset:0;display:block;pointer-events:none;z-index:${zIdx};`;
+      c.style.cssText = `position:absolute;inset:0;display:block;pointer-events:none;z-index:${zIdx};transform:translateZ(0);`;
       return c;
     };
     let glowCanvas = mkCanvas('ag-cs-brand-glow', 0);
@@ -284,6 +284,7 @@
     let lotusCanvas = null;
     let lotusPond = null;
     let lotusForce2D = false;
+    let lotusWorkerFailed = false;
     let lotusCtxLossTimestamps = [];
     let glowWorkerFailed = false;
     let fieldWorkerFailed = false;
@@ -541,6 +542,16 @@
       return false;
     }
 
+    const isLotusAutonomous = () => Boolean(isLotusMode() && opts.homeRipple && lotusPond && lotusPond.isWorker);
+
+    const currentLotusState = () => ({
+      theme: resolvedTheme,
+      perfMode: opts.perfMode,
+      ambientIntensity: parseAmb(),
+      homeGlow: opts.homeGlow,
+      accentTone: opts.accentTone,
+    });
+
     function mountLotusPond(sw = false, force2DOverride = false) {
       if (disposed || !isLotusMode()) return;
       if (sw || lotusPond || lotusCanvas) {
@@ -559,7 +570,29 @@
           height: cssH || 800,
           dpr: lotusDpr,
           theme: resolvedTheme,
+          perfMode: opts.perfMode,
+          ambientIntensity: parseAmb(),
+          homeGlow: opts.homeGlow,
           prefer2D: prefer2DFlag,
+          allowWorker: Boolean(opts.allowWorker && !prefer2DFlag && !lotusWorkerFailed),
+          startPaused: isWindowHidden() || isHardSleeping() || isWheelFrozenAt(nowOf()),
+          startStill: Boolean(reducedMotion || reduceVisualEffects),
+          onWorkerFrame: (info) => {
+            if (disposed || !isLotusMode()) return;
+            drawnOnce = true;
+            firstFramePending = false;
+            lastDrawClock = nowOf();
+            stats.drawCalls += 1;
+            if (info && info.hasInteractive) stats.activeDraws += 1;
+            else stats.calmIdleDraws += 1;
+          },
+          onWorkerFallback: () => {
+            if (disposed || !isLotusMode()) return;
+            lotusWorkerFailed = true;
+            mountLotusPond(true, lotusForce2D);
+            if (!isWindowHidden() && !isHardSleeping()) wake(true);
+            else renderStaticSnapshotIfNeeded(true);
+          },
           onContextLost: () => {
             if (disposed || !isLotusMode()) return;
             const now = nowOf();
@@ -749,6 +782,7 @@
 
     function enterSleep(reason = 'sleep') {
       stopTimers();
+      safeTry(() => lotusPond?.setPaused?.(true));
       if (!sleeping) {
         sleeping = true;
         stats.sleepTransitions += 1;
@@ -775,7 +809,7 @@
         glowCanvas.width = 0;
         glowCanvas.height = 0;
       }
-      if (lotusCanvas) {
+      if (lotusCanvas && !lotusPond?.isWorker) {
         lotusCanvas.width = 0;
         lotusCanvas.height = 0;
       }
@@ -908,6 +942,15 @@
       idleTimerId = setT(() => {
         idleTimerId = 0;
         scheduledWakeAt = 0;
+        if (disposed || isWindowHidden() || isHardSleeping() || isWheelFrozenAt(nowOf())) return;
+        // During active scrolling in any non-autonomous mode (code worker-webgl2 / main-thread webgl2 / fallback),
+        // pump drawFrame directly on the timer tick so Blink's compositor-scroll BeginMainFrame starvation
+        // can never freeze or stall background frames!
+        if (!isLotusAutonomous() && isScrollYieldActiveAt(nowOf())) {
+          rafId = cancelAF(rafId);
+          drawFrame(nowOf());
+          return;
+        }
         wake();
       }, clampedDelay);
     }
@@ -936,10 +979,13 @@
       // instead of dropping a frame into setTimeout(4) + next rAF (+32ms double-wait jitter).
       const minGapTol = max(0, min(minGap * 0.88, minGap - (minGap >= 42 ? 8 : 4)));
 
+      const scrollingNow = isScrollYieldActiveAt(now);
       if (drawnOnce && !firstFramePending && lastDrawClock > 0 && now - lastDrawClock < minGapTol) {
         const rem = ceil(minGap - (now - lastDrawClock));
-        // Compensate for ~16ms rAF latency so calm and typing-yield land smoothly on target cadence
-        const delay = rem > 20 ? max(4, rem - 16) : max(4, rem - 8);
+        // Compensate for ~16ms rAF latency when VSync-driven; when timer-pumping during active scroll, wait exact rem
+        const delay = (!isLotusAutonomous() && scrollingNow)
+          ? max(8, rem)
+          : (rem > 20 ? max(4, rem - 16) : max(4, rem - 8));
         scheduleDelayedWake(now, delay);
         return;
       }
@@ -956,7 +1002,9 @@
       const stillActive = isActiveMotion(now);
       const stillYielding = isTypingYieldActiveAt(now);
       const nextGap = resolveFrameMinGap(now, stillActive, stillYielding);
-      if (nextGap <= 24 || (!isLotusMode() && stillActive && !stillYielding && opts.perfMode !== 'eco')) {
+      if (!isLotusAutonomous() && isScrollYieldActiveAt(nowOf())) {
+        scheduleDelayedWake(now, max(16, nextGap - 10));
+      } else if (nextGap <= 24 || (!isLotusMode() && stillActive && !stillYielding && opts.perfMode !== 'eco')) {
         scheduleNextRaf();
       } else {
         scheduleDelayedWake(now, max(4, nextGap - 16));
@@ -1028,18 +1076,14 @@
       if (isLotusMode() && opts.homeRipple) {
         if (!lotusPond) mountLotusPond(false);
         if (lotusPond) {
-          safeTry(() => lotusPond.draw(animMs, {
-            theme: resolvedTheme,
-            perfMode: opts.perfMode,
-            ambientIntensity: amb,
-            homeGlow: opts.homeGlow,
-            accentTone: opts.accentTone,
-          }, still));
+          safeTry(() => lotusPond.draw(animMs, currentLotusState(), still));
         }
         drawnOnce = true;
-        stats.drawCalls += 1;
-        if (isActiveMotion(now)) stats.activeDraws += 1;
-        else stats.calmIdleDraws += 1;
+        if (!lotusPond?.isWorker) {
+          stats.drawCalls += 1;
+          if (isActiveMotion(now)) stats.activeDraws += 1;
+          else stats.calmIdleDraws += 1;
+        }
         return;
       }
 
@@ -1118,6 +1162,8 @@
       idleTimerId = clrT(idleTimerId);
       scheduledWakeAt = 0;
 
+      const wasSleeping = sleeping;
+      const wasVramReleased = vramReleased;
       if (vramReleased || cssW <= 0 || cssH <= 0) layout(true);
       if (sleeping) {
         sleeping = false;
@@ -1125,10 +1171,28 @@
         setHtmlAttr('data-orca-prism-sleep', null);
         setHtmlAttr('data-ag-cs-win-blur', null);
       }
+      if (isLotusAutonomous()) {
+        rafId = cancelAF(rafId);
+        const st = currentLotusState();
+        if (immediate) {
+          safeTry(() => lotusPond.draw(animMs, st, false));
+          safeTry(() => lotusPond.setPaused?.(false, st));
+        } else if (wasSleeping || wasVramReleased || firstFramePending) {
+          safeTry(() => lotusPond.setPaused?.(false, st));
+        }
+        return;
+      }
       if (immediate) {
         rafId = cancelAF(rafId);
         firstFramePending = true;
         drawFrame(now);
+        return;
+      }
+      if (isScrollYieldActiveAt(now)) {
+        rafId = cancelAF(rafId);
+        const gap = resolveFrameMinGap(now, isActiveMotion(now), isTypingYieldActiveAt(now));
+        const rem = lastDrawClock > 0 ? max(12, gap - max(0, now - lastDrawClock)) : 16;
+        scheduleDelayedWake(now, rem);
         return;
       }
       scheduleNextRaf();
@@ -1231,7 +1295,11 @@
       if (sleeping) prevClock = now;
       if (isLotusMode() && opts.homeRipple) {
         lotusPond?.spawnRippleAtPx?.(x, y, { strength: 1.0, source: 'click', nowMs: now });
-        wake(true);
+        if (isLotusAutonomous()) {
+          if (sleeping || vramReleased) wake(false);
+        } else {
+          wake(true);
+        }
         return;
       }
       waves?.disturb?.(floor(x / CW), floor(y / CH));
@@ -1239,16 +1307,30 @@
       wake(true);
     };
 
+    const markScrollActivity = () => {
+      if (disposed || opts.wheelFreezeEnabled) return;
+      const now = nowOf();
+      const wasYielding = scrollYieldUntil > now;
+      scrollYieldUntil = now + SCROLL_YIELD_MS;
+      if (!wasYielding) stats.scrollYieldCount += 1;
+      // If any non-autonomous renderer (code worker/main-thread or lotus fallback) is waiting on a
+      // main-thread rAF that Blink can starve during compositor scroll, switch immediately to timer pumping!
+      if (!isLotusAutonomous() && !isHardSleeping() && !isWindowHidden()) {
+        if (rafId) {
+          rafId = cancelAF(rafId);
+          const rem = lastDrawClock > 0 ? max(12, CALM_IDLE_GAP_MS - max(0, now - lastDrawClock)) : 16;
+          scheduleDelayedWake(now, rem);
+        } else if (!idleTimerId && !sleeping) {
+          scheduleDelayedWake(now, 16);
+        }
+      }
+    };
+
     const onWheel = () => {
       if (disposed) return;
       if (!opts.wheelFreezeEnabled) {
-        // Never pause animation on scroll; apply gentle load-relief pacing in lotus-pond mode
-        if (isLotusMode()) {
-          const now = nowOf();
-          const wasYielding = scrollYieldUntil > now;
-          scrollYieldUntil = now + SCROLL_YIELD_MS;
-          if (!wasYielding) stats.scrollYieldCount += 1;
-        }
+        // Never pause animation on scroll; keep autonomous lotus worker or scroll-pumped code worker flowing!
+        markScrollActivity();
         return;
       }
       const now = nowOf();
@@ -1258,6 +1340,7 @@
         stats.wheelFreezeCount += 1;
         setHtmlAttr('data-orca-prism-wheel-freeze', '1');
         safeTry(() => glow?.setPaused?.(true));
+        safeTry(() => lotusPond?.setPaused?.(true));
       }
       stopTimers();
       wheelTimerId = clrT(wheelTimerId);
@@ -1339,6 +1422,7 @@
     bind(win, 'pointerdown', onPointerDown, { passive: true });
     bind(doc, 'pointerleave', onPointerLeave, { passive: true });
     bind(win, 'wheel', onWheel, { passive: true });
+    bind(doc, 'scroll', markScrollActivity, { capture: true, passive: true });
     bind(doc, 'keydown', onTypingActivity, { passive: true });
     bind(doc, 'compositionstart', onTypingActivity, { passive: true });
     bind(doc, 'compositionupdate', onTypingActivity, { passive: true });
@@ -1784,10 +1868,11 @@
         fieldMode: field ? field.mode : 'none',
         glowMode: glow ? glow.mode : 'none',
         lotusMode: lotusPond ? lotusPond.mode : 'none',
+        lotusWorkerMode: Boolean(lotusPond?.isWorker),
         lotusFallback2D: lotusForce2D,
         lotusStats: lotusPond ? lotusPond.getStats() : null,
-        lotusCanvasWidth: lotusCanvas ? lotusCanvas.width : 0,
-        lotusCanvasHeight: lotusCanvas ? lotusCanvas.height : 0,
+        lotusCanvasWidth: lotusPond?.isWorker ? (lotusPond.getStats()?.backingWidth || 0) : (lotusCanvas ? lotusCanvas.width : 0),
+        lotusCanvasHeight: lotusPond?.isWorker ? (lotusPond.getStats()?.backingHeight || 0) : (lotusCanvas ? lotusCanvas.height : 0),
         fieldBusy: Boolean(field && isFn(field.busy) && field.busy()),
         fieldCanvasWidth: isWorkerInst(field) && isFn(field.getBufferSize)
           ? field.getBufferSize().width

@@ -1180,10 +1180,440 @@ void main() {
   }
 
   // ============================================================================
-  // Main Renderer Factory (WebGL2 -> WebGL1 -> Canvas2D Graceful Fallback)
+  // Autonomous OffscreenCanvas WebGL2 Worker Renderer
+  // Runs its own self.requestAnimationFrame loop off the main thread so real
+  // chat scrolling, React virtual-list churn & Blink BeginMainFrame deferral
+  // can NEVER stall or freeze the Lotus Pond water animation!
+  // ============================================================================
+  const LOTUS_WORKER_SRC = [
+    "'use strict';",
+    "var MAX_RIPPLES=8,PERSP_Y=1.15,M=Math,cl=(v,a,b)=>M.max(a,M.min(b,v));",
+    "var cv=null,gl=null,prog=null,qBuf=null,tTex=null,bTex=null,u=null,aPos=-1;",
+    "var pals=null,cssW=1280,cssH=800,dpr=1,rafId=0,disposed=false,ctxLost=false,paused=false,released=false,stillMode=false,drawnOnce=false;",
+    "var state={theme:'obsidian-dark',perfMode:'balanced',ambientIntensity:1,homeGlow:true,causticScale:1};",
+    "var animMs=0,prevTs=0,lastDrawTs=0,drawCalls=0,lastFrameMs=0,avgFrameMs=0,lastPalKey='',staticBound=false;",
+    "var ripBuf=new Float32Array(MAX_RIPPLES*4),ripples=[],nextSlot=0,ambTimer=2.4,lastSimMs=-1,seed=20261113>>>0;",
+    "var ambRipples=0,totRipples=0,clickR=0,brushR=0,mascotR=0;",
+    "for(var _i=0;_i<MAX_RIPPLES;_i++)ripples.push({x:0,y:0,age:99,strength:0,source:'none'});",
+    "var rand=()=>{seed=(seed+0x6d2b79f5)>>>0;var t=M.imul(seed^(seed>>>15),1|seed);t=(t+M.imul(t^(t>>>7),61|t))^t;return((t^(t>>>14))>>>0)/4294967296};",
+    "var nowMs=()=>typeof performance!=='undefined'&&performance.now?performance.now():Date.now();",
+    "var stopRaf=()=>{if(rafId&&typeof cancelAnimationFrame==='function')cancelAnimationFrame(rafId);rafId=0;};",
+    "var pm=o=>{try{self.postMessage(o)}catch{}};",
+    "pm({type:'boot'});",
+    "var spawnRip=(wx,wy,str,src)=>{var s=-1,oa=-1;for(var i=0;i<MAX_RIPPLES;i++){if(ripples[i].strength<=0.001||ripples[i].age>6.5){s=i;break}if(ripples[i].age>oa){oa=ripples[i].age;s=i}}if(s<0){s=nextSlot%MAX_RIPPLES;nextSlot++}var r=ripples[s];r.x=wx;r.y=wy;r.age=0.02;r.strength=cl(Number(str??0.9),0.12,1.25);r.source=src||'click';totRipples++;if(src==='click')clickR++;else if(src==='brush')brushR++;else if(src==='mascot')mascotR++;else if(src==='ambient')ambRipples++;};",
+    "var hasInter=()=>{for(var i=0;i<MAX_RIPPLES;i++){var r=ripples[i];if(r.strength>0.001&&r.age<5.5&&r.source!=='ambient')return true}return false;};",
+    "var stepEco=(ms,aspect,st)=>{if(lastSimMs<0)lastSimMs=ms;var dt=st?0:cl((ms-lastSimMs)*0.001,0,0.1);lastSimMs=ms;var bx=M.max(1.2,aspect*1.15),by=1.18*PERSP_Y,act=0;for(var i=0;i<MAX_RIPPLES;i++){var r=ripples[i];if(r.strength>0.001){r.age+=dt;if(r.age>6.8)r.strength=0;else act++}}if(!st&&dt>0){ambTimer-=dt;if(ambTimer<=0){ambTimer=5.4+rand()*2.4;spawnRip((rand()-0.5)*bx*1.12,(rand()-0.5)*by*0.98,0.48+rand()*0.16,'ambient');act=M.min(MAX_RIPPLES,act+1)}}return act;};",
+    "var applySize=()=>{if(!cv||released)return;var bw=M.max(1,M.round(cssW*dpr)),bh=M.max(1,M.round(cssH*dpr));if(cv.width!==bw||cv.height!==bh){cv.width=bw;cv.height=bh;}};",
+    "var cleanGl=(lose)=>{if(!gl)return;try{tTex&&gl.deleteTexture(tTex);bTex&&gl.deleteTexture(bTex);qBuf&&gl.deleteBuffer(qBuf);prog&&gl.deleteProgram(prog);if(lose&&!gl.isContextLost?.())gl.getExtension('WEBGL_lose_context')?.loseContext?.()}catch{}tTex=bTex=qBuf=prog=u=null;aPos=-1;staticBound=false;lastPalKey='';};",
+    "var compile=(t,s)=>{var sh=gl.createShader(t);gl.shaderSource(sh,s);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS)){var l=gl.getShaderInfoLog(sh)||'sh';gl.deleteShader(sh);throw new Error(l)}return sh;};",
+    "var renderOne=(stFlag)=>{if(disposed||ctxLost||!gl||!prog||!u||!cv||released)return false;if(cv.width<=0||cv.height<=0)applySize();var bw=M.max(1,cv.width),bh=M.max(1,cv.height);var pal=(pals&&pals[state.theme])||(pals&&pals['obsidian-dark']);if(!pal)return false;var t0=nowMs();var aspect=M.max(1,cssW)/M.max(1,cssH);var act=stepEco(animMs,aspect,Boolean(stFlag));gl.viewport(0,0,bw,bh);if(!staticBound){gl.useProgram(prog);gl.bindBuffer(gl.ARRAY_BUFFER,qBuf);if(aPos>=0){gl.enableVertexAttribArray(aPos);gl.vertexAttribPointer(aPos,2,gl.FLOAT,false,0,0)}gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tTex);gl.uniform1i(u.textTex,0);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,bTex);gl.uniform1i(u.binaryTex,1);staticBound=true;}var amb=cl(Number(state.ambientIntensity??1),0,1),spot=state.homeGlow!==false?1.0:0.42,cs=state.causticScale!==undefined?cl(Number(state.causticScale),0,1):1.0;gl.uniform2f(u.resolution,bw,bh);gl.uniform1f(u.time,animMs*0.001);gl.uniform1f(u.ambient,amb);gl.uniform1f(u.spotStrength,spot);var pk=state.theme+'|'+cs;if(lastPalKey!==pk){lastPalKey=pk;gl.uniform1f(u.isLight,pal.isLight);gl.uniform3f(u.colCorner,pal.corner[0],pal.corner[1],pal.corner[2]);gl.uniform3f(u.colMid,pal.mid[0],pal.mid[1],pal.mid[2]);gl.uniform3f(u.colSpot,pal.spot[0],pal.spot[1],pal.spot[2]);gl.uniform3f(u.colCausticA,pal.causticA[0],pal.causticA[1],pal.causticA[2]);gl.uniform3f(u.colCausticB,pal.causticB[0],pal.causticB[1],pal.causticB[2]);gl.uniform3f(u.colRipple,pal.ripple[0],pal.ripple[1],pal.ripple[2]);gl.uniform3f(u.colSpark,pal.spark[0],pal.spark[1],pal.spark[2]);gl.uniform3f(u.colTextA,pal.textA[0],pal.textA[1],pal.textA[2]);gl.uniform3f(u.colTextB,pal.textB[0],pal.textB[1],pal.textB[2]);gl.uniform3f(u.colStardust,pal.stardust[0],pal.stardust[1],pal.stardust[2]);gl.uniform3f(u.colBinBaseB,pal.binBaseB[0],pal.binBaseB[1],pal.binBaseB[2]);gl.uniform3f(u.colBinCometB,pal.binCometB[0],pal.binCometB[1],pal.binCometB[2]);gl.uniform3f(u.colBinBaseA,pal.binBaseA[0],pal.binBaseA[1],pal.binBaseA[2]);gl.uniform3f(u.colBinCometA,pal.binCometA[0],pal.binCometA[1],pal.binCometA[2]);gl.uniform4f(u.binParams,pal.binGainA,pal.binGainB,pal.binCometGlow,0);gl.uniform4f(u.gains,pal.causticGain*cs,pal.textGain,pal.rippleGain,pal.stardustGain);}var packed=0;for(var i=0;i<MAX_RIPPLES;i++){var r=ripples[i];if(r.strength>0.001&&r.age>=0&&r.age<=7.4){var o=packed*4;ripBuf[o]=r.x;ripBuf[o+1]=r.y;ripBuf[o+2]=r.age;ripBuf[o+3]=r.strength;packed++}}var sm=state.perfMode==='eco'?0.55:(state.perfMode==='quality'||state.perfMode==='high')?1.0:0.88;gl.uniform4f(u.ecoParams,0,0,sm,packed);if(packed>0)gl.uniform4fv(u.ripples,ripBuf);gl.drawArrays(gl.TRIANGLES,0,6);var dt=nowMs()-t0;drawCalls++;drawnOnce=true;lastFrameMs=+dt.toFixed(3);avgFrameMs=drawCalls===1?lastFrameMs:+(avgFrameMs*0.92+lastFrameMs*0.08).toFixed(3);pm({type:'frame',drawCalls,lastFrameMs,avgFrameMs,activeRipples:act,hasInteractive:hasInter(),backingWidth:bw,backingHeight:bh,theme:state.theme,ambientRipples:ambRipples,totalRipplesSpawned:totRipples,clickRipples:clickR,brushRipples:brushR,mascotRipples:mascotR});return true;};",
+    "var targetGap=()=>{var act=hasInter();if(state.perfMode==='eco')return act?56:78;if(state.perfMode==='quality'||state.perfMode==='high')return act?20:33;return act?33:42;};",
+    "var tick=(ts)=>{rafId=0;if(disposed||ctxLost||paused||released||stillMode)return;var n=typeof ts==='number'&&isFinite(ts)?ts:nowMs();var g=targetGap();var tol=M.max(0,M.min(g*0.88,g-(g>=42?8:4)));if(drawnOnce&&lastDrawTs>0&&n-lastDrawTs<tol){if(typeof requestAnimationFrame==='function')rafId=requestAnimationFrame(tick);return}var dt=prevTs>0?cl(n-prevTs,0,50):16;prevTs=n;lastDrawTs=n;animMs+=dt;renderOne(false);if(!disposed&&!ctxLost&&!paused&&!released&&!stillMode&&typeof requestAnimationFrame==='function')rafId=requestAnimationFrame(tick);};",
+    "var kick=()=>{if(disposed||ctxLost||paused||released||stillMode||rafId)return;prevTs=nowMs();if(typeof requestAnimationFrame==='function')rafId=requestAnimationFrame(tick);};",
+    "self.onmessage=(ev)=>{var m=ev&&ev.data;if(!m||disposed)return;var tp=m.type;",
+    "if(tp==='init'){try{cv=m.canvas;pals=m.palettes;cssW=M.max(1,m.cssW||1280);cssH=M.max(1,m.cssH||800);dpr=cl(m.dpr||1,0.5,1.5);if(m.state)Object.assign(state,m.state);paused=Boolean(m.paused);stillMode=Boolean(m.still);released=Boolean(m.released);cv.addEventListener&&cv.addEventListener('webglcontextlost',e=>{e&&e.preventDefault&&e.preventDefault();ctxLost=true;stopRaf();cleanGl(false);pm({type:'contextlost'})});var opts={alpha:false,antialias:false,depth:false,stencil:false,premultipliedAlpha:false,preserveDrawingBuffer:false,powerPreference:'default'};gl=cv.getContext('webgl2',opts)||cv.getContext('webgl',opts)||null;if(!gl||gl.isContextLost?.())throw new Error('worker-webgl-null');var vs=compile(gl.VERTEX_SHADER,m.vs),fs=compile(gl.FRAGMENT_SHADER,m.fs);prog=gl.createProgram();gl.attachShader(prog,vs);gl.attachShader(prog,fs);gl.linkProgram(prog);gl.deleteShader(vs);gl.deleteShader(fs);if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(prog)||'link');qBuf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,qBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,-1,1,1,-1,1,1]),gl.STATIC_DRAW);aPos=gl.getAttribLocation(prog,'a_pos');tTex=gl.createTexture();gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tTex);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);if(m.textBitmap){gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,m.textBitmap);try{m.textBitmap.close&&m.textBitmap.close()}catch{}if(gl.generateMipmap){gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)}else gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR)}else{gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,255]))}bTex=gl.createTexture();gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,bTex);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);if(m.binaryBitmap){gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,m.binaryBitmap);try{m.binaryBitmap.close&&m.binaryBitmap.close()}catch{}}else{gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,128,255]))}var loc=n=>gl.getUniformLocation(prog,n);u={resolution:loc('u_resolution'),time:loc('u_time'),ambient:loc('u_ambient'),spotStrength:loc('u_spotStrength'),isLight:loc('u_isLight'),colCorner:loc('u_colCorner'),colMid:loc('u_colMid'),colSpot:loc('u_colSpot'),colCausticA:loc('u_colCausticA'),colCausticB:loc('u_colCausticB'),colRipple:loc('u_colRipple'),colSpark:loc('u_colSpark'),colTextA:loc('u_colTextA'),colTextB:loc('u_colTextB'),colStardust:loc('u_colStardust'),colBinBaseB:loc('u_colBinBaseB'),colBinCometB:loc('u_colBinCometB'),colBinBaseA:loc('u_colBinBaseA'),colBinCometA:loc('u_colBinCometA'),binParams:loc('u_binParams'),gains:loc('u_gains'),ecoParams:loc('u_ecoParams'),textTex:loc('u_textTex'),binaryTex:loc('u_binaryTex'),ripples:loc('u_ripples[0]')||loc('u_ripples')};if(released){cv.width=0;cv.height=0;}else{applySize();renderOne(stillMode||paused);}pm({type:'ready',glMode:(typeof WebGL2RenderingContext!=='undefined'&&gl instanceof WebGL2RenderingContext)?'webgl2':'webgl'});if(!paused&&!stillMode&&!released)kick()}catch(er){try{m.textBitmap&&m.textBitmap.close&&m.textBitmap.close();m.binaryBitmap&&m.binaryBitmap.close&&m.binaryBitmap.close()}catch{}stopRaf();cleanGl(false);pm({type:'error',reason:String(er&&er.message||er||'init-err')})}return}",
+    "if(tp==='resize'){cssW=M.max(1,m.cssW||cssW);cssH=M.max(1,m.cssH||cssH);if(m.dpr!==undefined)dpr=cl(m.dpr||1,0.5,1.5);if(!released){applySize();renderOne(stillMode||paused);}return}",
+    "if(tp==='draw'){if(m.state)Object.assign(state,m.state);if(m.still){stillMode=true;paused=true;stopRaf();if(!released)renderOne(true);return}stillMode=false;if(!released){lastDrawTs=nowMs();prevTs=lastDrawTs;renderOne(false);}if(!paused)kick();return}",
+    "if(tp==='pause'){paused=true;stopRaf();return}",
+    "if(tp==='resume'){if(m.state)Object.assign(state,m.state);paused=false;stillMode=false;if(released){released=false;applySize();lastDrawTs=nowMs();prevTs=lastDrawTs;renderOne(false);}kick();return}",
+    "if(tp==='release'){paused=true;released=true;stopRaf();if(cv){cv.width=0;cv.height=0;}return}",
+    "if(tp==='ripple'){spawnRip(m.wx,m.wy,m.strength,m.source);if(!paused&&!stillMode&&!released){lastDrawTs=nowMs();renderOne(false);kick();}return}",
+    "if(tp==='dispose'){disposed=true;paused=true;stopRaf();cleanGl(true);gl=cv=null;try{self.close&&self.close()}catch{}return}",
+    "};",
+  ].join('\n');
+
+  function isNativeCanvasGetContext() {
+    try {
+      const proto = G.HTMLCanvasElement && G.HTMLCanvasElement.prototype;
+      if (!proto || !isFn(proto.getContext)) return true;
+      return /\[native code\]/.test(Function.prototype.toString.call(proto.getContext));
+    } catch {
+      return false;
+    }
+  }
+
+  function canUseLotusWorker(canvas, opts) {
+    if (!opts || opts.allowWorker !== true || opts.prefer2D) return false;
+    if (!canvas || !isFn(canvas.transferControlToOffscreen)) return false;
+    if (!isFn(G.Worker) || !isFn(G.Blob) || !isFn(G.URL?.createObjectURL) || !isFn(G.createImageBitmap)) return false;
+    if (!isNativeCanvasGetContext()) return false;
+    return true;
+  }
+
+  function createLotusPondWorkerRenderer(canvas, opts = {}) {
+    const doc = opts.document || canvas.ownerDocument || (typeof document !== 'undefined' ? document : null);
+    const onWorkerFrameCb = isFn(opts.onWorkerFrame) ? opts.onWorkerFrame : null;
+    const onWorkerFallbackCb = isFn(opts.onWorkerFallback) ? opts.onWorkerFallback : null;
+    const onContextLostCb = isFn(opts.onContextLost) ? opts.onContextLost : null;
+
+    let cssW = max(1, round(Number(opts.width) || 1280));
+    let cssH = max(1, round(Number(opts.height) || 800));
+    let dpr = clamp(Number(opts.dpr) || 1, 0.5, 1.5);
+    let disposed = false;
+    let failed = false;
+    let booted = false;
+    let initPosted = false;
+    let ready = false;
+    let released = false;
+    let contextLost = false;
+    let contextLostCount = 0;
+    let mode = 'webgl2';
+    let lastThemeKey = opts.theme || 'obsidian-dark';
+    let paused = Boolean(opts.startPaused);
+    let stillMode = Boolean(opts.startStill);
+    let drawCalls = 0;
+    let lastFrameMs = 0;
+    let avgFrameMs = 0;
+    let activeRipplesCount = 0;
+    let hasInteractive = false;
+    let backingWidth = max(1, round(cssW * dpr));
+    let backingHeight = max(1, round(cssH * dpr));
+    let lastBrushAt = -1000;
+    let lastMascotAt = -1000;
+    const counters = {
+      totalRipplesSpawned: 0,
+      clickRipples: 0,
+      brushRipples: 0,
+      mascotRipples: 0,
+      ambientRipples: 0,
+    };
+
+    let worker = null;
+    let workerUrl = '';
+    let bootTimer = 0;
+    let initTimer = 0;
+    let queuedMsgs = [];
+    let pendingState = {
+      theme: lastThemeKey,
+      perfMode: opts.perfMode || 'balanced',
+      ambientIntensity: clamp(Number(opts.ambientIntensity ?? 1), 0, 1),
+      homeGlow: opts.homeGlow !== false,
+      causticScale: 1.0,
+    };
+
+    const revokeUrl = () => {
+      if (workerUrl) {
+        safeTry(() => G.URL.revokeObjectURL(workerUrl));
+        workerUrl = '';
+      }
+    };
+
+    const failWorker = (reason) => {
+      if (failed || disposed) return;
+      failed = true;
+      ready = false;
+      if (bootTimer) { clearTimeout(bootTimer); bootTimer = 0; }
+      if (initTimer) { clearTimeout(initTimer); initTimer = 0; }
+      if (reason === 'contextlost') {
+        contextLost = true;
+        contextLostCount += 1;
+      }
+      if (worker) {
+        safeTry(() => { worker.onmessage = worker.onerror = null; worker.terminate(); });
+        worker = null;
+      }
+      revokeUrl();
+      queuedMsgs = [];
+      if (onWorkerFallbackCb) safeTry(() => onWorkerFallbackCb({ reason, count: contextLostCount }));
+      else if (reason === 'contextlost' && onContextLostCb) safeTry(() => onContextLostCb({ count: contextLostCount, mode }));
+    };
+
+    const post = (msg, transfer) => {
+      if (disposed || failed) return false;
+      if (!worker || (!initPosted && msg.type !== 'init')) {
+        if (queuedMsgs.length < 32) queuedMsgs.push(msg);
+        return true;
+      }
+      try {
+        if (transfer) worker.postMessage(msg, transfer);
+        else worker.postMessage(msg);
+        return true;
+      } catch {
+        failWorker('post-error');
+        return false;
+      }
+    };
+
+    let offscreen = null;
+    try {
+      offscreen = canvas.transferControlToOffscreen();
+      const blob = new G.Blob([LOTUS_WORKER_SRC], { type: 'application/javascript' });
+      workerUrl = G.URL.createObjectURL(blob);
+      worker = new G.Worker(workerUrl);
+    } catch {
+      revokeUrl();
+      if (worker) safeTry(() => worker.terminate());
+      return null;
+    }
+
+    worker.onmessage = (ev) => {
+      const d = ev && ev.data;
+      if (!d || disposed || failed) return;
+      if (d.type === 'boot') {
+        booted = true;
+        if (bootTimer) { clearTimeout(bootTimer); bootTimer = 0; }
+      } else if (d.type === 'ready') {
+        booted = true;
+        if (bootTimer) { clearTimeout(bootTimer); bootTimer = 0; }
+        if (initTimer) { clearTimeout(initTimer); initTimer = 0; }
+        ready = true;
+        if (d.glMode) mode = d.glMode;
+      } else if (d.type === 'frame') {
+        drawCalls = d.drawCalls || (drawCalls + 1);
+        lastFrameMs = d.lastFrameMs || 0;
+        avgFrameMs = d.avgFrameMs || 0;
+        activeRipplesCount = d.activeRipples || 0;
+        hasInteractive = Boolean(d.hasInteractive);
+        if (d.backingWidth >= 0) backingWidth = d.backingWidth;
+        if (d.backingHeight >= 0) backingHeight = d.backingHeight;
+        if (d.theme) lastThemeKey = d.theme;
+        if (typeof d.ambientRipples === 'number') counters.ambientRipples = d.ambientRipples;
+        if (typeof d.totalRipplesSpawned === 'number') counters.totalRipplesSpawned = max(counters.totalRipplesSpawned, d.totalRipplesSpawned);
+        if (onWorkerFrameCb) safeTry(() => onWorkerFrameCb(d));
+      } else if (d.type === 'contextlost') {
+        failWorker('contextlost');
+      } else if (d.type === 'error') {
+        failWorker(d.reason || 'worker-error');
+      }
+    };
+    worker.onerror = () => failWorker('worker-onerror');
+    bootTimer = setTimeout(() => {
+      if (!booted && !disposed && !failed) failWorker('boot-timeout');
+    }, 2500);
+    // Cold ANGLE D3D11 shader linking can take ~4.5s on a fresh profile; allow ample Worker link headroom
+    initTimer = setTimeout(() => {
+      if (!ready && !disposed && !failed) failWorker('init-timeout');
+    }, 12000);
+
+    // Prepare static BSOD + binary bus bitmaps once and transfer zero-copy to worker
+    const textCanvas = doc ? createMonospaceTextAtlas(doc, 1024) : null;
+    const binCanvas = doc ? createBinaryBusAtlas(doc, 1024) : null;
+    const bitmapTasks = [
+      textCanvas ? G.createImageBitmap(textCanvas).catch(() => null) : Promise.resolve(null),
+      binCanvas ? G.createImageBitmap(binCanvas).catch(() => null) : Promise.resolve(null),
+    ];
+    Promise.all(bitmapTasks).then(([textBitmap, binaryBitmap]) => {
+      if (textCanvas) safeTry(() => { textCanvas.width = 0; textCanvas.height = 0; });
+      if (binCanvas) safeTry(() => { binCanvas.width = 0; binCanvas.height = 0; });
+      if (disposed || failed || !worker || !offscreen) {
+        safeTry(() => textBitmap?.close?.());
+        safeTry(() => binaryBitmap?.close?.());
+        return;
+      }
+      const xfer = [offscreen];
+      if (textBitmap) xfer.push(textBitmap);
+      if (binaryBitmap) xfer.push(binaryBitmap);
+      const offRef = offscreen;
+      offscreen = null;
+      const sent = post({
+        type: 'init',
+        canvas: offRef,
+        vs: VERT_SHADER_SRC,
+        fs: FRAG_SHADER_SRC,
+        palettes: PALETTES,
+        cssW,
+        cssH,
+        dpr,
+        state: pendingState,
+        paused,
+        still: stillMode,
+        released,
+        textBitmap,
+        binaryBitmap,
+      }, xfer);
+      if (sent) {
+        initPosted = true;
+        const flush = queuedMsgs;
+        queuedMsgs = [];
+        for (let i = 0; i < flush.length; i += 1) post(flush[i]);
+      }
+    }).catch(() => failWorker('bitmap-init-error'));
+
+    function pxToWorld(pxX, pxY) {
+      const w = max(1, cssW);
+      const h = max(1, cssH);
+      const aspect = w / h;
+      const u = clamp(pxX / w, 0, 1);
+      const v = clamp(1 - pxY / h, 0, 1);
+      return {
+        wx: (u - 0.5) * aspect * 2.45,
+        wy: (v - 0.5) * 2.45 * PERSPECTIVE_Y,
+      };
+    }
+
+    function draw(_animMs = 0, st = {}, still = false) {
+      if (disposed || failed || contextLost) return false;
+      const nextState = {
+        theme: st.theme || lastThemeKey || 'obsidian-dark',
+        perfMode: st.perfMode || pendingState.perfMode || 'balanced',
+        ambientIntensity: clamp(Number(st.ambientIntensity ?? pendingState.ambientIntensity ?? 1), 0, 1),
+        homeGlow: st.homeGlow !== undefined ? st.homeGlow !== false : pendingState.homeGlow,
+        causticScale: st.causticScale !== undefined ? clamp(Number(st.causticScale), 0, 1) : 1.0,
+      };
+      lastThemeKey = nextState.theme;
+      pendingState = nextState;
+      stillMode = Boolean(still);
+      if (stillMode) paused = true;
+      if (!initPosted) return true;
+      return post({ type: 'draw', state: nextState, still: stillMode });
+    }
+
+    function setPaused(flag, st) {
+      if (disposed || failed) return;
+      const nextPaused = Boolean(flag);
+      let stateChanged = false;
+      if (st && typeof st === 'object') {
+        const nextSt = {
+          theme: st.theme || lastThemeKey || 'obsidian-dark',
+          perfMode: st.perfMode || pendingState.perfMode || 'balanced',
+          ambientIntensity: clamp(Number(st.ambientIntensity ?? pendingState.ambientIntensity ?? 1), 0, 1),
+          homeGlow: st.homeGlow !== undefined ? st.homeGlow !== false : pendingState.homeGlow,
+          causticScale: st.causticScale !== undefined ? clamp(Number(st.causticScale), 0, 1) : 1.0,
+        };
+        stateChanged = nextSt.theme !== pendingState.theme
+          || nextSt.perfMode !== pendingState.perfMode
+          || nextSt.ambientIntensity !== pendingState.ambientIntensity
+          || nextSt.homeGlow !== pendingState.homeGlow
+          || nextSt.causticScale !== pendingState.causticScale;
+        pendingState = nextSt;
+        lastThemeKey = pendingState.theme;
+      }
+      if (nextPaused === paused && !released && !stillMode && !stateChanged) return;
+      paused = nextPaused;
+      if (!paused) {
+        stillMode = false;
+        released = false;
+      }
+      if (!initPosted) return;
+      if (paused) post({ type: 'pause' });
+      else post({ type: 'resume', state: pendingState });
+    }
+
+    function resize(nextCssW, nextCssH, nextDpr) {
+      if (disposed || failed) return;
+      cssW = max(1, round(Number(nextCssW) || cssW));
+      cssH = max(1, round(Number(nextCssH) || cssH));
+      if (nextDpr !== undefined) dpr = clamp(Number(nextDpr) || 1, 0.5, 1.5);
+      backingWidth = max(1, round(cssW * dpr));
+      backingHeight = max(1, round(cssH * dpr));
+      if (!initPosted) return;
+      post({ type: 'resize', cssW, cssH, dpr });
+    }
+
+    function releaseBackingStore() {
+      if (disposed || failed) return;
+      paused = true;
+      released = true;
+      backingWidth = 0;
+      backingHeight = 0;
+      if (!initPosted) return;
+      post({ type: 'release' });
+    }
+
+    function spawnRippleAtPx(pxX, pxY, rippleOpts = {}) {
+      if (disposed || failed) return false;
+      const source = rippleOpts.source || 'click';
+      const nowMs = Number(rippleOpts.nowMs) || 0;
+      if (source === 'brush' && nowMs - lastBrushAt < 220) return false;
+      if (source === 'mascot' && nowMs - lastMascotAt < 680) return false;
+      if (source === 'brush') lastBrushAt = nowMs;
+      if (source === 'mascot') lastMascotAt = nowMs;
+      const { wx, wy } = pxToWorld(pxX, pxY);
+      const strength = clamp(Number(rippleOpts.strength ?? 0.90), 0.12, 1.25);
+      counters.totalRipplesSpawned += 1;
+      if (source === 'click') counters.clickRipples += 1;
+      else if (source === 'brush') counters.brushRipples += 1;
+      else if (source === 'mascot') counters.mascotRipples += 1;
+      else if (source === 'ambient') counters.ambientRipples += 1;
+      hasInteractive = source !== 'ambient';
+      return post({ type: 'ripple', wx, wy, strength, source });
+    }
+
+    function spawnRippleNorm(nx, ny, rippleOpts = {}) {
+      if (disposed || failed) return false;
+      return spawnRippleAtPx(clamp(nx, 0.04, 0.96) * cssW, clamp(ny, 0.04, 0.96) * cssH, rippleOpts);
+    }
+
+    function triggerTideSwell(nowMs = 0) {
+      return spawnRippleNorm(0.5, 0.52, { strength: 1.05, source: 'tide', nowMs });
+    }
+
+    function triggerLiftoffBurst(nx = 0.5, ny = 0.72, nowMs = 0) {
+      return spawnRippleNorm(nx, ny, { strength: 0.95, source: 'mascot', nowMs });
+    }
+
+    function dispose() {
+      if (disposed) return;
+      disposed = true;
+      if (bootTimer) { clearTimeout(bootTimer); bootTimer = 0; }
+      if (initTimer) { clearTimeout(initTimer); initTimer = 0; }
+      if (worker) {
+        if (!failed) safeTry(() => worker.postMessage({ type: 'dispose' }));
+        safeTry(() => { worker.onmessage = worker.onerror = null; worker.terminate(); });
+        worker = null;
+      }
+      revokeUrl();
+      queuedMsgs = [];
+      offscreen = null;
+      backingWidth = 0;
+      backingHeight = 0;
+    }
+
+    return {
+      get mode() { return mode; },
+      isWorker: true,
+      resize,
+      draw,
+      setPaused,
+      spawnRippleAtPx,
+      spawnRippleNorm,
+      triggerTideSwell,
+      triggerLiftoffBurst,
+      hasInteractiveRipple: () => hasInteractive,
+      invalidate() {},
+      releaseBackingStore,
+      getStats: () => ({
+        mode,
+        workerMode: true,
+        disposed,
+        contextLost,
+        contextLostCount,
+        drawCalls,
+        lastFrameMs,
+        avgFrameMs,
+        activeRipples: activeRipplesCount,
+        ...counters,
+        fishCount: 0,
+        dragonflyActive: false,
+        cdPadCount: 0,
+        lotusFlowerCount: 0,
+        origamiBoatActive: false,
+        petalCount: 0,
+        stardustCount: STARDUST_COUNT,
+        width: cssW,
+        height: cssH,
+        backingWidth,
+        backingHeight,
+        binaryAtlasSize: 1024,
+        hasBinaryTex: true,
+        motifAtlasSize: 0,
+        hasMotifTex: false,
+        dpr,
+        theme: lastThemeKey,
+      }),
+      dispose,
+    };
+  }
+
+  // ============================================================================
+  // Main Renderer Factory (Autonomous Worker WebGL2 -> Main-Thread WebGL2 -> WebGL1 -> Canvas2D)
   // ============================================================================
   function createLotusPondRenderer(canvas, opts = {}) {
     if (!canvas) throw new Error('createLotusPondRenderer requires a canvas element');
+    if (canUseLotusWorker(canvas, opts)) {
+      const workerInst = createLotusPondWorkerRenderer(canvas, opts);
+      if (workerInst) return workerInst;
+    }
     const doc = opts.document || canvas.ownerDocument || (typeof document !== 'undefined' ? document : null);
     const prefer2D = Boolean(opts.prefer2D);
     const onContextLostCb = isFn(opts.onContextLost) ? opts.onContextLost : null;

@@ -59,18 +59,18 @@ function killOrphanProfileTree(dirPath) {
   if (!tag || !/^orca-[a-z0-9-]+$/i.test(tag)) return;
   try {
     const ps = `Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*${tag}*' -and $_.ProcessId -ne $PID } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`;
-    execFileSync('powershell.exe', ['-NoProfile', '-Command', ps], { stdio: 'ignore', windowsHide: true, timeout: 6000 });
+    execFileSync('powershell.exe', ['-NoProfile', '-Command', ps], { stdio: 'ignore', windowsHide: true, timeout: 10000 });
   } catch {}
 }
 
-async function removeDirWithRetry(dirPath, maxAttempts = 15, delayMs = 200) {
+async function removeDirWithRetry(dirPath, maxAttempts = 25, delayMs = 240) {
   for (let i = 0; i < maxAttempts; i += 1) {
     try {
       if (!fs.existsSync(dirPath)) return true;
       fs.rmSync(dirPath, { recursive: true, force: true });
       if (!fs.existsSync(dirPath)) return true;
     } catch {}
-    if (i === 2 || i === 7) killOrphanProfileTree(dirPath);
+    if (i === 1 || i === 5 || i === 12) killOrphanProfileTree(dirPath);
     await sleep(delayMs);
   }
   return !fs.existsSync(dirPath);
@@ -304,6 +304,7 @@ test('Gate 41.3: Real headless Blink continuous interaction (code & lotus-pond),
     '--window-size=960,600',
     '--disable-gpu-sandbox',
     '--disable-crash-reporter',
+    '--disable-component-update',
     '--disable-extensions',
     '--disable-background-networking',
     '--disable-sync',
@@ -390,6 +391,14 @@ test('Gate 41.3: Real headless Blink continuous interaction (code & lotus-pond),
             while (performance.now() < settleEnd) {
               const st = bgHost.getStats();
               if (st.fieldMode === 'worker-webgl2' || st.workerUpgradeCount > 0) break;
+              await wait(60);
+            }
+          } else if (bgStyle === 'lotus-pond') {
+            // Wait for autonomous OffscreenCanvas WebGL2 Worker cold shader link to emit its first frames
+            const baseDraws = bgHost.getStats().drawCalls;
+            const settleEnd = performance.now() + 10000;
+            while (performance.now() < settleEnd) {
+              if (bgHost.getStats().drawCalls >= baseDraws + 2) break;
               await wait(60);
             }
           }
@@ -566,20 +575,28 @@ test('Gate 41.3: Real headless Blink continuous interaction (code & lotus-pond),
           }
         }
 
-        // Verify reduceVisualEffects still enters 0-rAF static sleep (P1-1 non-regression)
+        // Verify reduceVisualEffects still enters 0-rAF & 0-draw static sleep (P1-1 non-regression, including autonomous Worker)
+        const preRveDraws = bgHost.getStats().drawCalls;
         comp.applyConfig({ bgStyle: 'lotus-pond', theme: 'obsidian-dark' });
+        const rveReadyEnd = performance.now() + 3000;
+        while (performance.now() < rveReadyEnd) {
+          if (bgHost.getStats().drawCalls > preRveDraws) break;
+          await wait(30);
+        }
         bgHost.updateConfig({ reduceVisualEffects: true });
-        await wait(60);
+        await wait(160);
         const rveRaf0 = bgHost.getStats().rafCalls;
-        await wait(240);
-        const rveSleepOk = bgHost.getStats().sleeping === true && bgHost.getStats().rafCalls === rveRaf0;
+        const rveDraw0 = bgHost.getStats().drawCalls;
+        await wait(300);
+        const rveStEnd = bgHost.getStats();
+        const rveSleepOk = rveStEnd.sleeping === true && rveStEnd.rafCalls === rveRaf0 && rveStEnd.drawCalls === rveDraw0;
         bgHost.updateConfig({ reduceVisualEffects: false });
 
         comp.dispose();
         const remainingManaged = document.querySelectorAll('[data-orca-prism-managed], #orca-prism-glass, #orca-prism-ui-style').length;
         return { codeRes, lotusRes, shellChecks, rveSleepOk, remainingManaged };
       })()`,
-    }, 30000);
+    }, 45000);
 
     assert.equal(evalRes.exceptionDetails, undefined, evalRes.exceptionDetails?.text);
     const { codeRes, lotusRes, shellChecks, rveSleepOk, remainingManaged } = evalRes.result.value;
@@ -637,6 +654,7 @@ test('Gate 41.3: Real headless Blink continuous interaction (code & lotus-pond),
     assert.equal(rveSleepOk, true, 'Explicit reduceVisualEffects=true must still enter 0-rAF static sleep');
     assert.equal(remainingManaged, 0, '0 managed DOM/style leaks after dispose()');
   } finally {
+    try { await cdp?.send?.('Browser.close', {}, 2000); } catch {}
     try { cdp?.close(); } catch {}
     const exited = new Promise((resolve) => {
       if (proc.exitCode !== null || proc.killed) { resolve(); return; }
@@ -651,7 +669,355 @@ test('Gate 41.3: Real headless Blink continuous interaction (code & lotus-pond),
     try { proc.kill(); } catch {}
     try { server.close(); } catch {}
     await exited;
-    await sleep(150);
-    await removeDirWithRetry(profileDir, 15, 200);
+    await sleep(200);
+    await removeDirWithRetry(profileDir, 25, 240);
+  }
+});
+
+async function connectTestRawCdp(wsUrl) {
+  const ws = new WebSocket(wsUrl);
+  await new Promise((resolve, reject) => {
+    ws.onopen = resolve;
+    ws.onerror = () => reject(new Error('Raw CDP WebSocket connection failed'));
+  });
+  let seq = 1;
+  const pending = new Map();
+  ws.onmessage = (ev) => {
+    const msg = JSON.parse(String(ev.data || '{}'));
+    if (msg.id && pending.has(msg.id)) {
+      const p = pending.get(msg.id);
+      pending.delete(msg.id);
+      clearTimeout(p.tm);
+      if (msg.error) p.reject(new Error(msg.error.message || JSON.stringify(msg.error)));
+      else p.resolve(msg.result || {});
+    }
+  };
+  return {
+    send(method, params = {}, timeoutMs = 20000) {
+      const id = seq++;
+      return new Promise((resolve, reject) => {
+        const tm = setTimeout(() => {
+          pending.delete(id);
+          reject(new Error(`Raw CDP timeout: ${method}`));
+        }, timeoutMs);
+        pending.set(id, { resolve, reject, tm });
+        ws.send(JSON.stringify({ id, method, params }));
+      });
+    },
+    close() {
+      try { ws.close(); } catch {}
+    },
+  };
+}
+
+test('Gate 41.4: Real native long-chat scroll + virtual-list DOM churn + pixel-level background margin continuity (lotus-pond & code)', async (t) => {
+  const browser = findBrowserBinary();
+  if (!browser) {
+    t.skip('No local Edge/Chrome binary available');
+    return;
+  }
+
+  const longMsgs = Array.from({ length: 220 }, (_, i) => `
+    <div data-native-chat-message-id="lm-${i}" style="padding:14px 0;">
+      <p style="margin:0 0 8px;">Long chat message #${i} with <code>token_${i}</code> and <strong>rich prose</strong>.</p>
+      <pre data-native-chat-code-block="1" class="bg-chat-code-surface" style="padding:10px;margin:0;"><code>const sample_${i} = ${i} * 13;</code></pre>
+    </div>
+  `).join('');
+
+  const scrollFixtureHtml = `<!doctype html>
+<html lang="zh-CN" class="native-shell dark">
+<head><meta charset="utf-8" /><title>Item 41 Native Scroll Continuity Gate</title></head>
+<body style="margin:0;overflow:hidden;font-family:Segoe UI,sans-serif;color:#f2f2f5;">
+  <div id="root" style="display:flex;width:100vw;height:100vh;position:relative;z-index:1;">
+    <div data-app-left-column="1" style="width:200px;height:100%;flex-shrink:0;">Sidebar</div>
+    <div data-workspace-shell-content="1" style="flex:1;min-width:0;display:flex;flex-direction:column;">
+      <div data-tab-group-strip-id="g1" style="height:36px;">Tab</div>
+      <div data-tab-group-body-id="g1" style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;">
+        <div data-terminal-chat-pane="1" style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;">
+          <div data-native-chat-root="true" class="native-chat-pane-shell bg-chat-canvas" style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;position:relative;">
+            <div id="chat-scroller" role="region" data-native-chat-scroll="true" style="flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:16px 24px;">
+              <div id="chat-col" style="max-width:600px;margin:0 auto;">${longMsgs}</div>
+            </div>
+            <div data-native-chat-dock="1" class="bg-chat-pane" style="padding:10px 24px 28px;flex-shrink:0;">
+              <div style="max-width:600px;margin:0 auto;">
+                <div data-composer-field="1" class="bg-chat-composer-surface" style="padding:10px 14px;">
+                  <div data-native-chat-prompt-editor="1" contenteditable="true" style="min-height:36px;"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <footer data-orca-status-bar="1" style="position:fixed;left:0;right:0;bottom:0;height:24px;z-index:20;">
+      <div data-usage-area="1">Usage</div>
+    </footer>
+  </div>
+</body>
+</html>`;
+
+  const server = http.createServer((_req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(scrollFixtureHtml);
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const httpPort = server.address().port;
+
+  const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'orca-item41-scroll-'));
+  const cdpPort = await getFreeTcpPort();
+  const proc = spawn(browser, [
+    '--headless=new',
+    `--remote-debugging-port=${cdpPort}`,
+    `--user-data-dir=${profileDir}`,
+    '--window-size=1280,760',
+    '--disable-gpu-sandbox',
+    '--disable-crash-reporter',
+    '--disable-component-update',
+    '--disable-extensions',
+    '--disable-background-networking',
+    '--disable-sync',
+    '--mute-audio',
+    '--no-first-run',
+    '--no-default-browser-check',
+    'about:blank',
+  ], { stdio: 'ignore' });
+
+  let cdp = null;
+  try {
+    let wsUrl = null;
+    const readyDeadline = Date.now() + 25000;
+    while (Date.now() < readyDeadline) {
+      if (proc.exitCode !== null) break;
+      try {
+        const list = await (await fetch(`http://127.0.0.1:${cdpPort}/json/list`, { signal: AbortSignal.timeout(1500) })).json();
+        const page = list.find((item) => item.type === 'page' && item.webSocketDebuggerUrl);
+        if (page) { wsUrl = page.webSocketDebuggerUrl; break; }
+      } catch {}
+      await sleep(120);
+    }
+    assert.ok(wsUrl, 'Headless browser CDP endpoint must become ready for Gate 41.4');
+
+    cdp = await connectTestRawCdp(wsUrl);
+    await cdp.send('Page.enable');
+    await cdp.send('Runtime.enable');
+    await cdp.send('Page.navigate', { url: `http://127.0.0.1:${httpPort}/` });
+    await sleep(300);
+
+    const evalJson = async (expression, timeoutMs = 25000) => {
+      const r = await cdp.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, timeoutMs);
+      assert.equal(r.exceptionDetails, undefined, r.exceptionDetails?.exception?.description || r.exceptionDetails?.text);
+      return r.result?.value;
+    };
+
+    const sampleRightMarginFromPng = async (pngBase64) => evalJson(`(async (b64) => {
+      const img = new Image();
+      await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = 'data:image/png;base64,' + b64; });
+      const c = document.createElement('canvas');
+      c.width = 48;
+      c.height = 96;
+      const ctx = c.getContext('2d');
+      ctx.drawImage(
+        img,
+        Math.round(img.width * 0.85),
+        Math.round(img.height * 0.16),
+        Math.round(img.width * 0.12),
+        Math.round(img.height * 0.62),
+        0, 0, 48, 96
+      );
+      const d = ctx.getImageData(0, 0, 48, 96).data;
+      const out = [];
+      for (let i = 0; i < d.length; i += 16) out.push(d[i], d[i + 1], d[i + 2]);
+      return out;
+    })(${JSON.stringify(pngBase64)})`);
+
+    const meanAbsDiff = (a, b) => {
+      let s = 0;
+      const n = Math.min(a.length, b.length);
+      for (let i = 0; i < n; i += 1) s += Math.abs(a[i] - b[i]);
+      return +(s / Math.max(1, n)).toFixed(3);
+    };
+
+    // Simulate realistic virtual-list DOM churn + React scroll work on real native scroll events
+    await evalJson(`(() => {
+      const sc = document.getElementById('chat-scroller');
+      const col = document.getElementById('chat-col');
+      window.__s41 = { scrollEvents: 0, churnOps: 0, churnEnabled: false };
+      sc.addEventListener('scroll', () => {
+        window.__s41.scrollEvents += 1;
+        if (!window.__s41.churnEnabled) return;
+        const end = performance.now() + 18;
+        const badge = document.createElement('span');
+        badge.className = 'virt-churn';
+        badge.textContent = String(window.__s41.scrollEvents);
+        col.firstElementChild?.appendChild(badge);
+        if (col.firstElementChild && col.firstElementChild.querySelectorAll('.virt-churn').length > 4) {
+          col.firstElementChild.querySelector('.virt-churn')?.remove();
+        }
+        window.__s41.churnOps += 1;
+        while (performance.now() < end) {}
+      }, { passive: true });
+      return true;
+    })()`);
+
+    const runNativeScrollContinuity = async (bgStyle) => {
+      const b = bundleMod.buildCompanionBundle(
+        { enabled: true, theme: 'obsidian-dark', bgStyle, showMascots: false, perfMode: 'balanced' },
+        { rootDir: ROOT, noCache: true }
+      );
+      await evalJson(b.source, 25000);
+      await evalJson(`(async () => {
+        const end = performance.now() + ${bgStyle === 'lotus-pond' ? 11000 : 3200};
+        while (performance.now() < end) {
+          const st = window.__orcaPrismCompanion.bgHost.getStats();
+          if (${bgStyle === 'lotus-pond' ? 'st.drawCalls >= 2' : '(st.fieldMode === "worker-webgl2" || st.workerUpgradeCount > 0)'}) break;
+          await new Promise(r => setTimeout(r, 60));
+        }
+      })()`, 15000);
+      await sleep(300);
+
+      // 1) Pure draw-cadence pass under real native Input.synthesizeScrollGesture + virtual-list churn (no screenshot overhead)
+      await evalJson(`(() => {
+        const sc = document.getElementById('chat-scroller');
+        sc.scrollTop = sc.scrollHeight - sc.clientHeight;
+        window.__s41.scrollEvents = 0;
+        window.__s41.churnOps = 0;
+        window.__s41.churnEnabled = true;
+        const h = window.__orcaPrismCompanion.bgHost;
+        const t0 = performance.now();
+        window.__s41m = { t0, sc0: sc.scrollTop, d0: h.getStats().drawCalls, sleep0: h.getStats().sleepTransitions, drawTs: [], active: true };
+        let prevD = window.__s41m.d0;
+        const poll = () => {
+          if (!window.__s41m.active) return;
+          const d = h.getStats().drawCalls;
+          if (d > prevD) { window.__s41m.drawTs.push(performance.now() - t0); prevD = d; }
+          setTimeout(poll, 14);
+        };
+        setTimeout(poll, 14);
+      })()`);
+
+      await cdp.send('Input.synthesizeScrollGesture', {
+        x: 640, y: 380, yDistance: 3600, xDistance: 0, speed: 2000, gestureSourceType: 'mouse', repeatCount: 1,
+      }, 15000);
+
+      const cadence = await evalJson(`(() => {
+        window.__s41m.active = false;
+        const sc = document.getElementById('chat-scroller');
+        const h = window.__orcaPrismCompanion.bgHost;
+        const st = h.getStats();
+        const rootEl = document.getElementById('orca-prism-bg-root');
+        const gaps = [];
+        for (let i = 1; i < window.__s41m.drawTs.length; i += 1) {
+          gaps.push(window.__s41m.drawTs[i] - window.__s41m.drawTs[i - 1]);
+        }
+        gaps.sort((a, b) => a - b);
+        const buckets = [0, 0, 0];
+        for (const t of window.__s41m.drawTs) {
+          if (t < 1500) buckets[Math.floor(t / 500)] += 1;
+        }
+        return {
+          bgStyle: st.bgStyle,
+          lotusMode: st.lotusMode,
+          lotusWorkerMode: st.lotusWorkerMode,
+          fieldMode: st.fieldMode,
+          petalCount: st.lotusStats ? st.lotusStats.petalCount : 0,
+          sleeping: st.sleeping,
+          sleepTransitionsDelta: st.sleepTransitions - window.__s41m.sleep0,
+          scrollDelta: Math.round(sc.scrollTop - window.__s41m.sc0),
+          scrollEvents: window.__s41.scrollEvents,
+          churnOps: window.__s41.churnOps,
+          draws: st.drawCalls - window.__s41m.d0,
+          buckets500ms: buckets,
+          p95DrawGapMs: gaps.length ? +gaps[Math.min(gaps.length - 1, Math.floor(gaps.length * 0.95))].toFixed(1) : 0,
+          maxDrawGapMs: gaps.length ? +gaps[gaps.length - 1].toFixed(1) : 0,
+          bgHostTransform: rootEl ? getComputedStyle(rootEl).transform : 'none',
+          scrollerWillChange: getComputedStyle(sc).willChange,
+        };
+      })()`);
+
+      // 2) Pixel-level background margin continuity proof during live native scrolling
+      await evalJson(`(() => {
+        const sc = document.getElementById('chat-scroller');
+        sc.scrollTop = sc.scrollHeight - sc.clientHeight;
+      })()`);
+      const pixelGesture = cdp.send('Input.synthesizeScrollGesture', {
+        x: 640, y: 380, yDistance: 3600, xDistance: 0, speed: 1600, gestureSourceType: 'mouse', repeatCount: 1,
+      }, 15000);
+      const marginSamples = [];
+      for (let k = 0; k < 5; k += 1) {
+        await sleep(240);
+        const shot = await cdp.send('Page.captureScreenshot', { format: 'png' }, 10000);
+        marginSamples.push(await sampleRightMarginFromPng(shot.data));
+      }
+      await pixelGesture;
+      const marginPixelDiffs = [];
+      for (let i = 1; i < marginSamples.length; i += 1) {
+        marginPixelDiffs.push(meanAbsDiff(marginSamples[i - 1], marginSamples[i]));
+      }
+      return { ...cadence, marginPixelDiffs };
+    };
+
+    const lotusScroll = await runNativeScrollContinuity('lotus-pond');
+    const codeScroll = await runNativeScrollContinuity('code');
+
+    // Dispose cleanly and assert zero DOM residue
+    const remAfterDispose = await evalJson(`(() => {
+      window.__orcaPrismCompanion?.dispose?.();
+      return document.querySelectorAll('[data-orca-prism-managed], #orca-prism-glass, #orca-prism-ui-style').length;
+    })()`);
+    assert.equal(remAfterDispose, 0, '0 managed DOM/style leaks after Gate 41.4 dispose()');
+
+    // GPU layer promotion checks
+    assert.notEqual(lotusScroll.bgHostTransform, 'none', '#orca-prism-bg-root must be promoted to its own GPU compositor layer');
+    assert.ok(lotusScroll.scrollerWillChange.includes('scroll-position'), '[data-native-chat-scroll] must have will-change: scroll-position');
+
+    // Lotus Pond native scroll + OffscreenCanvas Worker + pixel diff checks
+    assert.equal(lotusScroll.lotusWorkerMode, true, 'lotus-pond must run in autonomous OffscreenCanvas WebGL2 Worker');
+    assert.equal(lotusScroll.petalCount, 0, 'lotus-pond petalCount must stay 0');
+    assert.equal(lotusScroll.sleeping, false, 'lotus-pond must never sleep during native message scrolling');
+    assert.equal(lotusScroll.sleepTransitionsDelta, 0, 'lotus-pond must have 0 sleep transitions during native scrolling');
+    assert.ok(Math.abs(lotusScroll.scrollDelta) >= 1500, `lotus-pond must perform real native scroll, got delta=${lotusScroll.scrollDelta}`);
+    assert.ok(lotusScroll.scrollEvents >= 10 && lotusScroll.churnOps >= 10, `lotus-pond must exercise real scroll+DOM churn, got events=${lotusScroll.scrollEvents}`);
+    assert.ok(
+      lotusScroll.buckets500ms.every((b) => b >= 4),
+      `lotus-pond must keep continuous frames in every 500ms scroll bucket, got ${JSON.stringify(lotusScroll.buckets500ms)}`
+    );
+    assert.ok(lotusScroll.p95DrawGapMs < 160, `lotus-pond P95 draw gap during scroll must stay <160ms, got ${lotusScroll.p95DrawGapMs}ms`);
+    assert.ok(
+      lotusScroll.marginPixelDiffs.every((d) => d > 0.5),
+      `lotus-pond pure background margin pixels must continuously animate on screen during scroll, got ${JSON.stringify(lotusScroll.marginPixelDiffs)}`
+    );
+
+    // Code mode native scroll + timer-pumped worker + pixel diff checks
+    assert.equal(codeScroll.sleeping, false, 'code must never sleep during native message scrolling');
+    assert.equal(codeScroll.sleepTransitionsDelta, 0, 'code must have 0 sleep transitions during native scrolling');
+    assert.ok(Math.abs(codeScroll.scrollDelta) >= 1500, `code must perform real native scroll, got delta=${codeScroll.scrollDelta}`);
+    assert.ok(codeScroll.scrollEvents >= 10 && codeScroll.churnOps >= 10, `code must exercise real scroll+DOM churn, got events=${codeScroll.scrollEvents}`);
+    assert.ok(
+      codeScroll.buckets500ms.every((b) => b >= 3),
+      `code must keep continuous frames in every 500ms scroll bucket, got ${JSON.stringify(codeScroll.buckets500ms)}`
+    );
+    assert.ok(codeScroll.p95DrawGapMs < 180, `code P95 draw gap during scroll must stay <180ms, got ${codeScroll.p95DrawGapMs}ms`);
+    assert.ok(
+      codeScroll.marginPixelDiffs.every((d) => d > 0.1),
+      `code pure background margin pixels must continuously animate on screen during scroll, got ${JSON.stringify(codeScroll.marginPixelDiffs)}`
+    );
+  } finally {
+    try { await cdp?.send?.('Browser.close', {}, 2000); } catch {}
+    try { cdp?.close(); } catch {}
+    const exited = new Promise((resolve) => {
+      if (proc.exitCode !== null || proc.killed) { resolve(); return; }
+      proc.once('exit', resolve);
+      setTimeout(resolve, 1500);
+    });
+    if (process.platform === 'win32' && proc.pid) {
+      try {
+        execFileSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true, timeout: 5000 });
+      } catch {}
+    }
+    try { proc.kill(); } catch {}
+    try { server.close(); } catch {}
+    await exited;
+    await sleep(200);
+    await removeDirWithRetry(profileDir, 25, 240);
   }
 });
