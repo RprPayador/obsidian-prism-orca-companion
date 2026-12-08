@@ -58,10 +58,10 @@
       corner: [0.007, 0.014, 0.102],
       mid: [0.016, 0.054, 0.308],
       spot: [0.032, 0.118, 0.498],
-      causticA: [0.145, 0.375, 0.900],
-      causticB: [0.355, 0.710, 1.000],
-      ripple: [0.420, 0.760, 1.000],
-      spark: [0.740, 0.930, 1.000],
+      causticA: [0.125, 0.330, 0.845],
+      causticB: [0.275, 0.595, 0.995],
+      ripple: [0.380, 0.720, 1.000],
+      spark: [0.700, 0.910, 1.000],
       textA: [0.620, 0.785, 0.990],
       textB: [0.905, 0.955, 1.000],
       petalTip: [0.975, 0.725, 0.850],
@@ -74,9 +74,9 @@
       binGainB: 0.10,
       binGainA: 0.23,
       binCometGlow: 0.13,
-      causticGain: 0.68,
+      causticGain: 0.54,
       textGain: 0.37,
-      rippleGain: 0.38,
+      rippleGain: 0.36,
       petalAlpha: 0.52,
       stardustGain: 0.78,
       cssBg: '#02051b',
@@ -87,10 +87,10 @@
       corner: [0.020, 0.026, 0.056],
       mid: [0.042, 0.060, 0.120],
       spot: [0.074, 0.104, 0.186],
-      causticA: [0.320, 0.445, 0.650],
-      causticB: [0.780, 0.840, 0.925],
-      ripple: [0.830, 0.855, 0.905],
-      spark: [0.965, 0.945, 0.895],
+      causticA: [0.285, 0.400, 0.585],
+      causticB: [0.680, 0.745, 0.845],
+      ripple: [0.780, 0.815, 0.875],
+      spark: [0.940, 0.925, 0.880],
       textA: [0.695, 0.720, 0.780],
       textB: [0.925, 0.905, 0.855],
       petalTip: [0.955, 0.815, 0.725],
@@ -103,9 +103,9 @@
       binGainB: 0.09,
       binGainA: 0.21,
       binCometGlow: 0.11,
-      causticGain: 0.64,
+      causticGain: 0.51,
       textGain: 0.35,
-      rippleGain: 0.36,
+      rippleGain: 0.34,
       petalAlpha: 0.50,
       stardustGain: 0.74,
       cssBg: '#07080f',
@@ -116,9 +116,9 @@
       corner: [0.920, 0.958, 0.994],
       mid: [0.826, 0.908, 0.986],
       spot: [0.748, 0.872, 0.984],
-      causticA: [0.150, 0.475, 0.895],
+      causticA: [0.180, 0.495, 0.900],
       causticB: [0.992, 0.998, 1.000],
-      ripple: [0.165, 0.485, 0.875],
+      ripple: [0.205, 0.515, 0.885],
       spark: [1.000, 1.000, 1.000],
       textA: [0.215, 0.415, 0.735],
       textB: [0.105, 0.290, 0.625],
@@ -132,9 +132,9 @@
       binGainB: 0.065,
       binGainA: 0.155,
       binCometGlow: 0.08,
-      causticGain: 0.96,
+      causticGain: 0.86,
       textGain: 0.31,
-      rippleGain: 0.42,
+      rippleGain: 0.38,
       petalAlpha: 0.52,
       stardustGain: 0.58,
       cssBg: '#ebf4fd',
@@ -145,9 +145,9 @@
       corner: [0.950, 0.944, 0.914],
       mid: [0.862, 0.914, 0.892],
       spot: [0.792, 0.880, 0.860],
-      causticA: [0.215, 0.495, 0.520],
+      causticA: [0.245, 0.510, 0.535],
       causticB: [0.996, 0.994, 0.968],
-      ripple: [0.195, 0.475, 0.495],
+      ripple: [0.235, 0.505, 0.525],
       spark: [1.000, 0.995, 0.962],
       textA: [0.245, 0.415, 0.410],
       textB: [0.130, 0.310, 0.305],
@@ -161,9 +161,9 @@
       binGainB: 0.065,
       binGainA: 0.145,
       binCometGlow: 0.075,
-      causticGain: 0.94,
+      causticGain: 0.78,
       textGain: 0.30,
-      rippleGain: 0.40,
+      rippleGain: 0.36,
       petalAlpha: 0.50,
       stardustGain: 0.54,
       cssBg: '#f4f1e9',
@@ -951,18 +951,18 @@ void main() {
   vec2 warpedPos = pw + warpVec * 0.145 + ringCausticFlex + swellGrad * 0.38;
   float cDiff = voronoiCausticDiff(warpedPos * 3.95, ph);
 
-  // Vein-only liquid meniscus union as ripple crests pass across pebble veins
+  // Vein-only liquid meniscus union as ripple crests pass across slender pebble veins (exact v2 rounded profile!)
   float veinProximity = smoothstep(0.015, 0.036, cDiff);
-  float cDiffLinked = cDiff + ringMenTotal * 0.014 * veinProximity;
-  float ridgeHalo = smoothstep(0.022, 0.056, cDiffLinked);
-  float ridgeSoft = smoothstep(0.032, 0.060, cDiffLinked);
-  float ridgeCore = smoothstep(0.046, 0.067, cDiffLinked);
+  float cDiffLinked = cDiff + ringMenTotal * 0.013 * veinProximity;
+  float ridgeHalo = smoothstep(0.026, 0.058, cDiffLinked);
+  float ridgeSoft = smoothstep(0.034, 0.062, cDiffLinked);
+  float ridgeCore = smoothstep(0.047, 0.068, cDiffLinked);
   float ridgeSunCore = smoothstep(0.055, 0.077, cDiffLinked);
-  float junctionStar = smoothstep(0.064, 0.090, cDiffLinked);
-  float ridge = mix(ridgeSoft * 0.42, 1.0, ridgeCore) * smoothstep(0.028, 0.041, cDiffLinked);
+  float junctionStar = smoothstep(0.065, 0.091, cDiffLinked);
+  float ridge = mix(ridgeSoft * 0.36, 1.0, ridgeCore) * smoothstep(0.030, 0.042, cDiffLinked);
 
-  float webCloud = smoothstep(0.28, 0.66, fbm2(pw * 0.54 + vec2(0.045 * sin(ph), -0.045 * cos(ph))));
-  float webCloudMod = mix(0.42, 1.0, webCloud);
+  float webCloud = smoothstep(0.30, 0.67, fbm2(pw * 0.54 + vec2(0.045 * sin(ph), -0.045 * cos(ph))));
+  float webCloudMod = mix(0.28, 1.0, webCloud);
   float webEnv = radVignette * fgBoost * webCloudMod * (1.0 + ringShimmer);
   float webPatch = smoothstep(0.36, 0.68, fbm2(pw * 1.02 + wShift));
 
@@ -1035,9 +1035,9 @@ void main() {
   // Refracted caustic light catching BSOD letter strokes
   float txtSpark = smoothstep(0.28, 0.72, glyphCrisp) * smoothstep(0.24, 0.66, txtSpot * bsodBreath) * ridgeCore * u_gains.x * u_ambient;
   if (u_isLight < 0.5) {
-    col += u_colSpark * (txtSpark * 0.36);
+    col += u_colSpark * (txtSpark * 0.24);
   } else {
-    col = mix(col, u_colSpark, clamp(txtSpark * 0.30, 0.0, 0.34));
+    col = mix(col, u_colSpark, clamp(txtSpark * 0.22, 0.0, 0.26));
   }
 
   // -------------------------------------------------------------------------
@@ -1067,25 +1067,25 @@ void main() {
 
   if (u_isLight < 0.5) {
     vec3 webCol = mix(u_colCausticA, u_colCausticB, webPatch);
-    // Luminous soft caustic veil + crisp rounded-pebble network + silky optical core (no harsh white clipping!)
-    col += u_colCausticA * (ridgeHalo * webStrength * 0.20);
-    col += webCol * (ridge * webStrength * 0.98);
-    col += u_colSpark * (ridgeCore * (0.14 + 0.22 * junctionStar) * webStrength);
-    // Broken hairline concentric ripples & prism-tinted caustic crossings
-    col += u_colRipple * (ringStr * 0.46);
-    col += mix(u_colSpark, prismTint, 0.34) * (interStr * 0.54 + prismSpark * 0.16);
-    col += u_colSpark * (glint * 0.52);
+    // Sheer serene water-light veil + slender rounded-pebble veins (calm & readable, zero harsh grid glare!)
+    col += u_colCausticA * (ridgeHalo * webStrength * 0.11);
+    col += webCol * (ridge * webStrength * 0.92);
+    col += u_colSpark * (ridgeCore * (0.07 + 0.14 * junctionStar) * webStrength);
+    // Broken hairline concentric ripples & restrained prism-tinted caustic crossings
+    col += u_colRipple * (ringStr * 0.42);
+    col += mix(u_colSpark, prismTint, 0.32) * (interStr * 0.40 + prismSpark * 0.11);
+    col += u_colSpark * (glint * 0.44);
   } else {
-    // Crisp azure / celadon-slate pebble water veins (NEVER washed out to white!)
-    float veinAlpha = (ridgeHalo * 0.22 + ridgeSoft * 0.52) * webStrength;
-    col = mix(col, u_colCausticA, clamp(veinAlpha, 0.0, 0.62));
-    // Delicate sparkling sunlit core strictly along the sharpest inner crest
-    col = mix(col, u_colCausticB, clamp(ridgeSunCore * webStrength * 0.50, 0.0, 0.58));
+    // Delicate translucent cerulean / celadon-slate pebble water veins (clear yet calm and airy!)
+    float veinAlpha = (ridgeHalo * 0.15 + ridgeSoft * 0.46) * webStrength;
+    col = mix(col, u_colCausticA, clamp(veinAlpha, 0.0, 0.48));
+    // Soft sparkling sunlit filament strictly along the innermost crest
+    col = mix(col, u_colCausticB, clamp(ridgeSunCore * webStrength * 0.38, 0.0, 0.46));
     // Broken hairline ripples
-    col = mix(col, u_colRipple, clamp(ringStr * 0.62, 0.0, 0.50));
-    // Subtle sunlit prism sparkles & silky crest ribbon glints
-    vec3 lightSparkCol = mix(u_colSpark, mix(u_colCausticA, prismTint, 0.45), 0.16);
-    col = mix(col, lightSparkCol, clamp(interStr * 0.52 + glint * 0.62 + prismSpark * 0.18, 0.0, 0.72));
+    col = mix(col, u_colRipple, clamp(ringStr * 0.54, 0.0, 0.42));
+    // Restrained sunlit prism sparkles & silky crest ribbon glints
+    vec3 lightSparkCol = mix(u_colSpark, mix(u_colCausticA, prismTint, 0.45), 0.14);
+    col = mix(col, lightSparkCol, clamp(interStr * 0.36 + glint * 0.48 + prismSpark * 0.12, 0.0, 0.54));
   }
 
   // -------------------------------------------------------------------------
@@ -1760,13 +1760,13 @@ void main() {
               traceRoundedQuad(vx[v0], vy[v0], vx[v1], vy[v1], vx[v2], vy[v2], vx[v3], vy[v3]);
 
               const env = vig * vig * effCausticGain * amb * spotOn;
-              // Pass 1: Rich luminous caustic vein (electric cobalt/azure/celadon)
-              ctx2d.lineWidth = max(2.2, 4.0 * dpr);
-              ctx2d.strokeStyle = rgbCss(pal.causticA, env * (isLight ? 0.56 : 0.44));
+              // Pass 1: Delicate sheer caustic vein (synchronized with WebGL v6.1 softness)
+              ctx2d.lineWidth = max(1.8, 3.0 * dpr);
+              ctx2d.strokeStyle = rgbCss(pal.causticA, env * (isLight ? 0.34 : 0.36));
               ctx2d.stroke();
-              // Pass 2: Crisp glowing optical core filament
-              ctx2d.lineWidth = max(0.9, 1.45 * dpr);
-              ctx2d.strokeStyle = rgbCss(pal.causticB, env * (isLight ? 0.48 : 0.72));
+              // Pass 2: Fine optical core filament
+              ctx2d.lineWidth = max(0.75, 1.15 * dpr);
+              ctx2d.strokeStyle = rgbCss(pal.causticB, env * (isLight ? 0.26 : 0.58));
               ctx2d.stroke();
             }
           }

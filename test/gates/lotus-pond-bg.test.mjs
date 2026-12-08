@@ -1262,8 +1262,8 @@ test('Gate 21.4: Real headless Edge rendering (WebGL + Canvas2D fallback), dynam
     assert.ok(r.bsod2dHaloCheck.haloBlueCushionPixels > 12000, `Canvas2D halo cushion pixels must carry haloFillCss pool tint, got ${r.bsod2dHaloCheck.haloBlueCushionPixels}`);
     assert.ok(r.bsod2dHaloCheck.glyphPixels > 12000, `Canvas2D BSOD glyphs must remain crisp on top of preserved hairline halo, got ${r.bsod2dHaloCheck.glyphPixels}`);
 
-    // Stage 7 (v6): Pebble Caustic Web Visibility Pixel Regression Gate (WebGL2 + Canvas2D, Dark & Light!)
-    // Guarantees the single-layer rounded-pebble Voronoi caustic web stays crisp & unmistakably visible across ALL themes!
+    // Stage 7C (v6.1): Pebble Caustic Web Visibility Golden-Band Regression Gate (WebGL2 + Canvas2D, Dark & Light!)
+    // Enforces BOTH lower bounds (anti-collapse: catches k=15.0 bugs!) AND upper bounds (anti-glare: calm veil-like water!)
     const cv = r.causticVisibilityCheck;
     for (const [label, probe] of Object.entries(cv)) {
       assert.equal(probe.cdPadCount, 0, `${label}: 0 CD pads allowed`);
@@ -1274,30 +1274,42 @@ test('Gate 21.4: Real headless Edge rendering (WebGL + Canvas2D fallback), dynam
       assert.equal(probe.hasMotifTex, false, `${label}: 0 motif texture allowed`);
     }
     assert.ok(
-      cv.webglDark.meanDeltaRGB >= 14 && cv.webglDark.veinLitRatio >= 0.12 && cv.webglDark.p95DeltaRGB >= 70,
-      `WebGL obsidian-dark pebble caustic web must be bright & unmistakably visible, got ${JSON.stringify(cv.webglDark)}`
+      cv.webglDark.meanDeltaRGB >= 5.0 && cv.webglDark.meanDeltaRGB <= 12.5 &&
+      cv.webglDark.veinLitRatio >= 0.08 &&
+      cv.webglDark.p95DeltaRGB >= 36 && cv.webglDark.p95DeltaRGB <= 95,
+      `WebGL obsidian-dark pebble caustic web must stay in calm golden band (5.0..12.5 mean, 36..95 p95), got ${JSON.stringify(cv.webglDark)}`
     );
     assert.ok(
-      cv.webglWarmDark.meanDeltaRGB >= 12 && cv.webglWarmDark.veinLitRatio >= 0.11 && cv.webglWarmDark.p95DeltaRGB >= 65,
-      `WebGL warm-dark moon-silver pebble caustic web must be clearly visible, got ${JSON.stringify(cv.webglWarmDark)}`
+      cv.webglWarmDark.meanDeltaRGB >= 5.0 && cv.webglWarmDark.meanDeltaRGB <= 12.5 &&
+      cv.webglWarmDark.veinLitRatio >= 0.08 &&
+      cv.webglWarmDark.p95DeltaRGB >= 36 && cv.webglWarmDark.p95DeltaRGB <= 95,
+      `WebGL warm-dark moon-silver pebble caustic web must stay in calm golden band (5.0..12.5 mean, 36..95 p95), got ${JSON.stringify(cv.webglWarmDark)}`
     );
     assert.ok(
-      cv.webglLight.meanDeltaRGB >= 10 && cv.webglLight.veinLitRatio >= 0.10 && cv.webglLight.p95DeltaRGB >= 45,
-      `WebGL crystal-light azure pebble caustic web must be crisp (never washed out), got ${JSON.stringify(cv.webglLight)}`
+      cv.webglLight.meanDeltaRGB >= 3.5 && cv.webglLight.meanDeltaRGB <= 9.0 &&
+      cv.webglLight.veinLitRatio >= 0.06 &&
+      cv.webglLight.p95DeltaRGB >= 20 && cv.webglLight.p95DeltaRGB <= 60,
+      `WebGL crystal-light azure pebble caustic web must stay in airy golden band (3.5..9.0 mean, 20..60 p95), got ${JSON.stringify(cv.webglLight)}`
     );
     assert.ok(
-      cv.webglAlabaster.meanDeltaRGB >= 9 && cv.webglAlabaster.veinLitRatio >= 0.09 && cv.webglAlabaster.p95DeltaRGB >= 40,
-      `WebGL alabaster-light celadon pebble caustic web must be clearly visible, got ${JSON.stringify(cv.webglAlabaster)}`
+      cv.webglAlabaster.meanDeltaRGB >= 3.5 && cv.webglAlabaster.meanDeltaRGB <= 9.0 &&
+      cv.webglAlabaster.veinLitRatio >= 0.06 &&
+      cv.webglAlabaster.p95DeltaRGB >= 20 && cv.webglAlabaster.p95DeltaRGB <= 60,
+      `WebGL alabaster-light celadon pebble caustic web must stay in airy golden band (3.5..9.0 mean, 20..60 p95), got ${JSON.stringify(cv.webglAlabaster)}`
     );
     assert.equal(cv.c2dDark.mode, '2d');
     assert.ok(
-      cv.c2dDark.meanDeltaRGB >= 6 && cv.c2dDark.veinLitRatio >= 0.08 && cv.c2dDark.p95DeltaRGB >= 40,
-      `Canvas2D obsidian-dark pebble caustic web must be clearly visible, got ${JSON.stringify(cv.c2dDark)}`
+      cv.c2dDark.meanDeltaRGB >= 4.0 && cv.c2dDark.meanDeltaRGB <= 12.0 &&
+      cv.c2dDark.veinLitRatio >= 0.06 &&
+      cv.c2dDark.p95DeltaRGB >= 28 && cv.c2dDark.p95DeltaRGB <= 90,
+      `Canvas2D obsidian-dark pebble caustic web must stay in calm golden band (4.0..12.0 mean, 28..90 p95), got ${JSON.stringify(cv.c2dDark)}`
     );
     assert.equal(cv.c2dLight.mode, '2d');
     assert.ok(
-      cv.c2dLight.meanDeltaRGB >= 5 && cv.c2dLight.veinLitRatio >= 0.06 && cv.c2dLight.p95DeltaRGB >= 32,
-      `Canvas2D crystal-light azure pebble caustic web must be clearly visible (never washed out), got ${JSON.stringify(cv.c2dLight)}`
+      cv.c2dLight.meanDeltaRGB >= 3.5 && cv.c2dLight.meanDeltaRGB <= 9.0 &&
+      cv.c2dLight.veinLitRatio >= 0.06 &&
+      cv.c2dLight.p95DeltaRGB >= 20 && cv.c2dLight.p95DeltaRGB <= 60,
+      `Canvas2D crystal-light azure pebble caustic web must stay in airy golden band (3.5..9.0 mean, 20..60 p95), got ${JSON.stringify(cv.c2dLight)}`
     );
 
     // Stage 6C (v5.1): Continuous edge-to-edge 3-channel POT binary bus atlas (enlarged crisp 20-24 lanes) + Orientation Proof + WebGL1 + Canvas2D parity
