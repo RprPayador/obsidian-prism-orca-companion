@@ -170,7 +170,7 @@
     return 'idle';
   }
 
-  // Detect real Orca v1.4.287 PetOverlay (PetOverlay-BT-fzg5h.js renders <div aria-hidden="true" class="pointer-events-none fixed z-40">) (P2-2)
+  // Detect real Orca v1.4.287-v1.4.299 PetOverlay (<div aria-hidden="true" class="pointer-events-none fixed z-40"> containing SpriteFrame background-image div, DetectedSpriteFrame canvas, img, or svg) (P2-2)
   function findOrcaPetOverlay(doc) {
     if (!doc || !isFn(doc.querySelectorAll)) return null;
     const explicit = doc.querySelector('[data-orca-pet-overlay], .orca-pet-overlay, [data-pet-overlay]');
@@ -179,7 +179,7 @@
       const candidates = doc.querySelectorAll('div[aria-hidden="true"].fixed.z-40.pointer-events-none');
       for (const el of candidates) {
         if (!el || el.id === HOST_ID || el.id === 'orca-prism-bg-root') continue;
-        if (el.querySelector && el.querySelector('canvas, img, svg')) return el;
+        if (el.querySelector && el.querySelector('canvas, img, svg, [style*="background-image"], style')) return el;
       }
     } catch {}
     return null;

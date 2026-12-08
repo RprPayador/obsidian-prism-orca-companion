@@ -7,7 +7,7 @@
 <p>
   <a href="package.json"><img src="https://img.shields.io/badge/版本-v1.1.1-7c6cf6?style=flat-square" alt="版本 v1.1.1" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/协议-GPL--3.0--or--later-3b82f6?style=flat-square" alt="开源协议 GPL-3.0-or-later" /></a>
-  <img src="https://img.shields.io/badge/Orca_Desktop-v1.4.287_%E2%80%93_v1.4.297-10b981?style=flat-square" alt="兼容 Orca Desktop v1.4.287 至 v1.4.297" />
+  <img src="https://img.shields.io/badge/Orca_Desktop-v1.4.287_%E2%80%93_v1.4.299-10b981?style=flat-square" alt="兼容 Orca Desktop v1.4.287 至 v1.4.299" />
   <img src="https://img.shields.io/badge/平台-Windows_10_%2F_11-0ea5e9?style=flat-square" alt="支持 Windows 10 和 11" />
   <img src="https://img.shields.io/badge/架构-零改宿主_%C2%B7_零开机自启-f59e0b?style=flat-square" alt="零改宿主与零开机自启" />
 </p>
@@ -179,7 +179,7 @@
 
 - **操作系统**：Windows 10 / 11
 - **Node.js**：`>= 20.0.0`（**零**第三方运行时与开发依赖）
-- **宿主应用**：Orca Desktop（`v1.4.287 – v1.4.297`）
+- **宿主应用**：Orca Desktop（`v1.4.287 – v1.4.299`）
 
 ### 30 秒快速上手
 
@@ -239,7 +239,7 @@ npm run uninstall:companion
 
 ## 自动化验证与目录结构
 
-运行完整自动化测试套件（基于 Node 内置 `node:test`，共 **148 项测试**，覆盖安全隔离边界、上游资产 SHA-256 一致性、完全可逆性、性能健康度、荷塘水波独立线程 WebGL2 渲染、滚轮与打字零停帧流畅度、通透聊天正文质感、浅色主题跨宿主适配、地形与零瞬移通行物理、四层叠叠乐、气泡脱敏、原生控制中心、零自启启停、三线 Worker 牵引与 Orca `v1.4.287–v1.4.297` 兼容）：
+运行完整自动化测试套件（基于 Node 内置 `node:test`，共 **154 项测试**，覆盖安全隔离边界、上游资产 SHA-256 一致性、完全可逆性、性能健康度、荷塘水波独立线程 WebGL2 渲染、滚轮与打字零停帧流畅度、通透聊天正文质感、浅色主题跨宿主适配、地形与零瞬移通行物理、四层叠叠乐、气泡脱敏、原生控制中心、零自启启停、三线 Worker 牵引与 Orca `v1.4.287–v1.4.299` 兼容）：
 
 ```bash
 npm run test:gates

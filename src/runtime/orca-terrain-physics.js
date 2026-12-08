@@ -308,6 +308,39 @@
     }
   }
 
+  function hasAncestorAttr(el, attrName, expectedValue) {
+    let cur = el;
+    while (cur) {
+      if (isFn(cur.hasAttribute) && cur.hasAttribute(attrName)) {
+        if (expectedValue === undefined) return true;
+        if (cur.getAttribute(attrName) === expectedValue) return true;
+      }
+      cur = cur.parentNode || cur.parentElement || null;
+    }
+    return false;
+  }
+
+  function isInertOrHiddenFloating(el) {
+    if (!el) return false;
+    if (hasAncestorAttr(el, 'inert')) return true;
+    let cur = el;
+    while (cur) {
+      if (
+        isFn(cur.hasAttribute) &&
+        cur.hasAttribute('data-floating-terminal-panel') &&
+        cur.getAttribute('aria-hidden') === 'true'
+      ) {
+        return true;
+      }
+      cur = cur.parentNode || cur.parentElement || null;
+    }
+    return false;
+  }
+
+  function isInsideFloatingPanel(el) {
+    return hasAncestorAttr(el, 'data-floating-terminal-panel');
+  }
+
   function readRect(el, vw, vh) {
     if (!el || !isFn(el.getBoundingClientRect)) return null;
     try {
@@ -600,6 +633,7 @@
     let tabBarEl = null;
     let tabBarFound = false;
     for (const el of safeQsa(doc, TAB_BAR_SEL)) {
+      if (isInsideFloatingPanel(el) || isInertOrHiddenFloating(el)) continue;
       const r = readRect(el, vw, vh);
       if (r && r.width >= 60 && r.bottom <= vh * 0.25 && r.height >= 16) {
         tabBarY = clamp(M.round(r.bottom), 20, statusBarY - 60);
@@ -677,6 +711,7 @@
     let composerCenter = null;
     const composerCandidates = [];
     for (const el of safeQsa(doc, COMPOSER_SEL)) {
+      if (isInsideFloatingPanel(el) || isInertOrHiddenFloating(el)) continue;
       const r = readRect(el, vw, vh);
       if (r && r.width >= 120 && r.height >= 28 && r.height <= vh * 0.55 && r.top > tabBarY + 24 && r.top < statusBarY - 12) {
         const cls = String(el.className || '');
@@ -689,6 +724,7 @@
     }
     // Cold-start / empty-chat fallback: walk up from any visible [data-native-chat-prompt-editor] to its rounded composer card
     for (const editorEl of safeQsa(doc, PROMPT_EDITOR_SEL)) {
+      if (isInsideFloatingPanel(editorEl) || isInertOrHiddenFloating(editorEl)) continue;
       const er = readRect(editorEl, vw, vh);
       if (!er || er.width < 40 || er.height < 12) continue;
       const boxRect = findPromptEditorComposerBox(editorEl);
@@ -910,6 +946,7 @@
     let hSplitIdx = 0;
     let vSplitIdx = 0;
     for (const el of safeQsa(doc, SPLIT_DIVIDER_SEL)) {
+      if (isInsideFloatingPanel(el) || isInertOrHiddenFloating(el)) continue;
       const r = readRect(el, vw, vh);
       if (!r) continue;
       const dirAttr = extractAttr(el, ['data-panel-group-direction', 'aria-orientation', 'data-split-divider']).toLowerCase();
@@ -956,6 +993,7 @@
 
     // Detect Orca v1.4.287 split group seams between adjacent [data-tab-group-body-id] / .pane[data-leaf-id]
     const splitBodies = safeQsa(doc, '[data-tab-group-body-id], [data-terminal-overlay-tab-id] .pane[data-leaf-id]')
+      .filter((el) => !isInsideFloatingPanel(el) && !isInertOrHiddenFloating(el))
       .map((el) => readRect(el, vw, vh))
       .filter((r) => r && r.width >= 80 && r.height >= 80);
     for (let i = 0; i < splitBodies.length; i += 1) {
@@ -1121,16 +1159,17 @@
 
     // --- 3.9 No-Block Exclusion Rects (Modals, Buttons, Active Caret) ---
     for (const el of safeQsa(doc, MODAL_EXCLUSION_SEL)) {
+      if (isInertOrHiddenFloating(el)) continue;
       const r = readRect(el, vw, vh);
       if (r && r.width >= 30 && r.height >= 24) {
         exclusions.push({ kind: 'modal', rect: { x: r.left, y: r.top, width: r.width, height: r.height } });
       }
     }
 
-    // Built-in Orca PetOverlay exclusion (avoid colliding with Orca's native pet if user enabled both)
+    // Built-in Orca PetOverlay exclusion (avoid colliding with Orca's native pet if user enabled both — supports DetectedSpriteFrame <canvas>, <img>, <svg>, and manifest SpriteFrame background-image div)
     for (const el of safeQsa(doc, 'div[aria-hidden="true"].fixed.z-40.pointer-events-none')) {
       if (!el || el.id === 'orca-prism-mascot-host' || el.id === 'orca-prism-bg-root') continue;
-      if (safeQs(el, 'canvas, img, svg')) {
+      if (safeQs(el, 'canvas, img, svg, [style*="background-image"], style')) {
         const r = readRect(el, vw, vh);
         if (r && r.width >= 16 && r.height >= 16) {
           exclusions.push({ kind: 'modal', rect: { x: r.left, y: r.top, width: r.width, height: r.height } });
@@ -1139,6 +1178,7 @@
     }
 
     for (const el of safeQsa(doc, BUTTON_EXCLUSION_SEL)) {
+      if (isInsideFloatingPanel(el) || isInertOrHiddenFloating(el)) continue;
       const r = readRect(el, vw, vh);
       if (r && r.width >= 10 && r.height >= 10) {
         exclusions.push({ kind: 'button', rect: { x: r.left, y: r.top, width: r.width, height: r.height } });

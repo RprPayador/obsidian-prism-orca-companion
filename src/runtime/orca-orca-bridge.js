@@ -1,4 +1,4 @@
-// Obsidian Prism Orca Companion — Verified Orca Desktop v1.4.287-v1.4.295 Live Data & Interaction Bridge
+// Obsidian Prism Orca Companion — Verified Orca Desktop v1.4.287-v1.4.299 Live Data & Interaction Bridge
 // Zero external dependencies. Dual Node (CommonJS module.exports) + Browser/Electron (window.__ORCA_PRISM_BRIDGE__).
 // Event-driven subscriptions ONLY (zero per-frame DOM polling). Never calls popout-gated revealAgent.
 (function (root) {
@@ -711,8 +711,9 @@
     websearch: 'browsing', web_search: 'browsing', google_web_search: 'browsing',
     search_web: 'browsing', browser_navigate: 'browsing', browser_click: 'browsing',
     browser_type: 'browsing', open_page: 'browsing',
-    // Planning
+    // Planning (incl. Orca v1.4.299 #58809 Antigravity update_steps & ACP plan task updates)
     enterplanmode: 'planning', exitplanmode: 'planning',
+    update_steps: 'planning', update_plan: 'planning', todowrite: 'planning',
     // Subagent delegation
     spawn_subagent: 'subagent', delegate_task: 'subagent',
     invoke_subagent: 'subagent', agent: 'subagent', task: 'subagent',
@@ -1999,6 +2000,17 @@
     if (!el) return false;
     if (el.isConnected === false) return false;
     if (el.isConnected === undefined && el.parentNode === null) return false;
+    // Orca v1.4.299 (#57500): closed floating workspace & inactive panes stay mounted with [inert] / aria-hidden="true"
+    let anc = el;
+    while (anc) {
+      if (isFn(anc.hasAttribute)) {
+        if (anc.hasAttribute('inert')) return false;
+        if (anc.hasAttribute('data-floating-terminal-panel') && anc.getAttribute('aria-hidden') === 'true') {
+          return false;
+        }
+      }
+      anc = anc.parentNode || anc.parentElement || null;
+    }
     if (!isFn(el.getBoundingClientRect)) return false;
     const r = safeTry(() => el.getBoundingClientRect());
     if (!r || r.width < 8 || r.height < 8) return false;
@@ -2237,9 +2249,10 @@
             el &&
             !findClosestAncestor(el, '[data-bot-sidebar-entry]') &&
             !findClosestAncestor(el, '[data-workspace-shell-content]') &&
+            !findClosestAncestor(el, '[data-floating-terminal-panel]') &&
             !findClosestAncestor(el, '[data-tab-group-strip-id]') &&
             !findClosestAncestor(el, '[data-tab-group-body-id]') &&
-            !(isFn(el.hasAttribute) && (el.hasAttribute('data-tab-group-strip-id') || el.hasAttribute('data-tab-group-body-id')))
+            !(isFn(el.hasAttribute) && (el.hasAttribute('data-tab-group-strip-id') || el.hasAttribute('data-tab-group-body-id') || el.hasAttribute('data-floating-terminal-panel')))
           );
         const pickSafe = (el) => (isNotBotOrWorkspace(el) ? el : null);
 

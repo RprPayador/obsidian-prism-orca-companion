@@ -7,7 +7,7 @@
 <p>
   <a href="package.json"><img src="https://img.shields.io/badge/version-v1.1.1-7c6cf6?style=flat-square" alt="Version v1.1.1" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-3b82f6?style=flat-square" alt="License GPL-3.0-or-later" /></a>
-  <img src="https://img.shields.io/badge/Orca_Desktop-v1.4.287_%E2%80%93_v1.4.297-10b981?style=flat-square" alt="Orca Desktop v1.4.287 to v1.4.297" />
+  <img src="https://img.shields.io/badge/Orca_Desktop-v1.4.287_%E2%80%93_v1.4.299-10b981?style=flat-square" alt="Orca Desktop v1.4.287 to v1.4.299" />
   <img src="https://img.shields.io/badge/platform-Windows_10_%2F_11-0ea5e9?style=flat-square" alt="Windows 10 and 11" />
   <img src="https://img.shields.io/badge/architecture-Zero--Patch_%C2%B7_Zero--Autostart-f59e0b?style=flat-square" alt="Zero-Patch and Zero-Autostart" />
 </p>
@@ -179,7 +179,7 @@ Everyday controls integrate natively into Orca Desktop — no terminal needed on
 
 - **OS**: Windows 10 / 11
 - **Node.js**: `>= 20.0.0` (**zero** third-party runtime or dev dependencies)
-- **Host App**: Orca Desktop (`v1.4.287 – v1.4.297`)
+- **Host App**: Orca Desktop (`v1.4.287 – v1.4.299`)
 
 ### 30-Second Setup
 
@@ -239,7 +239,7 @@ npm run uninstall:companion
 
 ## Verification & Project Layout
 
-Run the complete automated test suite (**148 tests** on Node's built-in `node:test` — covering security isolation, upstream asset SHA-256 fidelity, reversibility, performance fitness, Lotus Pond autonomous OffscreenCanvas WebGL2 rendering, non-pausing scroll/typing fluidity, seamless chat typography, cross-host light theme adaptation, terrain & passing physics, 4-tier stacking, bubble redaction, native controls, zero-autostart lifecycle, 3-line worker tethers, and Orca `v1.4.287–v1.4.297` compatibility):
+Run the complete automated test suite (**154 tests** on Node's built-in `node:test` — covering security isolation, upstream asset SHA-256 fidelity, reversibility, performance fitness, Lotus Pond autonomous OffscreenCanvas WebGL2 rendering, non-pausing scroll/typing fluidity, seamless chat typography, cross-host light theme adaptation, terrain & passing physics, 4-tier stacking, bubble redaction, native controls, zero-autostart lifecycle, 3-line worker tethers, and Orca `v1.4.287–v1.4.299` compatibility):
 
 ```bash
 npm run test:gates
