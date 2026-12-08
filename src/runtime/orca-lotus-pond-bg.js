@@ -63,8 +63,8 @@
       textB: [0.785, 0.865, 1.000],
       petalTip: [0.975, 0.620, 0.765],
       petalBase: [0.995, 0.935, 0.955],
-      cdTint: [0.855, 0.910, 0.995],
-      boat: [0.950, 0.970, 1.000],
+      cdTint: [0.935, 0.965, 1.000],
+      boat: [0.965, 0.980, 1.000],
       boatBounce: [0.175, 0.420, 0.935],
       stardust: [0.760, 0.915, 1.000],
       binBaseB: [0.055, 0.165, 0.810],
@@ -95,8 +95,8 @@
       textB: [0.905, 0.815, 0.665],
       petalTip: [0.960, 0.695, 0.655],
       petalBase: [0.992, 0.945, 0.895],
-      cdTint: [0.905, 0.875, 0.825],
-      boat: [0.955, 0.925, 0.870],
+      cdTint: [0.965, 0.935, 0.890],
+      boat: [0.970, 0.942, 0.895],
       boatBounce: [0.295, 0.355, 0.510],
       stardust: [0.965, 0.895, 0.745],
       binBaseB: [0.110, 0.155, 0.305],
@@ -127,8 +127,8 @@
       textB: [0.145, 0.345, 0.675],
       petalTip: [0.950, 0.575, 0.735],
       petalBase: [1.000, 0.962, 0.978],
-      cdTint: [0.895, 0.950, 1.000],
-      boat: [0.985, 0.992, 1.000],
+      cdTint: [0.935, 0.968, 1.000],
+      boat: [0.988, 0.994, 1.000],
       boatBounce: [0.315, 0.545, 0.855],
       stardust: [0.285, 0.635, 0.945],
       binBaseB: [0.505, 0.680, 0.920],
@@ -159,8 +159,8 @@
       textB: [0.185, 0.375, 0.325],
       petalTip: [0.940, 0.610, 0.675],
       petalBase: [0.998, 0.966, 0.946],
-      cdTint: [0.930, 0.952, 0.924],
-      boat: [0.992, 0.985, 0.955],
+      cdTint: [0.955, 0.970, 0.948],
+      boat: [0.992, 0.986, 0.960],
       boatBounce: [0.385, 0.565, 0.525],
       stardust: [0.320, 0.625, 0.565],
       binBaseB: [0.550, 0.690, 0.655],
@@ -812,141 +812,236 @@ vec2 evalKernelBusLayer(
   return vec2(clamp(glyphLum + railLum, 0.0, 1.0), pkt);
 }
 
-// Sculpted porcelain-pink lotus blossom nestled gently on the hero optical CD pad:
-// returns vec4(rgb, alpha)
-vec4 evalLotusBlossom(vec2 dPad, float padR, vec3 colBase, vec3 colTip) {
-  vec2 blP = (dPad - vec2(0.17 * padR, 0.14 * padR)) / max(0.001, padR * 0.56);
-  float blR = length(blP);
-  if (blR > 1.08) return vec4(0.0);
-
-  float blAng = atan(blP.y, blP.x);
-  // Outer ring: 6 sculpted pointed rose-blush petals with soft inter-petal fold depth
-  float pOutRaw = abs(cos(blAng * 3.0 + 0.24));
-  float pOutWave = pow(max(1e-4, pOutRaw), 0.66);
-  float pOutR = 0.22 + 0.76 * pOutWave;
-  float pOutMask = smoothstep(pOutR + 0.055, pOutR - 0.038, blR);
-  float petalCrease = smoothstep(0.05, 0.36, pOutRaw);
-
-  // Inner ring: 5 upright luminous porcelain-ivory-blush petals
-  float pInRaw = abs(cos(blAng * 2.5 + 1.08));
-  float pInWave = pow(max(1e-4, pInRaw), 0.70);
-  float pInR = 0.15 + 0.49 * pInWave;
-  float pInMask = smoothstep(pInR + 0.048, pInR - 0.036, blR);
-
-  // Luminous pale-gold lotus receptacle + stamen heart
-  float coreGlow = smoothstep(0.22, 0.045, blR);
-  float stamenRing = smoothstep(0.055, 0.012, abs(blR - 0.155)) * (0.55 + 0.45 * sin(blAng * 12.0));
-
-  float tipMix = smoothstep(0.24, 0.90, blR / max(0.18, pOutR));
-  vec3 outerCol = mix(colBase, colTip, tipMix) * mix(0.78, 1.08, petalCrease * 0.70 + pOutWave * 0.30);
-  vec3 innerCol = mix(vec3(1.0, 0.97, 0.98), colTip, smoothstep(0.20, 0.84, blR / max(0.14, pInR)) * 0.52) * mix(0.88, 1.05, pInRaw);
-  vec3 pearlCore = vec3(1.0, 0.92, 0.70);
-  vec3 stamenGold = vec3(0.99, 0.85, 0.48);
-
-  vec3 col = outerCol;
-  col = mix(col, innerCol, pInMask * 0.90);
-  col = mix(col, pearlCore, coreGlow * 0.82);
-  col = mix(col, stamenGold, stamenRing * 0.65);
-  float alpha = clamp(max(pOutMask * 0.94, pInMask * 0.97), 0.0, 0.97);
-  return vec4(col, alpha);
+// Analytical lanceolate / pointed teardrop lotus petal pointing along +x (q.x in [0, len]):
+// returns vec3(mask, longitudinal_t, vein_and_rim_sheen)
+vec3 evalLancePetal(vec2 q, float len, float halfW) {
+  float t = q.x / max(0.001, len);
+  if (t < -0.05 || t > 1.05) return vec3(0.0);
+  float tc = clamp(t, 0.0, 1.0);
+  // True botanical lanceolate taper: graceful waist near t=0.38 narrowing to a delicate pointed lotus tip at t=1.0
+  float wProf = pow(max(1e-4, sin(tc * 3.14159265)), 0.78) * mix(1.08, 0.56, tc * tc);
+  float curW = halfW * wProf;
+  float ay = abs(q.y);
+  float edgeSoft = max(0.014, halfW * 0.13);
+  float mask = smoothstep(curW + edgeSoft, curW - edgeSoft * 0.65, ay)
+             * smoothstep(-0.04, 0.06, t)
+             * smoothstep(1.03, 0.92, t);
+  if (mask <= 0.001) return vec3(0.0);
+  float yNorm = clamp(ay / max(0.004, curW), 0.0, 1.0);
+  float centerVein = exp(-yNorm * yNorm * 8.0) * smoothstep(0.06, 0.30, tc) * smoothstep(0.98, 0.64, tc);
+  float rimSheen = smoothstep(0.56, 0.96, yNorm) * smoothstep(0.14, 0.88, tc);
+  return vec3(mask, tc, centerVein * 0.38 + rimSheen * 0.62);
 }
 
-// Iridescent Optical CD-ROM Lily Pad (spindle hole, lily-pad notch, clamping ring, concentric micro-grooves,
-// radial holographic rainbow prism diffraction wedges, pulsing water-contact halo + optional lotus blossom)
+// Sculpted 3-Tier Pointed Porcelain Lotus Blossom nestled gently on the hero optical CD pad:
+//   Tier 1 (Outer): 8 slender pointed lanceolate petals radiating softly over the pearl disc
+//   Tier 2 (Mid):   6 staggered cupped pointed petals lifted upward with pearlescent rim catch-lights
+//   Tier 3 (Crown): 5 tightly cupped upright ivory-blush inner petals embracing a dreamy pearl-rose/ivory glow
+// returns vec4(rgb, alpha)
+vec4 evalLotusBlossom(vec2 dPad, float padR, vec3 colBase, vec3 colTip) {
+  vec2 blP = (dPad - vec2(0.17 * padR, 0.16 * padR)) / max(0.001, padR * 0.64);
+  if (dot(blP, blP) > 1.38) return vec4(0.0);
+
+  vec3 accCol = vec3(0.0);
+  float accA = 0.0;
+
+  vec3 roseDepth = mix(colTip, vec3(0.84, 0.44, 0.62), 0.48);
+  vec3 roseMid = mix(colTip, colBase, 0.36);
+  vec3 pearlTip = mix(colBase, vec3(1.00, 0.96, 0.98), 0.56);
+
+  // Tier 1: 8 slender outer pointed lanceolate petals
+  vec2 p1 = vec2(blP.x, blP.y * 1.12);
+  for (int k = 0; k < 8; k++) {
+    float ang = float(k) * 0.78539816 + 0.19;
+    float ca = cos(-ang);
+    float sa = sin(-ang);
+    vec2 q = vec2(p1.x * ca - p1.y * sa, p1.x * sa + p1.y * ca);
+    vec3 res = evalLancePetal(q - vec2(0.07, 0.0), 0.96, 0.215);
+    if (res.x > 0.001) {
+      float t = res.y;
+      float liftLight = 0.84 + 0.18 * sin(ang + 0.55);
+      vec3 pCol = mix(roseDepth, roseMid, smoothstep(0.0, 0.45, t));
+      pCol = mix(pCol, pearlTip, smoothstep(0.42, 0.94, t)) * liftLight;
+      pCol += vec3(1.00, 0.96, 0.98) * (res.z * 0.18);
+      float a = res.x * 0.90;
+      accCol = mix(accCol, pCol, a / max(0.001, accA + a * (1.0 - accA)));
+      accA = accA + a * (1.0 - accA);
+    }
+  }
+
+  // Soft chalice ambient-occlusion cast by Tier 2 onto Tier 1
+  vec2 p2 = blP - vec2(0.0, 0.075);
+  float aoMid = exp(-dot(p2, p2) / 0.24) * 0.22;
+  accCol *= (1.0 - aoMid * accA);
+
+  // Tier 2: 6 staggered cupped mid-ring pointed petals (lifted slightly upward for 3D chalice volume)
+  for (int k = 0; k < 6; k++) {
+    float ang = float(k) * 1.04719755 + 0.56;
+    float ca = cos(-ang);
+    float sa = sin(-ang);
+    vec2 q = vec2(p2.x * ca - p2.y * sa, p2.x * sa + p2.y * ca);
+    vec3 res = evalLancePetal(q - vec2(0.05, 0.0), 0.71, 0.195);
+    if (res.x > 0.001) {
+      float t = res.y;
+      float liftLight = 0.90 + 0.16 * sin(ang + 0.65);
+      vec3 pCol = mix(roseMid, colBase, smoothstep(0.10, 0.65, t));
+      pCol = mix(pCol, vec3(1.00, 0.97, 0.99), smoothstep(0.62, 0.98, t) * 0.68) * liftLight;
+      pCol += vec3(1.00, 0.98, 1.00) * (res.z * 0.24);
+      float a = res.x * 0.94;
+      accCol = mix(accCol, pCol, a);
+      accA = max(accA, a);
+    }
+  }
+
+  // Tier 3: 5 tightly cupped upright ivory-blush crown petals embracing a dreamy pearl-rose/ivory inner aura
+  vec2 p3 = blP - vec2(0.0, 0.135);
+  float innerShade = exp(-dot(p3, p3) / 0.095) * 0.16;
+  accCol *= (1.0 - innerShade * accA);
+
+  for (int k = 0; k < 5; k++) {
+    float ang = float(k) * 1.25663706 + 0.92;
+    float ca = cos(-ang);
+    float sa = sin(-ang);
+    vec2 q = vec2(p3.x * ca - p3.y * sa, p3.x * sa + p3.y * ca);
+    vec3 res = evalLancePetal(q - vec2(0.03, 0.0), 0.44, 0.145);
+    if (res.x > 0.001) {
+      float t = res.y;
+      vec3 pCol = mix(vec3(0.99, 0.80, 0.87), vec3(1.00, 0.97, 0.99), smoothstep(0.15, 0.86, t));
+      pCol += vec3(1.00, 0.99, 1.00) * (res.z * 0.20);
+      float a = res.x * 0.96;
+      accCol = mix(accCol, pCol, a);
+      accA = max(accA, a);
+    }
+  }
+
+  // Dreamy soft warm pearl-rose & ivory-gold inner chalice glow (zero hard flat yellow dot!)
+  float heartAura = exp(-dot(p3, p3) / 0.038);
+  vec3 auraCol = vec3(1.00, 0.95, 0.88);
+  accCol = mix(accCol, auraCol, clamp(heartAura * 0.56, 0.0, 0.56));
+  accA = clamp(max(accA, heartAura * 0.42), 0.0, 0.97);
+  return vec4(clamp(accCol, 0.0, 1.0), accA);
+}
+
+// Luminous Pearlescent Silver-Glass Optical CD-ROM Lily Pad (matching BSOD Lotus Boat optical soul:
+// soft pearlescent water bloom, feathered translucent glass rim, restrained pastel cyan/lilac/rose prism flares,
+// spindle hole, lily-pad V-notch, frosted clamping hub ring, concentric micro-grooves + sculpted 3-tier lotus)
 vec3 composeCdLotusPad(vec3 col, vec2 pw, vec4 pad, vec4 meta, vec2 swellGrad, float tSec, float amb) {
   vec2 d = pw - pad.xy;
   float R = pad.z;
-  float maxR = R * 1.62;
+  float maxR = R * 1.82;
   if (dot(d, d) > maxR * maxR) return col;
 
   float r = length(d);
   float rNorm = r / max(0.001, R);
 
-  // 1) Recessed soft submerged drop shadow slightly offset beneath the disc
-  vec2 dSh = d - (vec2(0.022, -0.028) + swellGrad * 0.045);
+  // 1) Gentle diffused submerged water shadow (softly offset — never a harsh dark sticker rim!)
+  vec2 dSh = d - (vec2(0.026, -0.032) + swellGrad * 0.045);
   float rShNorm = length(dSh) / max(0.001, R);
-  if (rShNorm < 1.12) {
+  if (rShNorm < 1.18) {
     float shAng = atan(dSh.y, dSh.x);
-    float shNotch = smoothstep(0.09, 0.16, abs(atan(sin(shAng - pad.w), cos(shAng - pad.w))));
-    float shMask = smoothstep(1.08, 0.88, rShNorm) * smoothstep(0.14, 0.21, rShNorm) * mix(1.0, shNotch, smoothstep(0.18, 0.30, rShNorm));
-    col *= (1.0 - shMask * (u_isLight > 0.5 ? 0.14 : 0.28) * amb);
+    float shNotch = smoothstep(0.08, 0.18, abs(atan(sin(shAng - pad.w), cos(shAng - pad.w))));
+    float shMask = smoothstep(1.16, 0.78, rShNorm) * smoothstep(0.14, 0.24, rShNorm) * mix(1.0, shNotch, smoothstep(0.18, 0.34, rShNorm));
+    col *= (1.0 - shMask * (u_isLight > 0.5 ? 0.08 : 0.15) * amb);
   }
 
-  // 2) Whisper-thin pulsing water-contact micro-halo rings around disc rim (M_Halo_GEO_CDLotus_*)
-  if (rNorm > 0.96 && rNorm < 1.56) {
-    float haloEnv = smoothstep(0.98, 1.06, rNorm) * smoothstep(1.56, 1.08, rNorm);
-    float hWave = sin((rNorm - 1.0) * 24.0 - tSec * 2.1 + meta.w * TAU_VAL);
-    float haloLine = smoothstep(0.84, 0.99, hWave) * haloEnv * amb;
+  // 2) Dreamy pearlescent water-glow outer bloom + whisper-thin pulsing water-contact micro-halo rings
+  if (rNorm > 0.78 && rNorm < 1.78) {
+    float bloomDist = max(0.0, rNorm - 0.92);
+    float outerBloom = exp(-bloomDist * bloomDist / 0.16) * smoothstep(1.78, 0.96, rNorm) * amb;
     if (u_isLight < 0.5) {
-      col += u_colSpark * (haloLine * 0.26);
+      col += mix(u_colSpark, u_colCdTint, 0.55) * (outerBloom * 0.32);
     } else {
-      col = mix(col, u_colRipple, clamp(haloLine * 0.30, 0.0, 0.26));
+      col = mix(col, vec3(1.0), clamp(outerBloom * 0.24, 0.0, 0.22));
+    }
+
+    if (rNorm > 0.96 && rNorm < 1.66) {
+      float haloEnv = smoothstep(0.98, 1.06, rNorm) * smoothstep(1.66, 1.08, rNorm);
+      float hWave = sin((rNorm - 1.0) * 23.0 - tSec * 2.0 + meta.w * TAU_VAL);
+      float haloLine = smoothstep(0.85, 0.99, hWave) * haloEnv * amb;
+      if (u_isLight < 0.5) {
+        col += mix(u_colSpark, u_colCdTint, 0.45) * (haloLine * 0.28);
+      } else {
+        col = mix(col, u_colRipple, clamp(haloLine * 0.24, 0.0, 0.22));
+      }
     }
   }
 
-  // 3) Optical CD-ROM disc silhouette with transparent center spindle hole & lily-pad V-notch cut
-  if (rNorm < 1.04) {
+  // 3) Luminous pearlescent polycarbonate disc with softly feathered edge, spindle hole & lily-pad V-notch
+  if (rNorm < 1.05) {
     float ang = atan(d.y, d.x);
     float notchDiff = abs(atan(sin(ang - pad.w), cos(ang - pad.w)));
-    float notchCut = smoothstep(0.095, 0.138, notchDiff);
-    float spindleMask = smoothstep(0.155, 0.178, rNorm);
-    float outerMask = smoothstep(1.015, 0.978, rNorm);
+    float notchCut = smoothstep(0.095, 0.145, notchDiff);
+    float spindleMask = smoothstep(0.155, 0.184, rNorm);
+    float outerMask = smoothstep(1.032, 0.946, rNorm);
     float discMask = outerMask * spindleMask * mix(1.0, notchCut, smoothstep(0.18, 0.28, rNorm));
 
     if (discMask > 0.001) {
-      // Inner frosted polycarbonate clamping hub ring (0.16..0.355) vs holographic data track surface (0.355..0.99)
-      float hubZone = smoothstep(0.365, 0.325, rNorm);
-      float clampBevel = smoothstep(0.022, 0.004, abs(rNorm - 0.350)) + smoothstep(0.022, 0.004, abs(rNorm - 0.182)) * 0.85;
-      float outerRim = smoothstep(0.915, 0.995, rNorm);
-      float grooves = 0.955 + 0.045 * sin(rNorm * 145.0) * (1.0 - hubZone);
+      // Frosted polycarbonate clamping hub ring (0.16..0.355) vs luminous pearlescent data track (0.355..0.99)
+      float hubZone = smoothstep(0.365, 0.320, rNorm);
+      float clampBevel = smoothstep(0.022, 0.004, abs(rNorm - 0.352)) + smoothstep(0.020, 0.004, abs(rNorm - 0.182)) * 0.78;
+      float outerRim = smoothstep(0.885, 0.985, rNorm);
+      float grooves = 0.968 + 0.032 * sin(rNorm * 155.0) * (1.0 - hubZone);
 
-      // Dual opposing fan-shaped butterfly diffraction lobes (refined pastel cyan / lilac / mint / silver-rose)
-      float diffAng = ang - meta.x - meta.z * 0.72 + (rNorm - 0.5) * 0.42;
-      float lobe = pow(max(1e-4, abs(cos(diffAng + 0.38))), 2.1);
-      float specArg = diffAng * 2.15 + rNorm * 2.55;
-      vec3 prismHue = 0.65 + 0.35 * cos(specArg + vec3(0.0, 2.08, 4.18));
+      // Restrained airy pastel prism diffraction (~48% less saturation than raw rainbow: ice-cyan, pearl-lavender, soft rose, pale mint)
+      float diffAng = ang - meta.x - meta.z * 0.65 + (rNorm - 0.5) * 0.36;
+      float lobe = pow(max(1e-4, abs(cos(diffAng + 0.42))), 2.35);
+      float specArg = diffAng * 1.95 + rNorm * 2.25;
+      float tSpec = fract(specArg / TAU_VAL);
+      vec3 pCyan = vec3(0.65, 0.90, 1.00);
+      vec3 pMint = vec3(0.76, 0.97, 0.93);
+      vec3 pLilac = vec3(0.87, 0.78, 1.00);
+      vec3 pRose = vec3(1.00, 0.80, 0.91);
+      vec3 pastelGrad = mix(pCyan, pMint, smoothstep(0.0, 0.26, tSpec));
+      pastelGrad = mix(pastelGrad, pLilac, smoothstep(0.26, 0.54, tSpec));
+      pastelGrad = mix(pastelGrad, pRose, smoothstep(0.54, 0.80, tSpec));
+      pastelGrad = mix(pastelGrad, pCyan, smoothstep(0.80, 1.00, tSpec));
 
-      // Subtle directional sheen across optical polycarbonate
-      float dirLight = clamp(0.55 + 0.45 * dot(normalize(d + vec2(1e-4)), normalize(vec2(-0.55, 0.84))), 0.0, 1.0);
-      vec3 dataCol = mix(u_colCdTint, prismHue, (0.20 + 0.56 * lobe) * (1.0 - hubZone * 0.72));
-      dataCol *= grooves * mix(0.88, 1.08, dirLight);
+      // High-key directional moonlight sheen across pearlescent polycarbonate
+      float dirLight = clamp(0.66 + 0.34 * dot(normalize(d + vec2(1e-4)), normalize(vec2(-0.55, 0.84))), 0.0, 1.0);
+      vec3 prismTarget = u_isLight > 0.5 ? mix(pastelGrad, u_colRipple, 0.16) : mix(u_colCdTint, pastelGrad, 0.72);
+      vec3 dataCol = mix(u_colCdTint, prismTarget, (0.20 + 0.54 * lobe) * (1.0 - hubZone * 0.80));
+      dataCol *= grooves * mix(0.92, 1.05, dirLight);
 
-      // Delicate translucent frosted hub & rim definition
-      vec3 hubCol = mix(u_colCdTint * 0.76, u_colSpark, 0.18);
-      vec3 cdCol = mix(dataCol, hubCol, hubZone * 0.68);
+      // Translucent frosted clamping hub & gossamer pearlescent rim (zero harsh dark outline!)
+      vec3 hubCol = u_isLight > 0.5 ? mix(u_colCdTint, u_colTextA, 0.16) : mix(u_colCdTint * 0.84, u_colSpark, 0.20);
+      vec3 cdCol = mix(dataCol, hubCol, hubZone * 0.62);
+
       if (u_isLight < 0.5) {
-        cdCol += u_colSpark * (clampBevel * 0.24 + outerRim * 0.22);
+        cdCol += mix(u_colCdTint, u_colSpark, 0.40) * (clampBevel * 0.16 + outerRim * 0.22 + lobe * 0.08);
+        float bodyAlpha = mix(0.74, 0.36, hubZone) * discMask * amb;
+        col = mix(col, clamp(cdCol, 0.0, 1.0), clamp(bodyAlpha, 0.0, 0.78));
+        // Dreamy silver-pearl surface highlight lifting dark-theme discs to luminous glass without washing out pastel prism
+        col += mix(u_colCdTint, pastelGrad, 0.36 * lobe) * ((0.075 + 0.095 * lobe + 0.09 * outerRim) * (1.0 - hubZone * 0.55) * discMask * amb);
       } else {
-        // Crisp translucent slate-cobalt/celadon rim bevel so light-theme CD discs never blow out white!
-        vec3 rimInk = mix(u_colTextA, u_colRipple, 0.45);
-        cdCol = mix(cdCol, rimInk, clamp(clampBevel * 0.36 + outerRim * 0.30, 0.0, 0.48));
+        // Frosted crystal-glass refraction on light themes with gossamer translucent rim definition
+        vec3 frostEdge = mix(u_colRipple, u_colTextA, 0.30);
+        cdCol = mix(cdCol, frostEdge, clamp(clampBevel * 0.22 + outerRim * 0.18, 0.0, 0.28));
+        float bodyAlpha = mix(0.68, 0.32, hubZone) * discMask * amb;
+        col = mix(col, clamp(cdCol, 0.0, 1.0), clamp(bodyAlpha, 0.0, 0.72));
       }
-
-      float bodyAlpha = mix(u_isLight > 0.5 ? 0.70 : 0.76, u_isLight > 0.5 ? 0.44 : 0.42, hubZone) * discMask * amb;
-      col = mix(col, clamp(cdCol, 0.0, 1.0), clamp(bodyAlpha, 0.0, 0.84));
     }
 
-    // 4) Optional sculpted porcelain-pink lotus blossom nestled gently on the hero CD pad
+    // 4) Sculpted 3-tier pointed porcelain lotus blossom nestled gently on the hero CD pad
     if (meta.y > 0.5) {
-      vec4 blSh = evalLotusBlossom(d - vec2(0.015, -0.020), R, u_colPetalBase, u_colPetalTip);
+      vec4 blSh = evalLotusBlossom(d - vec2(0.014, -0.018), R, u_colPetalBase, u_colPetalTip);
       if (blSh.a > 0.001) {
-        col *= (1.0 - blSh.a * 0.22 * amb);
+        col *= (1.0 - blSh.a * (u_isLight > 0.5 ? 0.12 : 0.18) * amb);
       }
       vec4 bl = evalLotusBlossom(d, R, u_colPetalBase, u_colPetalTip);
       if (bl.a > 0.001) {
-        col = mix(col, clamp(bl.rgb, 0.0, 1.0), clamp(bl.a * amb * 0.90, 0.0, 0.92));
+        col = mix(col, clamp(bl.rgb, 0.0, 1.0), clamp(bl.a * amb * 0.92, 0.0, 0.94));
       }
     }
   }
   return col;
 }
 
-// Minimalist Folded Porcelain-White Origami Paper Boat (GEO_OrigamiBoat tribute) + Fading V-Wake
+// Ethereal Translucent Folded Porcelain-White Origami Paper Boat (GEO_OrigamiBoat tribute) + Fading Kelvin V-Wake
 vec3 composeOrigamiBoat(vec3 col, vec2 pw, vec4 boat, vec4 meta, vec2 swellGrad, float amb) {
   if (meta.w < 0.5 || amb <= 0.02) return col;
   vec2 d = pw - boat.xy;
   float sc = boat.w;
-  float maxR = sc * 2.55;
+  float maxR = sc * 2.60;
   if (dot(d, d) > maxR * maxR) return col;
 
   float head = boat.z + meta.x * 0.14;
@@ -955,65 +1050,78 @@ vec3 composeOrigamiBoat(vec3 col, vec2 pw, vec4 boat, vec4 meta, vec2 swellGrad,
   vec2 lp = vec2(d.x * ca - d.y * sa, d.x * sa + d.y * ca) / max(0.001, sc);
 
   // 1) Whisper-thin fading Kelvin V-wake trailing behind the stern
-  if (lp.x < 0.26 && lp.x > -2.35 && abs(lp.y) < 1.15) {
-    float aft = 0.26 - lp.x;
+  if (lp.x < 0.28 && lp.x > -2.40 && abs(lp.y) < 1.18) {
+    float aft = 0.28 - lp.x;
     float armY = 0.13 + aft * 0.34;
     float wakeD = abs(abs(lp.y) - armY);
-    float wakeFade = smoothstep(0.0, 0.28, aft) * smoothstep(2.25, 0.22, aft);
-    float wakeLine = smoothstep(0.068, 0.012, wakeD) * wakeFade * (0.48 + 0.52 * meta.y) * amb;
+    float wakeInnerD = abs(abs(lp.y) - armY * 0.62);
+    float wakeFade = smoothstep(0.0, 0.30, aft) * smoothstep(2.30, 0.20, aft);
+    float wakeLine = (smoothstep(0.072, 0.012, wakeD) + smoothstep(0.055, 0.012, wakeInnerD) * 0.38)
+                   * wakeFade * (0.50 + 0.50 * meta.y) * amb;
     if (wakeLine > 0.001) {
       if (u_isLight < 0.5) {
-        col += u_colRipple * (wakeLine * 0.30);
+        col += mix(u_colRipple, u_colSpark, 0.35) * (wakeLine * 0.30);
       } else {
-        col = mix(col, u_colRipple, clamp(wakeLine * 0.34, 0.0, 0.28));
+        col = mix(col, u_colRipple, clamp(wakeLine * 0.32, 0.0, 0.26));
       }
     }
   }
 
-  // 2) Soft recessed submerged shadow beneath the floating origami hull
-  vec2 dSh = d - (vec2(0.020, -0.026) + swellGrad * 0.04);
+  // 2) Soft recessed submerged water shadow beneath the floating origami hull
+  vec2 dSh = d - (vec2(0.022, -0.028) + swellGrad * 0.04);
   vec2 lpSh = vec2(dSh.x * ca - dSh.y * sa, dSh.x * sa + dSh.y * ca) / max(0.001, sc);
-  if (abs(lpSh.x) < 0.70 && abs(lpSh.y) < 0.38) {
-    float shHalfW = 0.31 * smoothstep(0.66, 0.02, abs(lpSh.x));
-    float shMask = smoothstep(shHalfW + 0.06, shHalfW - 0.04, abs(lpSh.y)) * smoothstep(0.68, 0.50, abs(lpSh.x));
-    col *= (1.0 - shMask * (u_isLight > 0.5 ? 0.14 : 0.26) * amb);
+  if (abs(lpSh.x) < 0.74 && abs(lpSh.y) < 0.42) {
+    float shHalfW = 0.31 * smoothstep(0.70, 0.02, abs(lpSh.x));
+    float shMask = smoothstep(shHalfW + 0.09, shHalfW - 0.04, abs(lpSh.y)) * smoothstep(0.72, 0.48, abs(lpSh.x));
+    col *= (1.0 - shMask * (u_isLight > 0.5 ? 0.11 : 0.20) * amb);
   }
 
-  // 3) Minimalist folded paper diamond hull + central triangular origami sail
-  if (abs(lp.x) < 0.66 && abs(lp.y) < 0.44) {
+  // 3) Whisper-soft glowing water-contact rim + translucent porcelain diamond hull & triangular sail
+  if (abs(lp.x) < 0.74 && abs(lp.y) < 0.48) {
     float ax = abs(lp.x);
     float hullHalfW = 0.285 * smoothstep(0.62, 0.015, ax);
     float innerHalfW = 0.130 * smoothstep(0.45, 0.015, ax);
-    float hullMask = smoothstep(hullHalfW + 0.020, hullHalfW - 0.012, abs(lp.y)) * smoothstep(0.63, 0.54, ax);
 
-    if (hullMask > 0.001) {
-      float inCockpit = smoothstep(innerHalfW + 0.014, innerHalfW - 0.010, abs(lp.y));
-      float sideShade = smoothstep(-0.04, 0.05, lp.y);
-      vec3 litPaper = u_colBoat * 1.03;
-      vec3 bouncePaper = mix(u_colBoat, u_colBoatBounce, u_isLight > 0.5 ? 0.34 : 0.42);
-      vec3 troughPaper = mix(u_colBoat, u_colBoatBounce, u_isLight > 0.5 ? 0.52 : 0.60);
-      vec3 hullCol = mix(bouncePaper, litPaper, sideShade);
-      hullCol = mix(hullCol, troughPaper, inCockpit * 0.78);
-      // Subtle paper edge crease for clean silhouette on light themes
-      float hullEdge = smoothstep(hullHalfW - 0.036, hullHalfW, abs(lp.y));
-      if (u_isLight > 0.5) {
-        hullCol = mix(hullCol, u_colBoatBounce, hullEdge * 0.42);
+    // Delicate glowing waterline contact meniscus aura so the boat seats organically IN the water
+    float contactAura = smoothstep(hullHalfW + 0.11, hullHalfW - 0.015, abs(lp.y))
+                      * smoothstep(0.73, 0.46, ax) * amb;
+    if (contactAura > 0.001) {
+      if (u_isLight < 0.5) {
+        col += mix(u_colSpark, u_colBoat, 0.40) * (contactAura * 0.18);
+      } else {
+        col = mix(col, vec3(1.0), clamp(contactAura * 0.20, 0.0, 0.18));
       }
-      col = mix(col, clamp(hullCol, 0.0, 1.0), clamp(hullMask * amb * 0.88, 0.0, 0.90));
     }
 
-    // Central folded triangular sail rising subtly above the hull
+    float hullMask = smoothstep(hullHalfW + 0.028, hullHalfW - 0.016, abs(lp.y)) * smoothstep(0.64, 0.52, ax);
+    if (hullMask > 0.001) {
+      float inCockpit = smoothstep(innerHalfW + 0.018, innerHalfW - 0.012, abs(lp.y));
+      float sideShade = smoothstep(-0.05, 0.06, lp.y);
+      float waterlineTint = smoothstep(hullHalfW * 0.45, hullHalfW, abs(lp.y));
+      vec3 litPaper = mix(u_colBoat, vec3(1.0), 0.18);
+      vec3 bouncePaper = mix(u_colBoat, u_colBoatBounce, u_isLight > 0.5 ? 0.34 : 0.44);
+      vec3 troughPaper = mix(u_colBoat, u_colBoatBounce, u_isLight > 0.5 ? 0.50 : 0.58);
+      vec3 hullCol = mix(bouncePaper, litPaper, sideShade);
+      hullCol = mix(hullCol, troughPaper, inCockpit * 0.74);
+      hullCol = mix(hullCol, u_colBoatBounce, waterlineTint * (u_isLight > 0.5 ? 0.34 : 0.22));
+      col = mix(col, clamp(hullCol, 0.0, 1.0), clamp(hullMask * amb * 0.84, 0.0, 0.86));
+    }
+
+    // Central translucent folded porcelain triangular sail rising softly above the hull
     vec2 sp = vec2(lp.x, lp.y + 0.035);
     float sailMaxY = 0.34 * max(0.0, 1.0 - abs(sp.x) / 0.245);
-    float sailMask = smoothstep(-0.022, 0.014, sp.y) * smoothstep(sailMaxY + 0.018, sailMaxY - 0.012, sp.y) * smoothstep(0.255, 0.225, abs(sp.x));
+    float sailMask = smoothstep(-0.026, 0.018, sp.y)
+                   * smoothstep(sailMaxY + 0.024, sailMaxY - 0.014, sp.y)
+                   * smoothstep(0.260, 0.220, abs(sp.x));
     if (sailMask > 0.001) {
-      float foldSide = smoothstep(-0.012, 0.012, sp.x);
-      vec3 sailRight = u_colBoat * 1.05;
-      vec3 sailLeft = mix(u_colBoat, u_colBoatBounce, u_isLight > 0.5 ? 0.38 : 0.35);
+      float foldSide = smoothstep(-0.016, 0.016, sp.x);
+      float tipGlow = smoothstep(0.05, 0.32, sp.y);
+      vec3 sailRight = mix(u_colBoat, vec3(1.0), 0.22 * tipGlow + 0.08);
+      vec3 sailLeft = mix(u_colBoat, u_colBoatBounce, u_isLight > 0.5 ? 0.35 : 0.34);
       vec3 sailCol = mix(sailLeft, sailRight, foldSide);
-      float ridgeLine = smoothstep(0.020, 0.003, abs(sp.x));
-      sailCol = mix(sailCol, u_colBoatBounce, ridgeLine * (u_isLight > 0.5 ? 0.40 : 0.18));
-      col = mix(col, clamp(sailCol, 0.0, 1.0), clamp(sailMask * amb * 0.92, 0.0, 0.94));
+      float ridgeLine = smoothstep(0.022, 0.003, abs(sp.x));
+      sailCol = mix(sailCol, u_isLight > 0.5 ? u_colBoatBounce : vec3(1.0), ridgeLine * (u_isLight > 0.5 ? 0.32 : 0.16));
+      col = mix(col, clamp(sailCol, 0.0, 1.0), clamp(sailMask * amb * 0.86, 0.0, 0.88));
     }
   }
   return col;
@@ -1386,19 +1494,19 @@ void main() {
       ripples.push({ x: 0, y: 0, age: 99, strength: 0, source: 'none' });
     }
 
-    // 3 Tastefully placed peripheral Iridescent Optical CD-ROM Lily Pads — all in 100% open water (0 BSOD overlap!)
+    // 3 Peripheral Pearlescent Optical CD-ROM Lily Pads — tucked into calm outer margins (0 center clutter, 0 BSOD overlap!)
     const cdPads = [
-      { bx: -0.76, by: -0.46, x: -0.76, y: -0.46, radius: 0.146, notchAngle: 0.62, hasLotus: 1, diffractPhase: 0.40, rockTilt: 0, rockVel: 0, pulsePhase: 0.0, driftSeed: 0.5 },
-      { bx: 0.76, by: 0.28, x: 0.76, y: 0.28, radius: 0.118, notchAngle: -2.35, hasLotus: 0, diffractPhase: 2.15, rockTilt: 0, rockVel: 0, pulsePhase: 0.37, driftSeed: 2.3 },
-      { bx: 0.66, by: -0.58, x: 0.66, y: -0.58, radius: 0.096, notchAngle: 2.48, hasLotus: 0, diffractPhase: 4.10, rockTilt: 0, rockVel: 0, pulsePhase: 0.71, driftSeed: 4.1 },
+      { bx: -0.92, by: -0.38, x: -0.92, y: -0.38, radius: 0.148, notchAngle: 0.62, hasLotus: 1, diffractPhase: 0.40, rockTilt: 0, rockVel: 0, pulsePhase: 0.0, driftSeed: 0.5 },
+      { bx: 0.86, by: 0.22, x: 0.86, y: 0.22, radius: 0.116, notchAngle: -2.35, hasLotus: 0, diffractPhase: 2.15, rockTilt: 0, rockVel: 0, pulsePhase: 0.37, driftSeed: 2.3 },
+      { bx: 0.80, by: -0.62, x: 0.80, y: -0.62, radius: 0.094, notchAngle: 2.48, hasLotus: 0, diffractPhase: 4.10, rockTilt: 0, rockVel: 0, pulsePhase: 0.71, driftSeed: 4.1 },
     ];
 
-    // 1 Lone Minimalist Porcelain Origami Paper Boat drifting serenely along the upper-left peripheral sanctuary
+    // 1 Lone Ethereal Porcelain Origami Paper Boat drifting serenely along the upper-left peripheral sanctuary
     const boat = {
-      bx: -0.78,
-      by: 0.48,
-      x: -0.78,
-      y: 0.48,
+      bx: -0.88,
+      by: 0.56,
+      x: -0.88,
+      y: 0.56,
       heading: -0.44,
       scale: 0.175,
       rockTilt: 0,
@@ -2050,57 +2158,83 @@ void main() {
             ctx2d.save();
             ctx2d.translate(cx, cy);
             if (isFn(ctx2d.scale)) ctx2d.scale(1, 1 / PERSPECTIVE_Y);
-            // Soft water-contact halo
-            ctx2d.strokeStyle = rgbCss(pal.spark, 0.22 * amb);
+            // Soft pearlescent water-glow bloom + pulsing contact halo
+            if (isFn(ctx2d.createRadialGradient)) {
+              const bgBloom = ctx2d.createRadialGradient(0, 0, rad * 0.72, 0, 0, rad * 1.55);
+              bgBloom.addColorStop(0, rgbCss(pal.cdTint, (pal.isLight > 0.5 ? 0.24 : 0.34) * amb));
+              bgBloom.addColorStop(1, rgbCss(pal.cdTint, 0));
+              ctx2d.fillStyle = bgBloom;
+              ctx2d.beginPath();
+              ctx2d.arc(0, 0, rad * 1.55, 0, TAU);
+              ctx2d.fill();
+            }
+            ctx2d.strokeStyle = rgbCss(pal.spark, 0.24 * amb);
             ctx2d.lineWidth = max(0.8, 1.0 * dpr);
             ctx2d.beginPath();
             ctx2d.arc(0, 0, rad * (1.16 + 0.06 * sin(tSec * 2.0 + pad.pulsePhase * TAU)), 0, TAU);
             ctx2d.stroke();
-            // Disc with lily notch & spindle hole
-            ctx2d.fillStyle = rgbCss(pal.cdTint, 0.66 * amb);
+            // Luminous translucent pearlescent disc with lily notch & spindle hole
+            ctx2d.fillStyle = rgbCss(pal.cdTint, (pal.isLight > 0.5 ? 0.66 : 0.74) * amb);
             ctx2d.beginPath();
             ctx2d.arc(0, 0, rad, pad.notchAngle + 0.14, pad.notchAngle + TAU - 0.14);
             ctx2d.lineTo(0, 0);
             ctx2d.closePath();
             ctx2d.fill();
-            // Subtle iridescent rainbow arc flare
-            ctx2d.strokeStyle = rgbCss(pal.binCometA, 0.45 * amb);
+            // Restrained pastel prism flares (ice-cyan + pearl-lavender, never neon rainbow!)
+            ctx2d.strokeStyle = `rgba(190, 236, 255, ${0.34 * amb})`;
             ctx2d.lineWidth = max(2, rad * 0.24);
             ctx2d.beginPath();
-            ctx2d.arc(0, 0, rad * 0.68, pad.diffractPhase, pad.diffractPhase + 0.72);
+            ctx2d.arc(0, 0, rad * 0.66, pad.diffractPhase, pad.diffractPhase + 0.68);
             ctx2d.stroke();
-            // Center spindle hole cutout ring
-            ctx2d.fillStyle = rgbCss(pal.mid, 0.92);
+            ctx2d.strokeStyle = `rgba(235, 216, 255, ${0.26 * amb})`;
+            ctx2d.beginPath();
+            ctx2d.arc(0, 0, rad * 0.66, pad.diffractPhase + PI, pad.diffractPhase + PI + 0.68);
+            ctx2d.stroke();
+            // Center spindle hole cutout & delicate frosted clamping ring
+            ctx2d.fillStyle = rgbCss(pal.mid, 0.90);
             ctx2d.beginPath();
             ctx2d.arc(0, 0, rad * 0.16, 0, TAU);
             ctx2d.fill();
-            ctx2d.strokeStyle = rgbCss(pal.textA, pal.isLight > 0.5 ? 0.45 : 0.28);
-            ctx2d.lineWidth = max(1, 1.2 * dpr);
+            ctx2d.strokeStyle = rgbCss(pal.isLight > 0.5 ? pal.ripple : pal.spark, pal.isLight > 0.5 ? 0.24 : 0.22);
+            ctx2d.lineWidth = max(0.9, 1.0 * dpr);
             ctx2d.beginPath();
             ctx2d.arc(0, 0, rad, 0, TAU);
             ctx2d.stroke();
-            // Porcelain lotus blossom on hero pad
+            // Sculpted 3-tier pointed porcelain lotus blossom on hero pad (8 outer + 6 mid + 5 inner)
             if (pad.hasLotus) {
-              ctx2d.fillStyle = rgbCss(pal.petalTip, 0.88 * amb);
-              for (let p = 0; p < 6; p += 1) {
-                const a = (p / 6) * TAU + 0.25;
-                ctx2d.save();
-                ctx2d.translate(rad * 0.16, -rad * 0.14);
-                ctx2d.rotate(a);
+              const drawPointedRing = (count, offsetY, pLen, pW, rotOff, fillCss) => {
+                ctx2d.fillStyle = fillCss;
+                for (let p = 0; p < count; p += 1) {
+                  const a = (p / count) * TAU + rotOff;
+                  ctx2d.save();
+                  ctx2d.translate(rad * 0.17, -rad * (0.16 + offsetY));
+                  ctx2d.rotate(a);
+                  ctx2d.beginPath();
+                  ctx2d.moveTo(rad * 0.04, 0);
+                  if (isFn(ctx2d.quadraticCurveTo)) {
+                    ctx2d.quadraticCurveTo(pLen * 0.45, -pW, pLen, 0);
+                    ctx2d.quadraticCurveTo(pLen * 0.45, pW, rad * 0.04, 0);
+                  } else {
+                    ctx2d.lineTo(pLen, 0);
+                    ctx2d.lineTo(pLen * 0.45, pW);
+                  }
+                  ctx2d.closePath();
+                  ctx2d.fill();
+                  ctx2d.restore();
+                }
+              };
+              drawPointedRing(8, 0.0, rad * 0.58, rad * 0.14, 0.19, rgbCss(pal.petalTip, 0.88 * amb));
+              drawPointedRing(6, 0.05, rad * 0.43, rad * 0.12, 0.56, rgbCss(pal.petalBase, 0.92 * amb));
+              drawPointedRing(5, 0.09, rad * 0.27, rad * 0.09, 0.92, `rgba(255, 245, 250, ${0.95 * amb})`);
+              if (isFn(ctx2d.createRadialGradient)) {
+                const heartG = ctx2d.createRadialGradient(rad * 0.17, -rad * 0.25, 0, rad * 0.17, -rad * 0.25, rad * 0.15);
+                heartG.addColorStop(0, `rgba(255, 242, 224, ${0.72 * amb})`);
+                heartG.addColorStop(1, 'rgba(255, 242, 224, 0)');
+                ctx2d.fillStyle = heartG;
                 ctx2d.beginPath();
-                if (isFn(ctx2d.ellipse)) ctx2d.ellipse(rad * 0.20, 0, rad * 0.22, rad * 0.09, 0, 0, TAU);
-                else ctx2d.arc(rad * 0.18, 0, rad * 0.12, 0, TAU);
+                ctx2d.arc(rad * 0.17, -rad * 0.25, rad * 0.15, 0, TAU);
                 ctx2d.fill();
-                ctx2d.restore();
               }
-              ctx2d.fillStyle = rgbCss(pal.petalBase, 0.94 * amb);
-              ctx2d.beginPath();
-              ctx2d.arc(rad * 0.16, -rad * 0.14, rad * 0.12, 0, TAU);
-              ctx2d.fill();
-              ctx2d.fillStyle = `rgba(255, 224, 132, ${0.88 * amb})`;
-              ctx2d.beginPath();
-              ctx2d.arc(rad * 0.16, -rad * 0.14, rad * 0.055, 0, TAU);
-              ctx2d.fill();
             }
             ctx2d.restore();
           }
