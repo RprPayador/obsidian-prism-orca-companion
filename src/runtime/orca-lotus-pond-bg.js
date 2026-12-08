@@ -1,16 +1,19 @@
-// Obsidian Prism — "Lotus Pond" Flowing Water Background Engine (Stage 4: Pass 5.3/6 Deep Kernel Bitstream Buses)
-// Pure zero-dependency WebGL2 / WebGL1 single-pass GLSL shader + graceful Canvas2D fallback.
+// Obsidian Prism — "Lotus Pond" Flowing Water Background Engine (Stage 5: Zero-Clash BSOD & Authentic Motifs)
+// Pure zero-dependency WebGL2 / WebGL1 single-pass GLSL ES 1.00 shader + graceful Canvas2D fallback.
 // Optical Z-Stacking Order (bottom -> top):
 //   1) Oblique-perspective elliptical deep-water pool gradient with restful negative-space corners
-//   2) 2-Layer Deep Submerged Kernel Bitstream Buses (Layer B abyssal micro-matrix + Layer A counter-angled
-//      0/1 & 0x...: buses, hardware bus rails, asynchronous gliding ice-cyan comet packets, liquid current corridors)
-//   3) Mid-water C1 Snell-refracted diagonal monospace BSOD floor text with caustic-stroke sparkles
-//   4) Deep-water diffused + refracted curved fish silhouettes beneath caustics (swerve & trail wake micro-ripples)
-//   5) Strictly single-layer smooth Voronoi (F1 - Smooth F1) rounded pebble caustic web with vein-only meniscus union
-//   6) Organically swell-warped, broken-arc hairline concentric ripples with tapered ink-wash endpoints
-//   7) Tight silky liquid-ribbon wave-slope specular sheen (zero fuzzy oval fog blobs)
-//   8) Sculpted translucent floating lotus petals, breathing water motes, and a peripheral gossamer dragonfly
-// Zero innerHTML writes. 100% clean GL/DOM/timer resource disposal with zero leaks.
+//   2) 2-Layer Micro-Fine Deep Submerged Kernel Bitstream Buses (Layer B abyssal micro-matrix + Layer A counter-angled
+//      0/1 & 0x...: buses, hardware bus rails, gliding ice-cyan comets, liquid current corridors) optically ducked
+//      beneath surface BSOD zones via u_textTex.g pre-baked exclusion halo (zero letter-on-letter overlap!)
+//   3) Sparse, airy mid-water C1 Snell-refracted diagonal BSOD display inscriptions (~65-70% open breathing water!)
+//   4) Strictly single-layer smooth Voronoi (F1 - Smooth F1) rounded pebble caustic web + vein-only meniscus union
+//   5) Organically swell-warped broken-arc hairline concentric ripples + tight silky liquid-ribbon wave-crest shimmer
+//   6) Authentic Y2K/Dreamcore peripheral BSOD Lotus Boat motifs:
+//      - 2-3 Iridescent Optical CD-ROM Lily Pads (spindle hole, lily notch, micro-grooves, prism wedges, contact halo,
+//        with a sculpted porcelain-pink lotus blossom nestled on the hero pad)
+//      - 1 Lone Minimalist Folded Porcelain Origami Paper Boat with subtle V-wake & ripple rocking
+//      - Sculpted rose-blush drifting lotus petals & O(1) procedural outer-perimeter twilight stardust pinpoints
+// Zero dragonfly, zero fish, zero innerHTML writes, 100% clean GL/DOM/timer resource disposal with zero leaks.
 (function (root) {
   'use strict';
   const G = root || (typeof globalThis !== 'undefined' ? globalThis : window);
@@ -21,13 +24,13 @@
   const TAU = PI * 2;
 
   const MAX_RIPPLES = 8;
-  const MAX_FISH = 5;
-  const MAX_PETALS = 3;
-  const MAX_MOTES = 7;
+  const MAX_CD_PADS = 3;
+  const MAX_PETALS = 4;
+  const STARDUST_COUNT = 28;
   const WAVE_LOOP_SEC = 8.0; // Calm 8.0s periodic wave rhythm
   const PERSPECTIVE_Y = 1.15; // Gentle oblique overhead pond perspective foreshortening
 
-  // Exact 4-frequency traveling swells (irrational angular spacing, calm organic ocean-pond breath)
+  // Exact 4-frequency traveling swells (irrational angular spacing, calm organic pond breath)
   const WAVE_SWELLS = Object.freeze([
     Object.freeze({ dx: 0.882948, dy: 0.469472, k: 2.40, cyc: 2.0, amp: 0.0175 }),
     Object.freeze({ dx: 0.615661, dy: -0.788011, k: 3.70, cyc: 3.0, amp: 0.0105 }),
@@ -35,26 +38,18 @@
     Object.freeze({ dx: -0.766044, dy: -0.642788, k: 7.60, cyc: 5.0, amp: 0.0042 }),
   ]);
 
-  // Evocative BSOD & serene kernel-pond monospace floor snippets (strictly generic, zero personal info)
+  // Sparse, iconic BSOD water inscriptions (generous airy breathing space, strictly generic, zero personal info)
   const POND_TEXT_SNIPPETS = Object.freeze([
-    'A problem has been detected and the pond has paused to preserve calm.',
-    'The reflection seems to be guided by the following module: LOTUSWAVE.SYS',
+    '*** STOP: 0x00000050 (0xFD3094C2, 0x00000001)',
     'PAGE_FAULT_IN_NONPAGED_AREA',
-    'If this is the first time you have seen this quiet tide, let the ripples settle.',
-    'If this surface shimmers again, follow these steps:',
-    'Check to make sure every surface wave and caustic lens is smoothly aligned.',
-    'Disable harsh glare options such as noise or visual clutter.',
+    'If quietude continues, let the ripples settle.',
+    '*** SPCMDCON.SYS - Address FBFE7617 base at FBFE5000',
     'Checking memory channels across deep sapphire waters...',
-    'Technical information:',
-    '*** STOP: 0x00000050 (0xFD3094C2, 0x00000001, 0xF8BFE617, 0x00000000)',
-    '*** SPCMDCON.SYS - Address FBFE7617 base at FBFE5000, DateStamp 3d6dd67c',
-    'Begin gentle resonance of fluid memory: 0x0000007E (0xC0000005, 0xF8BFE617)',
-    'If quietude continues, drift softly along the midnight horizon.',
   ]);
 
-  // Four refined IDE-grade water personalities (distinct poetic mood, crystal legibility)
+  // Four refined IDE-grade water personalities calibrated for zero-clash depth & 100% UI legibility
   const PALETTES = Object.freeze({
-    // 1) Classic BSOD Electric Cobalt-Ultramarine Night Pond (deep restful midnight corners, electric sapphire heart)
+    // 1) Classic BSOD Electric Cobalt-Ultramarine Night Pond (hero match to BSOD Lotus Boat showreel)
     'obsidian-dark': Object.freeze({
       isLight: 0.0,
       corner: [0.008, 0.014, 0.104],
@@ -64,30 +59,29 @@
       causticB: [0.245, 0.525, 0.990],
       ripple: [0.340, 0.675, 1.000],
       spark: [0.640, 0.875, 1.000],
-      textA: [0.350, 0.485, 0.900],
-      textB: [0.715, 0.815, 1.000],
-      fishA: [0.135, 0.440, 0.945],
-      fishB: [0.068, 0.225, 0.690],
-      petalTip: [0.975, 0.720, 0.840],
-      petalBase: [0.995, 0.950, 0.968],
-      mote: [0.720, 0.915, 1.000],
-      dragonfly: [0.780, 0.855, 1.000],
-      binBaseB: [0.058, 0.178, 0.845],
-      binCometB: [0.148, 0.385, 0.990],
-      binBaseA: [0.072, 0.245, 0.895],
-      binCometA: [0.355, 0.810, 1.000],
-      binGainB: 0.31,
-      binGainA: 0.50,
-      binCometGlow: 0.24,
-      causticGain: 0.58,
-      textGain: 0.30,
+      textA: [0.420, 0.560, 0.940],
+      textB: [0.785, 0.865, 1.000],
+      petalTip: [0.975, 0.620, 0.765],
+      petalBase: [0.995, 0.935, 0.955],
+      cdTint: [0.855, 0.910, 0.995],
+      boat: [0.950, 0.970, 1.000],
+      boatBounce: [0.175, 0.420, 0.935],
+      stardust: [0.760, 0.915, 1.000],
+      binBaseB: [0.055, 0.165, 0.810],
+      binCometB: [0.130, 0.345, 0.965],
+      binBaseA: [0.088, 0.275, 0.915],
+      binCometA: [0.365, 0.835, 1.000],
+      binGainB: 0.11,
+      binGainA: 0.36,
+      binCometGlow: 0.14,
+      causticGain: 0.56,
+      textGain: 0.36,
       rippleGain: 0.34,
-      fishAlpha: 0.30,
-      petalAlpha: 0.62,
-      moteGain: 0.50,
+      petalAlpha: 0.76,
+      stardustGain: 0.78,
       cssBg: '#02051b',
     }),
-    // 2) Moonlit Ink-Indigo & Warm Amber Pond (deep nocturnal indigo-charcoal basin + silver/warm-amber moonlight caustics)
+    // 2) Moonlit Ink-Indigo & Champagne-Pearl Pond
     'warm-dark': Object.freeze({
       isLight: 0.0,
       corner: [0.026, 0.032, 0.064],
@@ -97,30 +91,29 @@
       causticB: [0.785, 0.585, 0.375],
       ripple: [0.855, 0.735, 0.560],
       spark: [0.985, 0.895, 0.715],
-      textA: [0.525, 0.540, 0.590],
-      textB: [0.850, 0.760, 0.615],
-      fishA: [0.240, 0.345, 0.485],
-      fishB: [0.455, 0.355, 0.270],
-      petalTip: [0.965, 0.745, 0.680],
-      petalBase: [0.990, 0.945, 0.900],
-      mote: [0.995, 0.865, 0.590],
-      dragonfly: [0.925, 0.870, 0.775],
-      binBaseB: [0.108, 0.155, 0.315],
-      binCometB: [0.225, 0.325, 0.505],
-      binBaseA: [0.225, 0.335, 0.505],
-      binCometA: [0.705, 0.855, 0.935],
-      binGainB: 0.26,
-      binGainA: 0.42,
-      binCometGlow: 0.15,
-      causticGain: 0.56,
-      textGain: 0.28,
+      textA: [0.625, 0.595, 0.545],
+      textB: [0.905, 0.815, 0.665],
+      petalTip: [0.960, 0.695, 0.655],
+      petalBase: [0.992, 0.945, 0.895],
+      cdTint: [0.905, 0.875, 0.825],
+      boat: [0.955, 0.925, 0.870],
+      boatBounce: [0.295, 0.355, 0.510],
+      stardust: [0.965, 0.895, 0.745],
+      binBaseB: [0.110, 0.155, 0.305],
+      binCometB: [0.225, 0.315, 0.485],
+      binBaseA: [0.235, 0.345, 0.515],
+      binCometA: [0.720, 0.865, 0.940],
+      binGainB: 0.09,
+      binGainA: 0.31,
+      binCometGlow: 0.12,
+      causticGain: 0.54,
+      textGain: 0.34,
       rippleGain: 0.32,
-      fishAlpha: 0.28,
-      petalAlpha: 0.58,
-      moteGain: 0.46,
+      petalAlpha: 0.72,
+      stardustGain: 0.72,
       cssBg: '#07080f',
     }),
-    // 3) Sunlit Crystal Azure Lotus Pond (pure spring-water sky azure + crisp luminous sunlit caustic veins, zero grey)
+    // 3) Sunlit Crystal Azure Porcelain Pool (clean sky-cobalt depth, zero white blowout)
     'crystal-light': Object.freeze({
       isLight: 1.0,
       corner: [0.916, 0.954, 0.992],
@@ -130,30 +123,29 @@
       causticB: [0.995, 1.000, 1.000],
       ripple: [0.175, 0.485, 0.865],
       spark: [1.000, 1.000, 1.000],
-      textA: [0.285, 0.465, 0.755],
-      textB: [0.165, 0.360, 0.685],
-      fishA: [0.170, 0.445, 0.835],
-      fishB: [0.275, 0.540, 0.865],
-      petalTip: [0.960, 0.625, 0.755],
-      petalBase: [1.000, 0.965, 0.978],
-      mote: [1.000, 0.990, 0.945],
-      dragonfly: [0.420, 0.535, 0.910],
-      binBaseB: [0.495, 0.675, 0.915],
-      binCometB: [0.320, 0.580, 0.905],
-      binBaseA: [0.240, 0.515, 0.875],
-      binCometA: [0.055, 0.610, 0.855],
-      binGainB: 0.17,
-      binGainA: 0.32,
-      binCometGlow: 0.15,
-      causticGain: 0.92,
-      textGain: 0.28,
+      textA: [0.265, 0.455, 0.755],
+      textB: [0.145, 0.345, 0.675],
+      petalTip: [0.950, 0.575, 0.735],
+      petalBase: [1.000, 0.962, 0.978],
+      cdTint: [0.895, 0.950, 1.000],
+      boat: [0.985, 0.992, 1.000],
+      boatBounce: [0.315, 0.545, 0.855],
+      stardust: [0.285, 0.635, 0.945],
+      binBaseB: [0.505, 0.680, 0.920],
+      binCometB: [0.305, 0.580, 0.905],
+      binBaseA: [0.220, 0.505, 0.865],
+      binCometA: [0.050, 0.625, 0.860],
+      binGainB: 0.08,
+      binGainA: 0.25,
+      binCometGlow: 0.10,
+      causticGain: 0.90,
+      textGain: 0.34,
       rippleGain: 0.38,
-      fishAlpha: 0.21,
-      petalAlpha: 0.74,
-      moteGain: 0.40,
+      petalAlpha: 0.80,
+      stardustGain: 0.58,
       cssBg: '#ebf4fd',
     }),
-    // 4) Morning Celadon Porcelain Pond (warm rice-paper ivory corners + refined Song-celadon water-jade caustics & warm sun glint)
+    // 4) Morning Mist Celadon Porcelain Pool (warm rice-paper edges + jade-slate clarity)
     'alabaster-light': Object.freeze({
       isLight: 1.0,
       corner: [0.952, 0.942, 0.908],
@@ -163,27 +155,26 @@
       causticB: [1.000, 0.992, 0.952],
       ripple: [0.185, 0.495, 0.440],
       spark: [1.000, 0.992, 0.955],
-      textA: [0.310, 0.465, 0.415],
-      textB: [0.205, 0.385, 0.335],
-      fishA: [0.210, 0.465, 0.415],
-      fishB: [0.335, 0.530, 0.468],
-      petalTip: [0.950, 0.645, 0.695],
-      petalBase: [0.998, 0.968, 0.948],
-      mote: [0.998, 0.940, 0.760],
-      dragonfly: [0.330, 0.560, 0.535],
-      binBaseB: [0.545, 0.680, 0.648],
-      binCometB: [0.365, 0.575, 0.540],
-      binBaseA: [0.275, 0.520, 0.480],
-      binCometA: [0.105, 0.585, 0.555],
-      binGainB: 0.16,
-      binGainA: 0.30,
-      binCometGlow: 0.14,
-      causticGain: 0.90,
-      textGain: 0.27,
+      textA: [0.290, 0.455, 0.405],
+      textB: [0.185, 0.375, 0.325],
+      petalTip: [0.940, 0.610, 0.675],
+      petalBase: [0.998, 0.966, 0.946],
+      cdTint: [0.930, 0.952, 0.924],
+      boat: [0.992, 0.985, 0.955],
+      boatBounce: [0.385, 0.565, 0.525],
+      stardust: [0.320, 0.625, 0.565],
+      binBaseB: [0.550, 0.690, 0.655],
+      binCometB: [0.355, 0.580, 0.540],
+      binBaseA: [0.255, 0.510, 0.470],
+      binCometA: [0.095, 0.600, 0.560],
+      binGainB: 0.08,
+      binGainA: 0.23,
+      binCometGlow: 0.09,
+      causticGain: 0.88,
+      textGain: 0.33,
       rippleGain: 0.37,
-      fishAlpha: 0.20,
-      petalAlpha: 0.72,
-      moteGain: 0.38,
+      petalAlpha: 0.78,
+      stardustGain: 0.54,
       cssBg: '#f4f1e9',
     }),
   });
@@ -246,7 +237,6 @@
 
     const lanes = [];
     for (let i = 0; i < BINARY_BUS_LANES; i += 1) {
-      // Golden-ratio + seeded byte phase IDs (16..240) so adjacent lanes have distinct asynchronous comets
       const rawPhase = ((i * 0.61803398875 + rand() * 0.37) % 1 + 1) % 1;
       const phaseByte = clamp(round(16 + rawPhase * 224), 16, 240);
       const isBlank = blankSet.has(i);
@@ -294,10 +284,10 @@
     return lanes;
   }
 
-  // Build procedural 3-channel Power-Of-Two (1024x1024) kernel bitstream bus atlas:
+  // Procedural 3-channel Power-Of-Two (1024x1024) micro-fine kernel bitstream bus atlas:
   //   R = crisp 0/1 & 0x...: monospace bitstream typography
   //   G = delicate horizontal hardware bus-channel border rails & dashed mid-lane dividers
-  //   B = flat per-lane deterministic phase ID across the entire lane height (strict >=3px R=0,G=0 vertical gutter!)
+  //   B = flat per-lane deterministic phase ID across the entire lane height (strict >=4px R=0,G=0 gutter!)
   function createBinaryBusAtlas(doc, size = 1024) {
     const out = doc.createElement('canvas');
     out.width = size;
@@ -311,7 +301,7 @@
     const fontPx = max(11, round(19 * scale));
     const charW = fontPx * 0.602;
     const padX = round(10 * scale);
-    const railInset = max(4, round(4 * scale)); // >= 4px away from lane edges so LINEAR never bleeds B phase!
+    const railInset = max(4, round(4 * scale));
 
     const drawTextLayer = (ctx, color) => {
       ctx.clearRect(0, 0, size, size);
@@ -391,10 +381,10 @@
         const rowOff = y * size * 4;
         for (let x = 0; x < size; x += 1) {
           const o = rowOff + x * 4;
-          dst[o] = rPx[o + 3];       // R: crisp binary glyphs
-          dst[o + 1] = gPx[o + 3];   // G: hardware bus rails
-          dst[o + 2] = bVal;         // B: flat per-lane phase ID
-          dst[o + 3] = 255;          // A: opaque
+          dst[o] = rPx[o + 3];
+          dst[o + 1] = gPx[o + 3];
+          dst[o + 2] = bVal;
+          dst[o + 3] = 255;
         }
       }
       outCtx.putImageData(packed, 0, 0);
@@ -403,7 +393,6 @@
       return out;
     }
 
-    // Lightweight fallback for minimal mock 2D contexts without ImageData
     for (let i = 0; i < lanes.length; i += 1) {
       outCtx.fillStyle = `rgb(0,0,${lanes[i].phaseByte})`;
       outCtx.fillRect(0, round(i * laneH), size, ceil(laneH));
@@ -415,7 +404,7 @@
     return out;
   }
 
-  // Render a themed 2D binary bus tile for Canvas2D fallback (zero external assets, cached per theme)
+  // Themed 2D micro-fine binary bus tile for Canvas2D fallback (zero external assets, cached per theme)
   function createBinaryBus2DTile(doc, textCss, railCss, dashedCss, size = 512) {
     const canvas = doc.createElement('canvas');
     canvas.width = size;
@@ -426,7 +415,7 @@
     const lanes = buildBinaryBusLayout();
     const laneH = size / BINARY_BUS_LANES;
     const scale = size / 1024;
-    const fontPx = max(9, round(19 * scale));
+    const fontPx = max(8, round(18 * scale));
     const charW = fontPx * 0.602;
     const padX = round(10 * scale);
     const railInset = max(2, round(4 * scale));
@@ -469,46 +458,154 @@
     return canvas;
   }
 
-  // Generate power-of-two offscreen Courier monospace floor atlas once (crisp oblique readability, airy breathing gaps)
-  function createMonospaceTextAtlas(doc, size = 1024, fillColor = '#FFFFFF', strokeColor = 'rgba(255, 255, 255, 0.72)') {
-    const canvas = doc.createElement('canvas');
-    canvas.width = size;
-    canvas.height = size;
-    const ctx = safeTry(() => canvas.getContext('2d'));
-    if (!ctx) return canvas;
+  // Sparse iconic BSOD inscription layout (~68% open breathing water, leading >= 2.45x, 2 airy ribbons)
+  const SPARSE_BSOD_RIBBONS = Object.freeze([
+    // Ribbon 1 (upper airy trio — sweeps gracefully above center chat & upper-right CD lily pad)
+    Object.freeze({ text: POND_TEXT_SNIPPETS[0], xNorm: 0.075, yNorm: 0.145 }),
+    Object.freeze({ text: POND_TEXT_SNIPPETS[1], xNorm: 0.140, yNorm: 0.222 }),
+    Object.freeze({ text: POND_TEXT_SNIPPETS[2], xNorm: 0.095, yNorm: 0.298 }),
+    // ~46% open water corridor (0.31 .. 0.77) where micro-fine deep binary rivers, comets & peripheral motifs breathe!
+    // Ribbon 2 (lower staggered pair — sweeps gracefully below hero lower-left CD lotus pad)
+    Object.freeze({ text: POND_TEXT_SNIPPETS[3], xNorm: 0.155, yNorm: 0.780 }),
+    Object.freeze({ text: POND_TEXT_SNIPPETS[4], xNorm: 0.215, yNorm: 0.858 }),
+  ]);
 
-    ctx.clearRect(0, 0, size, size);
-    const scale = size / 2048;
-    const fontPx = max(14, round(30 * scale));
-    ctx.font = `500 ${fontPx}px "Courier New", Courier, Consolas, "Cascadia Mono", monospace`;
-    ctx.textBaseline = 'top';
-    ctx.textAlign = 'left';
-    ctx.fillStyle = fillColor;
-    ctx.strokeStyle = strokeColor;
-    ctx.lineWidth = max(0.5, 0.75 * scale);
-
-    const nRows = 28;
-    const rowH = size / nRows;
-    const charW = fontPx * 0.60;
-
-    for (let r = 0; r < nRows; r += 1) {
-      if (r % 7 === 5 || r % 7 === 6) continue;
-      const y = round(r * rowH + rowH * 0.24);
-      const s1 = POND_TEXT_SNIPPETS[(r * 3 + 1) % POND_TEXT_SNIPPETS.length];
-      const s2 = POND_TEXT_SNIPPETS[(r * 7 + 5) % POND_TEXT_SNIPPETS.length];
-      const paraIdx = floor(r / 7);
-      const inPara = r % 7;
-      const x1 = round((((paraIdx * 521 + inPara * 97 + 110) % 740) - 90) * scale);
-      ctx.fillText(s1, x1, y);
-      if (isFn(ctx.strokeText)) ctx.strokeText(s1, x1, y);
-      const gap1 = round((230 + ((r * 197) % 190)) * scale);
-      const x2 = round(x1 + s1.length * charW + gap1);
-      if (x2 < size - 60 * scale) {
-        ctx.fillText(s2, x2, y);
-        if (isFn(ctx.strokeText)) ctx.strokeText(s2, x2, y);
-      }
+  function drawRoundedCapsule(ctx, x, y, w, h, r) {
+    const rad = min(r, w * 0.5, h * 0.5);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.lineTo(x + w - rad, y);
+    if (isFn(ctx.quadraticCurveTo)) {
+      ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+      ctx.lineTo(x + w, y + h - rad);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+      ctx.lineTo(x + rad, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+      ctx.lineTo(x, y + rad);
+      ctx.quadraticCurveTo(x, y, x + rad, y);
+    } else {
+      ctx.lineTo(x + w, y + h);
+      ctx.lineTo(x, y + h);
     }
-    return canvas;
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Generate POT 1024x1024 2-channel BSOD display text atlas:
+  //   R = crisp sparse display BSOD glyphs (3.5-4.0x larger than deep binary!)
+  //   G = wide soft optical anti-clash exclusion zone halo (ducks deep binary to 14% strictly beneath BSOD zones!)
+  // Pass opts.packed2Channel = false to render a transparent-background tinted glyph canvas for Canvas2D fallback.
+  function createMonospaceTextAtlas(doc, size = 1024, fillColor = '#FFFFFF', strokeColor = 'rgba(255, 255, 255, 0.72)', opts = {}) {
+    const packed2Channel = opts.packed2Channel !== false;
+    const out = doc.createElement('canvas');
+    out.width = size;
+    out.height = size;
+    const outCtx = safeTry(() => out.getContext('2d'));
+    if (!outCtx) return out;
+
+    const scale = size / 1024;
+    const fontPx = max(16, round(30 * scale));
+    const charW = fontPx * 0.604;
+
+    const paintGlyphs = (ctx, fill, stroke) => {
+      ctx.clearRect(0, 0, size, size);
+      ctx.font = `500 ${fontPx}px "Courier New", Courier, Consolas, "Cascadia Mono", monospace`;
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
+      ctx.fillStyle = fill;
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = max(0.5, 0.85 * scale);
+      for (let i = 0; i < SPARSE_BSOD_RIBBONS.length; i += 1) {
+        const line = SPARSE_BSOD_RIBBONS[i];
+        const x = round(line.xNorm * size);
+        const y = round(line.yNorm * size);
+        ctx.fillText(line.text, x, y, max(64, size - x - round(24 * scale)));
+        if (isFn(ctx.strokeText)) {
+          ctx.strokeText(line.text, x, y, max(64, size - x - round(24 * scale)));
+        }
+      }
+    };
+
+    const paintExclusionHalo = (ctx, haloColorCss) => {
+      ctx.clearRect(0, 0, size, size);
+      // 6 nested expanding soft-alpha capsules produce a wide velvety open-water moat around every BSOD line
+      const rings = [
+        { padX: 64, padY: 42, alpha: 0.12 },
+        { padX: 48, padY: 34, alpha: 0.20 },
+        { padX: 34, padY: 26, alpha: 0.30 },
+        { padX: 22, padY: 20, alpha: 0.45 },
+        { padX: 12, padY: 15, alpha: 0.76 },
+        { padX: 6, padY: 11, alpha: 0.96 },
+      ];
+      for (let i = 0; i < SPARSE_BSOD_RIBBONS.length; i += 1) {
+        const line = SPARSE_BSOD_RIBBONS[i];
+        const x = line.xNorm * size;
+        const y = line.yNorm * size;
+        const textW = min(size - x - 20 * scale, line.text.length * charW);
+        for (let k = 0; k < rings.length; k += 1) {
+          const rg = rings[k];
+          const px = rg.padX * scale;
+          const py = rg.padY * scale;
+          ctx.save();
+          ctx.globalAlpha = rg.alpha;
+          ctx.fillStyle = haloColorCss;
+          drawRoundedCapsule(ctx, x - px, y - py, textW + px * 2, py * 2, py);
+          ctx.restore();
+        }
+      }
+    };
+
+    if (!packed2Channel) {
+      if (opts.haloFillCss) {
+        paintExclusionHalo(outCtx, opts.haloFillCss);
+      } else {
+        outCtx.clearRect(0, 0, size, size);
+      }
+      paintGlyphs(outCtx, fillColor, strokeColor);
+      return out;
+    }
+
+    const rCanvas = doc.createElement('canvas');
+    rCanvas.width = size;
+    rCanvas.height = size;
+    const rCtx = safeTry(() => rCanvas.getContext('2d'));
+
+    const gCanvas = doc.createElement('canvas');
+    gCanvas.width = size;
+    gCanvas.height = size;
+    const gCtx = safeTry(() => gCanvas.getContext('2d'));
+
+    if (
+      rCtx && gCtx &&
+      isFn(rCtx.getImageData) && isFn(gCtx.getImageData) &&
+      isFn(outCtx.createImageData) && isFn(outCtx.putImageData)
+    ) {
+      paintGlyphs(rCtx, '#FFFFFF', 'rgba(255, 255, 255, 0.72)');
+      paintExclusionHalo(gCtx, '#FFFFFF');
+      const rPx = rCtx.getImageData(0, 0, size, size).data;
+      const gPx = gCtx.getImageData(0, 0, size, size).data;
+      const packed = outCtx.createImageData(size, size);
+      const dst = packed.data;
+      for (let o = 0; o < dst.length; o += 4) {
+        const gGlyph = rPx[o + 3];
+        const gZone = gPx[o + 3];
+        dst[o] = gGlyph;      // R: crisp BSOD display glyphs
+        dst[o + 1] = gZone;   // G: wide soft anti-clash exclusion halo
+        dst[o + 2] = gGlyph;  // B: glyph mirror
+        dst[o + 3] = 255;     // A: opaque for clean mipmap filtering
+      }
+      outCtx.putImageData(packed, 0, 0);
+      safeTry(() => { rCanvas.width = 0; rCanvas.height = 0; });
+      safeTry(() => { gCanvas.width = 0; gCanvas.height = 0; });
+      return out;
+    }
+
+    // Minimal mock 2D fallback without ImageData
+    paintExclusionHalo(outCtx, '#00FF00');
+    paintGlyphs(outCtx, '#FF0000', '#FF0000');
+    safeTry(() => { rCanvas.width = 0; rCanvas.height = 0; });
+    safeTry(() => { gCanvas.width = 0; gCanvas.height = 0; });
+    return out;
   }
 
   // ============================================================================
@@ -543,30 +640,28 @@ uniform vec3 u_colRipple;
 uniform vec3 u_colSpark;
 uniform vec3 u_colTextA;
 uniform vec3 u_colTextB;
-uniform vec3 u_colFishA;
-uniform vec3 u_colFishB;
 uniform vec3 u_colPetalTip;
 uniform vec3 u_colPetalBase;
-uniform vec3 u_colMote;
-uniform vec3 u_colDragonfly;
+uniform vec3 u_colCdTint;
+uniform vec3 u_colBoat;
+uniform vec3 u_colBoatBounce;
+uniform vec3 u_colStardust;
 uniform vec3 u_colBinBaseB;
 uniform vec3 u_colBinCometB;
 uniform vec3 u_colBinBaseA;
 uniform vec3 u_colBinCometA;
 uniform vec4 u_binParams;    // x: layerAGain, y: layerBGain, z: cometGlowGain, w: reserved
-uniform vec4 u_gains;        // x: causticGain, y: textGain, z: rippleGain, w: fishAlpha
-uniform vec4 u_ecoParams;    // x: petalAlpha, y: moteGain, z: fishCount, w: petalCount
-uniform float u_moteCount;
+uniform vec4 u_gains;        // x: causticGain, y: textGain, z: rippleGain, w: stardustGain
+uniform vec4 u_ecoParams;    // x: petalAlpha, y: cdCount, z: petalCount, w: boatActive
 
 uniform sampler2D u_textTex;
 uniform sampler2D u_binaryTex;
 uniform vec4 u_ripples[${MAX_RIPPLES}]; // xy: pond world center, z: age sec, w: strength (>0 active)
-uniform vec4 u_fish[${MAX_FISH}];       // xy: pond world center, z: heading rad, w: swim phase
-uniform vec4 u_fishMeta[${MAX_FISH}];   // x: scale, y: toneMix (0..1), z: turnBend, w: alphaMul
+uniform vec4 u_cdPads[${MAX_CD_PADS}];  // xy: pond world center, z: radius, w: lily notch angle rad
+uniform vec4 u_cdMeta[${MAX_CD_PADS}];  // x: diffractPhase, y: hasLotus (>0.5), z: rockTilt, w: pulsePhase
+uniform vec4 u_boat;                    // xy: pond world pos, z: heading rad, w: scale
+uniform vec4 u_boatMeta;                // x: rockTilt, y: wakeStrength, z: bob, w: active
 uniform vec4 u_petals[${MAX_PETALS}];   // xy: pond world pos, z: yaw rad, w: scale
-uniform vec4 u_motes[${MAX_MOTES}];     // xy: pond world pos, z: radius, w: alpha
-uniform vec4 u_dragonfly;               // xy: pond world pos, z: heading rad, w: alpha (0 = hidden)
-uniform vec4 u_dragonflyMeta;           // x: wingFlap (-1..1), y: scale, z: hoverGlow, w: unused
 
 const float PI_VAL = 3.14159265;
 const float TAU_VAL = 6.28318530;
@@ -640,58 +735,7 @@ float voronoiCausticDiff(vec2 x, float phase) {
   return log(max(1.0, sumExp)) / k;
 }
 
-// Deep-water curved fish silhouette SDF returning vec2(softCoreMask, deepScatterHalo)
-// Soft feathered submerged edge + dorsal-to-tail depth falloff eliminates paper-cutout look!
-vec2 evalFishSubmerged(vec2 p, vec4 fishData, vec4 meta) {
-  vec2 d = p - fishData.xy;
-  float sc = meta.x;
-  float maxR = sc * 1.25;
-  if (dot(d, d) > maxR * maxR) return vec2(0.0);
-
-  float ca = cos(-fishData.z);
-  float sa = sin(-fishData.z);
-  vec2 lp = vec2(d.x * ca - d.y * sa, d.x * sa + d.y * ca) / max(0.001, sc);
-
-  if (lp.x < -0.98 || lp.x > 0.66 || abs(lp.y) > 0.48) return vec2(0.0);
-
-  float tailFactor = smoothstep(0.42, -0.88, lp.x);
-  float spineY = (sin(lp.x * 5.2 - fishData.w) * 0.095 + meta.z * 0.14) * tailFactor;
-  float ly = lp.y - spineY;
-  float aly = abs(ly);
-
-  float bodyW = 0.0;
-  if (lp.x >= 0.14 && lp.x <= 0.56) {
-    float u = (lp.x - 0.14) / 0.42;
-    bodyW = 0.130 * sqrt(max(0.0, 1.0 - u * u));
-  } else if (lp.x >= -0.50 && lp.x < 0.14) {
-    float u = (0.14 - lp.x) / 0.64;
-    bodyW = mix(0.130, 0.023, pow(max(1e-4, u), 0.88));
-  } else if (lp.x >= -0.88 && lp.x < -0.50) {
-    float u = (-0.50 - lp.x) / 0.38;
-    bodyW = mix(0.023, 0.122, smoothstep(0.0, 0.85, u));
-    float notch = 0.036 * smoothstep(0.45, 1.0, u);
-    if (aly < notch) bodyW *= 0.25;
-  }
-
-  float xSpan = smoothstep(-0.92, -0.78, lp.x) * smoothstep(0.60, 0.48, lp.x);
-  float dorsalDepth = mix(0.58, 1.0, smoothstep(-0.85, 0.32, lp.x));
-
-  // Soft water-refracted body core + wider deep-water scatter halo
-  float coreMask = smoothstep(bodyW + 0.030, bodyW - 0.022, aly) * xSpan * dorsalDepth;
-  float haloMask = smoothstep(bodyW + 0.088, bodyW - 0.015, aly) * smoothstep(-0.96, -0.70, lp.x) * smoothstep(0.64, 0.42, lp.x) * 0.45;
-
-  // Gossamer translucent pectoral fins
-  vec2 pf = vec2(lp.x - 0.04, aly - 0.112);
-  float pc = 0.82;
-  float ps = 0.57;
-  vec2 pfr = vec2(pf.x * pc + pf.y * ps, -pf.x * ps + pf.y * pc);
-  float finD = length(vec2(pfr.x * 1.15, pfr.y * 2.55));
-  float finMask = smoothstep(0.145, 0.065, finD) * 0.42;
-
-  return vec2(clamp(max(coreMask, finMask), 0.0, 1.0), clamp(haloMask, 0.0, 1.0)) * meta.w;
-}
-
-// Sculpted floating lotus petal SDF returning vec4(mask, tipT, cuppingShade, rimGlow)
+// Sculpted floating rose-blush lotus petal SDF returning vec4(mask, tipT, cuppingShade, rimGlow)
 vec4 evalPetalSculpted(vec2 p, vec4 petalData, vec2 waveSlope) {
   vec2 d = p - petalData.xy;
   float sc = petalData.w;
@@ -703,7 +747,6 @@ vec4 evalPetalSculpted(vec2 p, vec4 petalData, vec2 waveSlope) {
   vec2 lp = vec2(d.x * ca - d.y * sa, d.x * sa + d.y * ca) / max(0.001, sc);
   if (lp.x < -0.68 || lp.x > 0.72 || abs(lp.y) > 0.52) return vec4(0.0);
 
-  // Organic curled boat-like lotus petal contour with delicate asymmetric arch
   float t = clamp((lp.x + 0.54) / 1.12, 0.0, 1.0);
   float archY = 0.035 * sin(t * PI_VAL) * (lp.x + 0.1);
   float ly = lp.y - archY;
@@ -715,59 +758,12 @@ vec4 evalPetalSculpted(vec2 p, vec4 petalData, vec2 waveSlope) {
                smoothstep(0.64, 0.50, lp.x);
   if (mask <= 0.001) return vec4(0.0);
 
-  // Soft 3D cupping shade + delicate center vein + curled luminous translucent rim
   float crossU = clamp(abs(ly) / max(0.02, halfW), 0.0, 1.0);
   float vein = exp(-crossU * crossU * 26.0) * 0.16 * sin(t * PI_VAL);
   float tiltLight = clamp(0.5 + dot(vec2(lp.x, ly), waveSlope * 3.5 + vec2(0.35, 0.45)), 0.0, 1.0);
   float cupping = mix(0.84, 1.06, crossU * 0.55 + tiltLight * 0.45) - vein;
   float rimGlow = smoothstep(0.68, 0.98, crossU) * smoothstep(0.08, 0.92, t);
   return vec4(mask, t, cupping, rimGlow);
-}
-
-// Restrained gossamer ice-lavender dragonfly SDF returning vec2(bodyMask, wingMask)
-vec2 evalDragonfly(vec2 p, vec4 df, vec4 meta) {
-  if (df.w <= 0.001) return vec2(0.0);
-  vec2 d = p - df.xy;
-  float sc = meta.y;
-  float maxR = sc * 1.45;
-  if (dot(d, d) > maxR * maxR) return vec2(0.0);
-
-  float ca = cos(-df.z);
-  float sa = sin(-df.z);
-  vec2 lp = vec2(d.x * ca - d.y * sa, d.x * sa + d.y * ca) / max(0.001, sc);
-  if (lp.x < -1.05 || lp.x > 0.65 || abs(lp.y) > 1.15) return vec2(0.0);
-
-  float aly = abs(lp.y);
-  // Needle-slender abdomen (-0.95..0.15) + tiny thorax/head (0.15..0.44)
-  float bodyW = lp.x > 0.12
-    ? mix(0.052, 0.020, smoothstep(0.18, 0.44, lp.x))
-    : mix(0.044, 0.014, smoothstep(0.12, -0.92, lp.x));
-  float bodyMask = smoothstep(bodyW + 0.018, bodyW - 0.008, aly) *
-                   smoothstep(-0.96, -0.88, lp.x) *
-                   smoothstep(0.46, 0.36, lp.x);
-
-  // Two pairs of gossamer elongated wings with fluttering span scale & leading-edge costa vein
-  float flap = 0.80 + 0.20 * meta.x;
-  // Forewing (swept slightly forward)
-  vec2 fw = vec2((lp.x - 0.16) * 0.95 - (aly - 0.04) * 0.24, (aly - 0.04) / flap);
-  float fwSpan = clamp(fw.y / 0.88, 0.0, 1.0);
-  float fwChord = 0.105 * sin(pow(max(1e-4, fwSpan), 0.72) * PI_VAL);
-  float fwEdge = fwChord - abs(fw.x);
-  float fwFill = smoothstep(-0.016, 0.018, fwEdge) * smoothstep(0.01, 0.07, fwSpan) * smoothstep(1.0, 0.88, fwSpan);
-  float fwCosta = smoothstep(0.026, 0.004, abs(fw.x - fwChord * 0.58)) * fwFill;
-
-  // Hindwing (swept slightly aft)
-  vec2 hw = vec2((lp.x - 0.01) * 0.95 + (aly - 0.04) * 0.28, (aly - 0.04) / (0.82 + 0.18 * -meta.x));
-  float hwSpan = clamp(hw.y / 0.74, 0.0, 1.0);
-  float hwChord = 0.098 * sin(pow(max(1e-4, hwSpan), 0.70) * PI_VAL);
-  float hwEdge = hwChord - abs(hw.x);
-  float hwFill = smoothstep(-0.016, 0.018, hwEdge) * smoothstep(0.01, 0.07, hwSpan) * smoothstep(1.0, 0.88, hwSpan);
-  float hwCosta = smoothstep(0.024, 0.004, abs(hw.x - hwChord * 0.55)) * hwFill;
-
-  // Airy translucent wing membrane (0.34) + luminous leading-edge costa vein (0.88)
-  float wingMem = max(fwFill, hwFill) * 0.36;
-  float wingVein = max(fwCosta, hwCosta) * 0.85;
-  return vec2(bodyMask, clamp(max(wingMem, wingVein), 0.0, 1.0));
 }
 
 // Smooth asymmetric comet data-packet pulse gliding forward (+U) along each independent bus lane
@@ -779,7 +775,7 @@ float evalCometPulse(float busU, float lanePhase, float tSec, float freq, float 
   return tail * head;
 }
 
-// Evaluate one deep submerged kernel bitstream bus layer: returns vec2(combinedMask, packetCrest)
+// Evaluate one deep submerged micro-fine kernel bitstream bus layer: returns vec2(combinedMask, packetCrest)
 vec2 evalKernelBusLayer(
   vec2 pWorld,
   vec2 waveWarp,
@@ -803,7 +799,7 @@ vec2 evalKernelBusLayer(
 
   vec2 uvSample = busRot + flowVel * tSec + waveWarp;
   vec3 busTex = texture2D(u_binaryTex, uvSample).rgb;
-  float glyph = smoothstep(0.08, 0.86, busTex.r);
+  float glyph = smoothstep(0.10, 0.88, busTex.r);
   float rail = busTex.g;
   float lanePh = busTex.b;
 
@@ -816,10 +812,245 @@ vec2 evalKernelBusLayer(
   return vec2(clamp(glyphLum + railLum, 0.0, 1.0), pkt);
 }
 
+// Sculpted porcelain-pink lotus blossom nestled gently on the hero optical CD pad:
+// returns vec4(rgb, alpha)
+vec4 evalLotusBlossom(vec2 dPad, float padR, vec3 colBase, vec3 colTip) {
+  vec2 blP = (dPad - vec2(0.17 * padR, 0.14 * padR)) / max(0.001, padR * 0.56);
+  float blR = length(blP);
+  if (blR > 1.08) return vec4(0.0);
+
+  float blAng = atan(blP.y, blP.x);
+  // Outer ring: 6 sculpted pointed rose-blush petals with soft inter-petal fold depth
+  float pOutRaw = abs(cos(blAng * 3.0 + 0.24));
+  float pOutWave = pow(max(1e-4, pOutRaw), 0.66);
+  float pOutR = 0.22 + 0.76 * pOutWave;
+  float pOutMask = smoothstep(pOutR + 0.055, pOutR - 0.038, blR);
+  float petalCrease = smoothstep(0.05, 0.36, pOutRaw);
+
+  // Inner ring: 5 upright luminous porcelain-ivory-blush petals
+  float pInRaw = abs(cos(blAng * 2.5 + 1.08));
+  float pInWave = pow(max(1e-4, pInRaw), 0.70);
+  float pInR = 0.15 + 0.49 * pInWave;
+  float pInMask = smoothstep(pInR + 0.048, pInR - 0.036, blR);
+
+  // Luminous pale-gold lotus receptacle + stamen heart
+  float coreGlow = smoothstep(0.22, 0.045, blR);
+  float stamenRing = smoothstep(0.055, 0.012, abs(blR - 0.155)) * (0.55 + 0.45 * sin(blAng * 12.0));
+
+  float tipMix = smoothstep(0.24, 0.90, blR / max(0.18, pOutR));
+  vec3 outerCol = mix(colBase, colTip, tipMix) * mix(0.78, 1.08, petalCrease * 0.70 + pOutWave * 0.30);
+  vec3 innerCol = mix(vec3(1.0, 0.97, 0.98), colTip, smoothstep(0.20, 0.84, blR / max(0.14, pInR)) * 0.52) * mix(0.88, 1.05, pInRaw);
+  vec3 pearlCore = vec3(1.0, 0.92, 0.70);
+  vec3 stamenGold = vec3(0.99, 0.85, 0.48);
+
+  vec3 col = outerCol;
+  col = mix(col, innerCol, pInMask * 0.90);
+  col = mix(col, pearlCore, coreGlow * 0.82);
+  col = mix(col, stamenGold, stamenRing * 0.65);
+  float alpha = clamp(max(pOutMask * 0.94, pInMask * 0.97), 0.0, 0.97);
+  return vec4(col, alpha);
+}
+
+// Iridescent Optical CD-ROM Lily Pad (spindle hole, lily-pad notch, clamping ring, concentric micro-grooves,
+// radial holographic rainbow prism diffraction wedges, pulsing water-contact halo + optional lotus blossom)
+vec3 composeCdLotusPad(vec3 col, vec2 pw, vec4 pad, vec4 meta, vec2 swellGrad, float tSec, float amb) {
+  vec2 d = pw - pad.xy;
+  float R = pad.z;
+  float maxR = R * 1.62;
+  if (dot(d, d) > maxR * maxR) return col;
+
+  float r = length(d);
+  float rNorm = r / max(0.001, R);
+
+  // 1) Recessed soft submerged drop shadow slightly offset beneath the disc
+  vec2 dSh = d - (vec2(0.022, -0.028) + swellGrad * 0.045);
+  float rShNorm = length(dSh) / max(0.001, R);
+  if (rShNorm < 1.12) {
+    float shAng = atan(dSh.y, dSh.x);
+    float shNotch = smoothstep(0.09, 0.16, abs(atan(sin(shAng - pad.w), cos(shAng - pad.w))));
+    float shMask = smoothstep(1.08, 0.88, rShNorm) * smoothstep(0.14, 0.21, rShNorm) * mix(1.0, shNotch, smoothstep(0.18, 0.30, rShNorm));
+    col *= (1.0 - shMask * (u_isLight > 0.5 ? 0.14 : 0.28) * amb);
+  }
+
+  // 2) Whisper-thin pulsing water-contact micro-halo rings around disc rim (M_Halo_GEO_CDLotus_*)
+  if (rNorm > 0.96 && rNorm < 1.56) {
+    float haloEnv = smoothstep(0.98, 1.06, rNorm) * smoothstep(1.56, 1.08, rNorm);
+    float hWave = sin((rNorm - 1.0) * 24.0 - tSec * 2.1 + meta.w * TAU_VAL);
+    float haloLine = smoothstep(0.84, 0.99, hWave) * haloEnv * amb;
+    if (u_isLight < 0.5) {
+      col += u_colSpark * (haloLine * 0.26);
+    } else {
+      col = mix(col, u_colRipple, clamp(haloLine * 0.30, 0.0, 0.26));
+    }
+  }
+
+  // 3) Optical CD-ROM disc silhouette with transparent center spindle hole & lily-pad V-notch cut
+  if (rNorm < 1.04) {
+    float ang = atan(d.y, d.x);
+    float notchDiff = abs(atan(sin(ang - pad.w), cos(ang - pad.w)));
+    float notchCut = smoothstep(0.095, 0.138, notchDiff);
+    float spindleMask = smoothstep(0.155, 0.178, rNorm);
+    float outerMask = smoothstep(1.015, 0.978, rNorm);
+    float discMask = outerMask * spindleMask * mix(1.0, notchCut, smoothstep(0.18, 0.28, rNorm));
+
+    if (discMask > 0.001) {
+      // Inner frosted polycarbonate clamping hub ring (0.16..0.355) vs holographic data track surface (0.355..0.99)
+      float hubZone = smoothstep(0.365, 0.325, rNorm);
+      float clampBevel = smoothstep(0.022, 0.004, abs(rNorm - 0.350)) + smoothstep(0.022, 0.004, abs(rNorm - 0.182)) * 0.85;
+      float outerRim = smoothstep(0.915, 0.995, rNorm);
+      float grooves = 0.955 + 0.045 * sin(rNorm * 145.0) * (1.0 - hubZone);
+
+      // Dual opposing fan-shaped butterfly diffraction lobes (refined pastel cyan / lilac / mint / silver-rose)
+      float diffAng = ang - meta.x - meta.z * 0.72 + (rNorm - 0.5) * 0.42;
+      float lobe = pow(max(1e-4, abs(cos(diffAng + 0.38))), 2.1);
+      float specArg = diffAng * 2.15 + rNorm * 2.55;
+      vec3 prismHue = 0.65 + 0.35 * cos(specArg + vec3(0.0, 2.08, 4.18));
+
+      // Subtle directional sheen across optical polycarbonate
+      float dirLight = clamp(0.55 + 0.45 * dot(normalize(d + vec2(1e-4)), normalize(vec2(-0.55, 0.84))), 0.0, 1.0);
+      vec3 dataCol = mix(u_colCdTint, prismHue, (0.20 + 0.56 * lobe) * (1.0 - hubZone * 0.72));
+      dataCol *= grooves * mix(0.88, 1.08, dirLight);
+
+      // Delicate translucent frosted hub & rim definition
+      vec3 hubCol = mix(u_colCdTint * 0.76, u_colSpark, 0.18);
+      vec3 cdCol = mix(dataCol, hubCol, hubZone * 0.68);
+      if (u_isLight < 0.5) {
+        cdCol += u_colSpark * (clampBevel * 0.24 + outerRim * 0.22);
+      } else {
+        // Crisp translucent slate-cobalt/celadon rim bevel so light-theme CD discs never blow out white!
+        vec3 rimInk = mix(u_colTextA, u_colRipple, 0.45);
+        cdCol = mix(cdCol, rimInk, clamp(clampBevel * 0.36 + outerRim * 0.30, 0.0, 0.48));
+      }
+
+      float bodyAlpha = mix(u_isLight > 0.5 ? 0.70 : 0.76, u_isLight > 0.5 ? 0.44 : 0.42, hubZone) * discMask * amb;
+      col = mix(col, clamp(cdCol, 0.0, 1.0), clamp(bodyAlpha, 0.0, 0.84));
+    }
+
+    // 4) Optional sculpted porcelain-pink lotus blossom nestled gently on the hero CD pad
+    if (meta.y > 0.5) {
+      vec4 blSh = evalLotusBlossom(d - vec2(0.015, -0.020), R, u_colPetalBase, u_colPetalTip);
+      if (blSh.a > 0.001) {
+        col *= (1.0 - blSh.a * 0.22 * amb);
+      }
+      vec4 bl = evalLotusBlossom(d, R, u_colPetalBase, u_colPetalTip);
+      if (bl.a > 0.001) {
+        col = mix(col, clamp(bl.rgb, 0.0, 1.0), clamp(bl.a * amb * 0.90, 0.0, 0.92));
+      }
+    }
+  }
+  return col;
+}
+
+// Minimalist Folded Porcelain-White Origami Paper Boat (GEO_OrigamiBoat tribute) + Fading V-Wake
+vec3 composeOrigamiBoat(vec3 col, vec2 pw, vec4 boat, vec4 meta, vec2 swellGrad, float amb) {
+  if (meta.w < 0.5 || amb <= 0.02) return col;
+  vec2 d = pw - boat.xy;
+  float sc = boat.w;
+  float maxR = sc * 2.55;
+  if (dot(d, d) > maxR * maxR) return col;
+
+  float head = boat.z + meta.x * 0.14;
+  float ca = cos(-head);
+  float sa = sin(-head);
+  vec2 lp = vec2(d.x * ca - d.y * sa, d.x * sa + d.y * ca) / max(0.001, sc);
+
+  // 1) Whisper-thin fading Kelvin V-wake trailing behind the stern
+  if (lp.x < 0.26 && lp.x > -2.35 && abs(lp.y) < 1.15) {
+    float aft = 0.26 - lp.x;
+    float armY = 0.13 + aft * 0.34;
+    float wakeD = abs(abs(lp.y) - armY);
+    float wakeFade = smoothstep(0.0, 0.28, aft) * smoothstep(2.25, 0.22, aft);
+    float wakeLine = smoothstep(0.068, 0.012, wakeD) * wakeFade * (0.48 + 0.52 * meta.y) * amb;
+    if (wakeLine > 0.001) {
+      if (u_isLight < 0.5) {
+        col += u_colRipple * (wakeLine * 0.30);
+      } else {
+        col = mix(col, u_colRipple, clamp(wakeLine * 0.34, 0.0, 0.28));
+      }
+    }
+  }
+
+  // 2) Soft recessed submerged shadow beneath the floating origami hull
+  vec2 dSh = d - (vec2(0.020, -0.026) + swellGrad * 0.04);
+  vec2 lpSh = vec2(dSh.x * ca - dSh.y * sa, dSh.x * sa + dSh.y * ca) / max(0.001, sc);
+  if (abs(lpSh.x) < 0.70 && abs(lpSh.y) < 0.38) {
+    float shHalfW = 0.31 * smoothstep(0.66, 0.02, abs(lpSh.x));
+    float shMask = smoothstep(shHalfW + 0.06, shHalfW - 0.04, abs(lpSh.y)) * smoothstep(0.68, 0.50, abs(lpSh.x));
+    col *= (1.0 - shMask * (u_isLight > 0.5 ? 0.14 : 0.26) * amb);
+  }
+
+  // 3) Minimalist folded paper diamond hull + central triangular origami sail
+  if (abs(lp.x) < 0.66 && abs(lp.y) < 0.44) {
+    float ax = abs(lp.x);
+    float hullHalfW = 0.285 * smoothstep(0.62, 0.015, ax);
+    float innerHalfW = 0.130 * smoothstep(0.45, 0.015, ax);
+    float hullMask = smoothstep(hullHalfW + 0.020, hullHalfW - 0.012, abs(lp.y)) * smoothstep(0.63, 0.54, ax);
+
+    if (hullMask > 0.001) {
+      float inCockpit = smoothstep(innerHalfW + 0.014, innerHalfW - 0.010, abs(lp.y));
+      float sideShade = smoothstep(-0.04, 0.05, lp.y);
+      vec3 litPaper = u_colBoat * 1.03;
+      vec3 bouncePaper = mix(u_colBoat, u_colBoatBounce, u_isLight > 0.5 ? 0.34 : 0.42);
+      vec3 troughPaper = mix(u_colBoat, u_colBoatBounce, u_isLight > 0.5 ? 0.52 : 0.60);
+      vec3 hullCol = mix(bouncePaper, litPaper, sideShade);
+      hullCol = mix(hullCol, troughPaper, inCockpit * 0.78);
+      // Subtle paper edge crease for clean silhouette on light themes
+      float hullEdge = smoothstep(hullHalfW - 0.036, hullHalfW, abs(lp.y));
+      if (u_isLight > 0.5) {
+        hullCol = mix(hullCol, u_colBoatBounce, hullEdge * 0.42);
+      }
+      col = mix(col, clamp(hullCol, 0.0, 1.0), clamp(hullMask * amb * 0.88, 0.0, 0.90));
+    }
+
+    // Central folded triangular sail rising subtly above the hull
+    vec2 sp = vec2(lp.x, lp.y + 0.035);
+    float sailMaxY = 0.34 * max(0.0, 1.0 - abs(sp.x) / 0.245);
+    float sailMask = smoothstep(-0.022, 0.014, sp.y) * smoothstep(sailMaxY + 0.018, sailMaxY - 0.012, sp.y) * smoothstep(0.255, 0.225, abs(sp.x));
+    if (sailMask > 0.001) {
+      float foldSide = smoothstep(-0.012, 0.012, sp.x);
+      vec3 sailRight = u_colBoat * 1.05;
+      vec3 sailLeft = mix(u_colBoat, u_colBoatBounce, u_isLight > 0.5 ? 0.38 : 0.35);
+      vec3 sailCol = mix(sailLeft, sailRight, foldSide);
+      float ridgeLine = smoothstep(0.020, 0.003, abs(sp.x));
+      sailCol = mix(sailCol, u_colBoatBounce, ridgeLine * (u_isLight > 0.5 ? 0.40 : 0.18));
+      col = mix(col, clamp(sailCol, 0.0, 1.0), clamp(sailMask * amb * 0.92, 0.0, 0.94));
+    }
+  }
+  return col;
+}
+
+// O(1) Procedural Twilight Prism Stardust Pinpoints around the outer pond perimeter (BSOD_Stardust tribute)
+// Zero extra uniforms, zero center clutter!
+vec3 evalTwilightStardust(vec2 pScreen, float periMask, float tSec, vec3 tintBase) {
+  if (periMask <= 0.005) return vec3(0.0);
+  vec2 grid = pScreen * 3.15 + vec2(0.0, -tSec * 0.048);
+  vec2 cell = floor(grid);
+  vec2 f = fract(grid);
+  vec2 h = hash22(cell + vec2(13.7, 29.3));
+  float occ = hash21(cell + vec2(71.1, 41.9));
+  if (occ < 0.54) return vec3(0.0);
+
+  vec2 jitter = 0.16 + 0.68 * h + 0.045 * vec2(sin(tSec * 0.55 + h.x * TAU_VAL), cos(tSec * 0.48 + h.y * TAU_VAL));
+  vec2 diff = f - jitter;
+  float r = length(diff);
+  float starRad = mix(0.013, 0.024, fract(occ * 7.3));
+  if (r > starRad * 3.8) return vec3(0.0);
+
+  float tw = 0.42 + 0.58 * pow(max(1e-4, 0.5 + 0.5 * sin(tSec * (1.15 + h.x * 1.1) + h.y * TAU_VAL)), 1.8);
+  float core = exp(-r * r / max(1e-5, starRad * starRad * 0.52));
+  float halo = exp(-r * r / max(1e-5, starRad * starRad * 3.4)) * 0.34;
+  float lum = (core + halo) * tw * periMask;
+
+  // Authentic 3-tint BSOD_Stardust palette: ice-blue / pearl-white / faint rose
+  vec3 tintCol = tintBase;
+  if (occ > 0.86) tintCol = mix(tintBase, vec3(1.0, 0.78, 0.90), 0.72);
+  else if (occ > 0.70) tintCol = mix(tintBase, vec3(0.92, 0.96, 1.0), 0.65);
+  return tintCol * lum;
+}
+
 void main() {
   vec2 uv = gl_FragCoord.xy / max(u_resolution, vec2(1.0));
   float aspect = u_resolution.x / max(u_resolution.y, 1.0);
-  // Centered screen-space coordinates + gentle oblique pond perspective foreshortening (PERSP_Y = 1.15)
   vec2 pScreen = (uv - 0.5) * vec2(aspect * 2.45, 2.45);
   vec2 pw = vec2(pScreen.x, pScreen.y * PERSP_Y);
   float ph = u_time * (TAU_VAL / ${WAVE_LOOP_SEC.toFixed(1)});
@@ -868,26 +1099,20 @@ void main() {
   float spotFalloff = smoothstep(1.30, 0.22, length(spotP));
 
   vec2 vigP = (pScreen - vec2(0.02, -0.03)) * vec2(0.56 / max(1.0, aspect * 0.62), 0.86);
-  float radVignette = smoothstep(1.34, 0.42, length(vigP));
+  float vigLen = length(vigP);
+  float radVignette = smoothstep(1.34, 0.42, vigLen);
   float fgBoost = mix(0.62, 1.06, smoothstep(1.30, -1.15, pw.y));
 
-  // Balanced 3-zone airy submerged text clearings (upper-left, center-right, lower-left; calm breathable center!)
-  vec2 fadeP = pw + vec2(0.32, -0.14);
-  float fadeN1 = fbm2(fadeP * 0.78 + vec2(0.03 * cos(ph), 0.03 * sin(ph)));
-  float fadeN2 = fbm2(fadeP * 1.56 + vec2(9.1, -4.3));
-  float fadeMix = mix(fadeN1, fadeN2, 0.34);
+  // Gentle organic breath for sparse BSOD display inscriptions
+  vec2 fadeP = pw + vec2(0.28, -0.12);
+  float fadeN = fbm2(fadeP * 0.68 + vec2(0.025 * cos(ph), 0.025 * sin(ph)));
+  float bsodBreath = mix(0.58, 1.00, smoothstep(0.26, 0.70, fadeN));
 
-  float lobeUL = exp(-dot(pScreen - vec2(-0.84, 0.40), pScreen - vec2(-0.84, 0.40)) * 1.35);
-  float lobeCR = exp(-dot(pScreen - vec2(0.70, 0.08), pScreen - vec2(0.70, 0.08)) * 1.20);
-  float lobeLL = exp(-dot(pScreen - vec2(-0.46, -0.52), pScreen - vec2(-0.46, -0.52)) * 1.40);
-  float clearingField = clamp((lobeUL + lobeCR + lobeLL) * 0.56 + 0.16, 0.0, 1.0);
-  float fadeRamp = smoothstep(0.42, 0.66, fadeMix * 0.64 + clearingField * 0.46);
-
-  vec2 txtSpotP = (pScreen - vec2(0.01, -0.03)) * vec2(0.54 / max(1.0, aspect * 0.62), 0.84);
-  float txtSpot = smoothstep(1.16, 0.30, length(txtSpotP));
+  vec2 txtSpotP = (pScreen - vec2(0.01, -0.02)) * vec2(0.52 / max(1.0, aspect * 0.62), 0.82);
+  float txtSpot = smoothstep(1.18, 0.34, length(txtSpotP));
 
   // -------------------------------------------------------------------------
-  // 3. Organically Warped, Broken-Arc Hairline Concentric Ripples (Zero Compass Circles!)
+  // 3. Organically Warped, Broken-Arc Hairline Concentric Ripples
   // -------------------------------------------------------------------------
   float ringHairTotal = 0.0;
   float ringMenTotal = 0.0;
@@ -908,14 +1133,12 @@ void main() {
     if (dist > front + 0.24 || dist < 0.05) continue;
 
     vec2 rDir = diffR / max(0.0001, dist);
-    // Swell-coupled organic radius warp so arcs undulate naturally with passing swells
     float lowWarp = (vnoise(pw * 0.92 + rp.xy * 1.8 + vec2(0.05 * cos(ph))) - 0.5) * 0.072;
     float dOrganic = dist + ripWobble * 1.25 + lowWarp + swellH * 2.4;
     float wavePhase = 24.5 * dOrganic - age * 7.6;
     float rCos = cos(wavePhase);
     float rSin = sin(wavePhase);
 
-    // Smooth wave-packet envelope: 2-3 gentle trailing crests, zero center dot
     float trail = front - dist;
     float bandEnv = smoothstep(-0.02, 0.05, trail) * smoothstep(0.50, 0.05, trail);
     float radialFade = smoothstep(0.05, 0.17, dist) * smoothstep(1.42, 0.24, dist);
@@ -923,7 +1146,6 @@ void main() {
     float env = bandEnv * radialFade * ageFade * rp.w;
     if (env <= 0.001) continue;
 
-    // Dual-scale angular + spatial broken-arc mask with tapered ink-wash endpoints (true open breaks, 0% closed ring halo!)
     float ang = atan(diffR.y, diffR.x);
     float rSeed = float(i) * 1.97 + rp.x * 3.1 - rp.y * 2.7;
     float angHarm = 0.5 + 0.32 * sin(ang * 2.0 + rSeed + dist * 2.8 - age * 0.42)
@@ -932,7 +1154,6 @@ void main() {
     float arcTaper = smoothstep(0.56, 0.85, arcRaw);
     arcTaper = arcTaper * arcTaper * (3.0 - 2.0 * arcTaper);
 
-    // Razor-delicate hairline crest (broken into 2-3 calligraphic tapering organic arcs!)
     float hair = smoothstep(0.976, 0.999, rCos) * env * arcTaper;
     float men = smoothstep(0.86, 0.994, rCos) * env * mix(0.05, 1.0, arcTaper);
 
@@ -940,11 +1161,8 @@ void main() {
     ringMenTotal = min(1.0, ringMenTotal + men);
     ringShimmer += rCos * env * arcTaper * 0.18;
 
-    // Linkage 1: Stronger physical radial flexing of Voronoi caustics as wave fronts glide across!
     ringCausticFlex += rDir * (rSin * env * 0.068);
-    // Snell refraction of submerged diagonal text by passing ripple slopes
     ringTxtRefract += rDir * (rSin * env * -0.025);
-    // Ultra-subtle micro wave-slope (zero bubble ring glare!)
     ringSlopeGrad += rDir * (-rSin * env * arcTaper * 0.012);
   }
 
@@ -954,7 +1172,6 @@ void main() {
   vec2 warpedPos = pw + warpVec * 0.145 + ringCausticFlex + swellGrad * 0.38;
   float cDiff = voronoiCausticDiff(warpedPos * 3.95, ph);
 
-  // Linkage 2: Liquid meniscus union strictly along existing Voronoi veins
   float veinProximity = smoothstep(0.015, 0.036, cDiff);
   float cDiffLinked = cDiff + ringMenTotal * 0.013 * veinProximity;
   float ridgeSoft = smoothstep(0.034, 0.062, cDiffLinked);
@@ -971,103 +1188,82 @@ void main() {
   // -------------------------------------------------------------------------
   vec3 col = mix(u_colCorner, u_colMid, yGrad);
   col = mix(col, u_colSpot, spotFalloff * u_spotStrength);
-  float seaVarMask = fadeRamp * spotFalloff * 0.18 * u_spotStrength;
+  float seaVarMask = bsodBreath * spotFalloff * 0.15 * u_spotStrength;
   col = mix(col, u_colSpot * (u_isLight > 0.5 ? 0.96 : 1.12), seaVarMask);
 
+  // Pre-sample 2-channel sparse BSOD atlas (R = large crisp glyphs, G = wide soft exclusion halo!)
+  vec2 refractPos = pw + warpVec * 0.056 + vec2(0.075, -0.065) * cDiff + swellGrad * 0.35 + ringTxtRefract;
+  vec2 txtU = vec2(0.866025, -0.500000);
+  vec2 txtV = vec2(-0.500000, -0.866025);
+  vec2 txtUv = vec2(dot(refractPos, txtU), dot(refractPos, txtV)) * 0.255 + vec2(0.42, 0.535);
+  vec2 txtSample = texture2D(u_textTex, txtUv).rg;
+  float rawGlyph = txtSample.r;
+  // Optical Anti-Clash Ducking: anywhere BSOD display text is visible, submerge deep binary into calm open water!
+  float bsodZone = txtSample.g * smoothstep(0.08, 0.34, bsodBreath * txtSpot);
+  float binaryDuck = mix(1.0, 0.015, smoothstep(0.03, 0.46, bsodZone));
+
   // -------------------------------------------------------------------------
-  // 5B. 2-Layer Deep Submerged Kernel Bitstream Buses + Traveling Ice-Cyan Comets
-  //     Strictly BELOW diagonal BSOD text, underwater fish, and Voronoi caustics!
+  // 5B. 2-Layer Micro-Fine Deep Submerged Kernel Bitstream Buses + Traveling Comets
+  //     ~3.8x finer scale than sparse surface BSOD text, ducked cleanly under BSOD zones!
   // -------------------------------------------------------------------------
   float binCorridorN = fbm2(pw * 0.42 + vec2(-0.072 * u_time, 0.030 * u_time));
   float binCorridor = mix(0.36, 1.00, smoothstep(0.28, 0.74, binCorridorN));
-  float binOuterVig = mix(0.16, 1.00, smoothstep(1.48, 0.50, length(vigP)));
-  float binSpatial = binCorridor * binOuterVig * u_ambient;
+  float binOuterVig = mix(0.16, 1.00, smoothstep(1.48, 0.50, vigLen));
+  float binSpatial = binCorridor * binOuterVig * binaryDuck * u_ambient;
 
-  // Subtle liquid wave-refraction warp keeping micro 0/1 & 0x...: prefixes razor crisp
-  vec2 binWarpA = swellGrad * 0.13 + warpVec * 0.020 + ringTxtRefract * 0.52;
-  vec2 binWarpB = swellGrad * 0.18 + warpVec * 0.028 + ringTxtRefract * 0.38;
+  vec2 binWarpA = swellGrad * 0.12 + warpVec * 0.018 + ringTxtRefract * 0.48;
+  vec2 binWarpB = swellGrad * 0.16 + warpVec * 0.024 + ringTxtRefract * 0.34;
 
-  // Layer B: Abyssal Deep Core Micro-Matrix (~2.7x deeper parallax, +13 deg, 1.7x denser, 0.52x slower)
+  // Layer B: Whispered Abyssal Deep Core Micro-Matrix (~2.7x deeper parallax, +13 deg, 1.65x denser, 0.52x slower)
   vec2 busB = evalKernelBusLayer(
     pw, binWarpB, u_time,
-    0.22, vec2(0.974370, 0.224951), 0.80, vec2(-0.048, 0.003),
+    0.22, vec2(0.974370, 0.224951), 1.15, vec2(-0.044, 0.003),
     1.05, 0.18, 1.95, 0.30,
-    0.30, 0.46
+    0.34, 0.42
   );
   vec3 colBinB = mix(u_colBinBaseB, u_colBinCometB, busB.y);
-  col = mix(col, colBinB, clamp(busB.x * binSpatial * u_binParams.y, 0.0, 0.65));
+  col = mix(col, colBinB, clamp(busB.x * binSpatial * u_binParams.y, 0.0, 0.24));
 
-  // Layer A: Mid-Deep Parallel Kernel Bitstream Buses (+22 deg counter-angled vs -30 deg BSOD text!)
+  // Layer A: Micro-Fine Mid-Deep Parallel Kernel Bitstream Buses (+22 deg counter-angled vs -30 deg BSOD text!)
   vec2 busA = evalKernelBusLayer(
     pw, binWarpA, u_time,
-    0.08, vec2(0.927184, 0.374607), 0.47, vec2(-0.092, 0.005),
+    0.08, vec2(0.927184, 0.374607), 0.70, vec2(-0.088, 0.005),
     1.25, 0.34, 2.35, 0.54,
-    0.29, 0.74
+    0.42, 0.72
   );
   vec3 colBinA = mix(u_colBinBaseA, u_colBinCometA, busA.y);
-  float facA = clamp(busA.x * binSpatial * u_binParams.x, 0.0, 0.78);
+  float facA = clamp(busA.x * binSpatial * u_binParams.x, 0.0, 0.62);
   col = mix(col, colBinA, facA);
-  // Soft luminous ice-cyan / translucent aqua surge right on traveling comet crests
   float cometCrest = busA.x * busA.y * busA.y * binSpatial * u_binParams.z;
   if (u_isLight < 0.5) {
     col += u_colBinCometA * cometCrest;
   } else {
-    col = mix(col, u_colBinCometA, clamp(cometCrest * 0.85, 0.0, 0.32));
-    col = mix(col, u_colSpark, clamp(cometCrest * 0.35, 0.0, 0.18));
+    col = mix(col, u_colBinCometA, clamp(cometCrest * 0.80, 0.0, 0.26));
+    col = mix(col, u_colSpark, clamp(cometCrest * 0.32, 0.0, 0.14));
   }
 
   // -------------------------------------------------------------------------
-  // 6. C1-Continuous Snell-Refracted Submerged Diagonal Monospace Text
+  // 6. Sparse Airy Mid-Water C1 Snell-Refracted Diagonal BSOD Display Text
   // -------------------------------------------------------------------------
-  vec2 refractPos = pw + warpVec * 0.056 + vec2(0.075, -0.065) * cDiff + swellGrad * 0.35 + ringTxtRefract;
-  vec2 txtU = vec2(0.866025, -0.500000);
-  vec2 txtV = vec2(-0.500000, -0.866025);
-  vec2 txtUv = vec2(dot(refractPos, txtU), dot(refractPos, txtV)) * 0.30 + vec2(0.46, 0.45);
-  float rawGlyph = texture2D(u_textTex, txtUv).a;
-  float glyphCrisp = smoothstep(0.20, 0.84, rawGlyph);
-
-  float txtVis = glyphCrisp * fadeRamp * txtSpot * u_gains.y * u_ambient;
+  float glyphCrisp = smoothstep(0.18, 0.82, rawGlyph);
+  float txtVis = glyphCrisp * bsodBreath * txtSpot * u_gains.y * u_ambient;
   vec3 txtCol = mix(u_colTextA, u_colTextB, txtSpot);
-  col = mix(col, txtCol, clamp(txtVis, 0.0, 0.78));
+  col = mix(col, txtCol, clamp(txtVis, 0.0, 0.80));
 
-  // Crisp spark_hit where sunlit Voronoi caustic filaments sweep directly across monospace strokes
-  float txtSpark = smoothstep(0.28, 0.72, glyphCrisp) * smoothstep(0.28, 0.66, txtSpot * fadeRamp) * ridgeCore * u_ambient;
+  // Crisp spark_hit where sunlit Voronoi caustic filaments sweep directly across BSOD display strokes
+  float txtSpark = smoothstep(0.28, 0.72, glyphCrisp) * smoothstep(0.24, 0.66, txtSpot * bsodBreath) * ridgeCore * u_ambient;
   if (u_isLight < 0.5) {
-    col += u_colSpark * (txtSpark * 0.42);
+    col += u_colSpark * (txtSpark * 0.44);
   } else {
-    col = mix(col, u_colSpark, txtSpark * 0.30);
+    col = mix(col, u_colSpark, txtSpark * 0.32);
   }
 
   // -------------------------------------------------------------------------
-  // 7. Deep-Water Diffused & Refracted Fish Silhouettes (STRICTLY BELOW Caustics!)
-  // -------------------------------------------------------------------------
-  vec2 fishRefractP = pw + swellGrad * 0.19 + ringTxtRefract * 0.70;
-  for (int i = 0; i < ${MAX_FISH}; i++) {
-    if (float(i) >= u_ecoParams.z) break;
-    // Soft deep-water floor shadow slightly offset beneath the fish
-    vec2 fSh = evalFishSubmerged(fishRefractP - vec2(0.016, -0.022), u_fish[i], u_fishMeta[i]);
-    if (fSh.y > 0.001) {
-      float shMul = fSh.y * u_gains.w * radVignette * u_ambient * (u_isLight > 0.5 ? 0.14 : 0.24);
-      col *= (1.0 - clamp(shMul, 0.0, 0.28));
-    }
-    vec2 fm = evalFishSubmerged(fishRefractP, u_fish[i], u_fishMeta[i]);
-    if (fm.x > 0.001 || fm.y > 0.001) {
-      vec3 fCol = mix(u_colFishA, u_colFishB, u_fishMeta[i].y);
-      // Blend wide water-scattering halo first, then soft refracted dorsal body
-      float hAlpha = fm.y * u_gains.w * 0.42 * radVignette * u_ambient;
-      float cAlpha = fm.x * u_gains.w * radVignette * u_ambient;
-      col = mix(col, mix(col, fCol, 0.65), clamp(hAlpha, 0.0, 0.30));
-      col = mix(col, fCol, clamp(cAlpha, 0.0, 0.48));
-    }
-  }
-
-  // -------------------------------------------------------------------------
-  // 8. Surface Optical Layer: Voronoi Caustics + Hairline Ripples + Silky Ribbon Specular
+  // 7. Surface Optical Layer: Voronoi Caustics + Hairline Ripples + Silky Ribbon Specular
   // -------------------------------------------------------------------------
   float ringStr = ringHairTotal * radVignette * u_gains.z * u_ambient;
   float interStr = ridge * (ringHairTotal * 0.72 + ringMenTotal * 0.32) * radVignette * u_ambient;
 
-  // High-frequency capillary wave perturbation + sharp silky ribbon specular (ZERO fuzzy oval blobs!)
   float capA = sin(dot(pw, vec2(11.4, -7.8)) - 4.0 * ph + warpVec.x * 3.0);
   float capB = cos(dot(pw, vec2(-8.6, 13.2)) - 5.0 * ph + warpVec.y * 3.0);
   vec2 capGrad = vec2(capA * 0.022 - capB * 0.016, capB * 0.022 + capA * 0.014);
@@ -1077,18 +1273,15 @@ void main() {
   vec3 halfV = normalize(vec3(0.115, -0.095, 0.9888));
   float specS = smoothstep(0.9964, 0.9999, dot(surfN, halfV));
   float specRaw = specS * specS * specS;
-  // Confine specular strictly to crisp wave crests & caustic filament edges (silk ribbon shimmer, never hazy fog!)
   float ribbonGate = (0.20 + 0.80 * ridgeSoft) * smoothstep(0.002, 0.028, swellH + 0.009);
   float glint = specRaw * ribbonGate * radVignette * u_ambient;
 
   if (u_isLight < 0.5) {
     vec3 webCol = mix(u_colCausticA, u_colCausticB, webPatch);
     col += webCol * (ridge * webEnv * u_gains.x * u_ambient);
-    // Restrained delicate broken hairline water arcs
     col += u_colRipple * (ringStr * 0.42);
-    // Crisp ice-blue intersection sparks where ripple crests bend & cross Voronoi veins
     col += u_colSpark * (interStr * 0.54);
-    col += u_colSpark * (glint * 0.52);
+    col += u_colSpark * (glint * 0.50);
   } else {
     float webAlpha = ridgeSoft * webEnv * u_gains.x * u_ambient;
     col = mix(col, u_colCausticA, clamp(webAlpha * 0.48, 0.0, 0.56));
@@ -1098,56 +1291,42 @@ void main() {
   }
 
   // -------------------------------------------------------------------------
-  // 9. Sculpted Translucent Floating Lotus Petals, Breathing Motes & Peripheral Dragonfly
+  // 8. Authentic Peripheral Y2K / Dreamcore BSOD Lotus Boat Motifs
+  //    (Iridescent CD-ROM Lily Pads + Porcelain Lotus, Lone Origami Paper Boat,
+  //     Sculpted Rose-Blush Drifting Petals, Outer-Perimeter Twilight Stardust)
   // -------------------------------------------------------------------------
+  for (int i = 0; i < ${MAX_CD_PADS}; i++) {
+    if (float(i) >= u_ecoParams.y) break;
+    col = composeCdLotusPad(col, pw, u_cdPads[i], u_cdMeta[i], swellGrad, u_time, u_ambient);
+  }
+
+  col = composeOrigamiBoat(col, pw, u_boat, u_boatMeta, swellGrad, u_ambient);
+
   for (int i = 0; i < ${MAX_PETALS}; i++) {
-    if (float(i) >= u_ecoParams.w) break;
-    // Soft wave-shifted water cast shadow & subtle contact meniscus beneath petal
+    if (float(i) >= u_ecoParams.z) break;
     vec2 shOff = vec2(0.014, -0.018) + swellGrad * 0.035;
     vec4 shRes = evalPetalSculpted(pw - shOff, u_petals[i], swellGrad);
     if (shRes.x > 0.001) {
-      float shAmt = shRes.x * u_ecoParams.x * 0.24 * radVignette * u_ambient;
+      float shAmt = shRes.x * u_ecoParams.x * 0.22 * radVignette * u_ambient;
       col *= (1.0 - shAmt);
     }
     vec4 pRes = evalPetalSculpted(pw, u_petals[i], swellGrad);
     if (pRes.x > 0.001) {
-      vec3 pCol = mix(u_colPetalBase, u_colPetalTip, smoothstep(0.22, 0.90, pRes.y)) * pRes.z;
-      pCol = mix(pCol, vec3(1.0), pRes.w * 0.26);
+      vec3 pCol = mix(u_colPetalBase, u_colPetalTip, smoothstep(0.20, 0.90, pRes.y)) * pRes.z;
+      pCol = mix(pCol, vec3(1.0), pRes.w * 0.24);
       float pAlpha = pRes.x * u_ecoParams.x * radVignette * u_ambient;
-      col = mix(col, clamp(pCol, 0.0, 1.0), clamp(pAlpha, 0.0, 0.78));
+      col = mix(col, clamp(pCol, 0.0, 1.0), clamp(pAlpha, 0.0, 0.82));
     }
   }
 
-  for (int i = 0; i < ${MAX_MOTES}; i++) {
-    if (float(i) >= u_moteCount) break;
-    vec4 mt = u_motes[i];
-    vec2 dm = pw - mt.xy;
-    float rMax = mt.z * 4.2;
-    if (dot(dm, dm) > rMax * rMax) continue;
-    float dM = length(dm) / max(0.0005, mt.z);
-    float glowM = exp(-dM * dM * 1.55) * mt.w * u_ecoParams.y * radVignette * u_ambient;
-    if (u_isLight < 0.5) {
-      col += u_colMote * glowM;
-    } else {
-      col = mix(col, u_colMote, clamp(glowM * 0.72, 0.0, 0.62));
-    }
-  }
-
-  // Gossamer translucent ice-lavender dragonfly gliding briefly along peripheral open space
-  if (u_dragonfly.w > 0.001 && u_ambient > 0.05) {
-    // Soft elevated shadow on water below the hovering dragonfly
-    vec2 dfSh = evalDragonfly(pw - vec2(0.032, -0.044), u_dragonfly, u_dragonflyMeta);
-    float dfShA = max(dfSh.x, dfSh.y * 0.55) * u_dragonfly.w * 0.18 * u_ambient;
-    if (dfShA > 0.001) col *= (1.0 - dfShA);
-
-    vec2 dfRes = evalDragonfly(pw, u_dragonfly, u_dragonflyMeta);
-    float dfWingA = dfRes.y * u_dragonfly.w * u_ambient;
-    float dfBodyA = dfRes.x * u_dragonfly.w * u_ambient;
-    if (u_isLight < 0.5) {
-      col += u_colDragonfly * (dfWingA * 0.58 + dfBodyA * 0.85);
-    } else {
-      col = mix(col, u_colDragonfly, clamp(dfWingA * 0.42 + dfBodyA * 0.68, 0.0, 0.76));
-    }
+  // Ultra-fine rising twilight stardust pinpoints strictly along visible outer pond perimeter (0 center clutter!)
+  float periStarMask = smoothstep(0.40, 0.74, vigLen) * smoothstep(1.38, 0.92, vigLen) * u_gains.w * u_ambient;
+  vec3 starCol = evalTwilightStardust(pScreen, periStarMask, u_time, u_colStardust);
+  if (u_isLight < 0.5) {
+    col += starCol;
+  } else {
+    float sLum = clamp(max(starCol.r, max(starCol.g, starCol.b)), 0.0, 0.65);
+    col = mix(col, mix(u_colStardust, vec3(1.0), 0.35), sLum);
   }
 
   vec3 baseFallback = mix(u_colCorner, u_colMid, yGrad * 0.45);
@@ -1196,7 +1375,8 @@ void main() {
   }
 
   // ============================================================================
-  // Shared Pond Ecology Simulation (Ripples, Deep-Water Fish + Wakes, Petals, Motes, Dragonfly)
+  // Shared Pond Ecology Simulation (Ripples, CD-ROM Lily Pads, Origami Boat, Petals)
+  // Zero dragonfly, zero fish!
   // ============================================================================
   function createPondEcology() {
     const rand = seededRand(20261113);
@@ -1206,60 +1386,39 @@ void main() {
       ripples.push({ x: 0, y: 0, age: 99, strength: 0, source: 'none' });
     }
 
-    const fishSpecs = [
-      { x: -0.78, y: -0.50, angle: 0.42, speed: 0.072, scale: 0.25, tone: 0.15, phase: 0.4, orbitDir: 1 },
-      { x: 0.64, y: -0.56, angle: 2.55, speed: 0.064, scale: 0.22, tone: 0.80, phase: 2.1, orbitDir: -1 },
-      { x: 0.88, y: 0.36, angle: -2.42, speed: 0.058, scale: 0.20, tone: 0.55, phase: 3.9, orbitDir: 1 },
-      { x: -0.92, y: 0.44, angle: -0.55, speed: 0.062, scale: 0.21, tone: 0.90, phase: 5.0, orbitDir: -1 },
-      { x: 0.12, y: 0.68, angle: -1.85, speed: 0.055, scale: 0.19, tone: 0.35, phase: 1.3, orbitDir: 1 },
+    // 3 Tastefully placed peripheral Iridescent Optical CD-ROM Lily Pads — all in 100% open water (0 BSOD overlap!)
+    const cdPads = [
+      { bx: -0.76, by: -0.46, x: -0.76, y: -0.46, radius: 0.146, notchAngle: 0.62, hasLotus: 1, diffractPhase: 0.40, rockTilt: 0, rockVel: 0, pulsePhase: 0.0, driftSeed: 0.5 },
+      { bx: 0.76, by: 0.28, x: 0.76, y: 0.28, radius: 0.118, notchAngle: -2.35, hasLotus: 0, diffractPhase: 2.15, rockTilt: 0, rockVel: 0, pulsePhase: 0.37, driftSeed: 2.3 },
+      { bx: 0.66, by: -0.58, x: 0.66, y: -0.58, radius: 0.096, notchAngle: 2.48, hasLotus: 0, diffractPhase: 4.10, rockTilt: 0, rockVel: 0, pulsePhase: 0.71, driftSeed: 4.1 },
     ];
-    const fish = fishSpecs.map((f) => ({
-      ...f,
-      baseSpeed: f.speed,
-      turnRate: 0,
-      turnBend: 0,
-      boost: 0,
+
+    // 1 Lone Minimalist Porcelain Origami Paper Boat drifting serenely along the upper-left peripheral sanctuary
+    const boat = {
+      bx: -0.78,
+      by: 0.48,
+      x: -0.78,
+      y: 0.48,
+      heading: -0.44,
+      scale: 0.175,
+      rockTilt: 0,
+      rockVel: 0,
+      wakeStrength: 0.42,
+      bob: 0,
       wakeCooldown: 0,
-      wanderSeed: rand() * TAU,
-    }));
-
-    const petals = [
-      { bx: -0.66, by: -0.46, x: -0.66, y: -0.46, yaw: 0.58, scale: 0.066, driftPhase: 0.4 },
-      { bx: 0.74, by: -0.22, x: 0.74, y: -0.22, yaw: -0.85, scale: 0.060, driftPhase: 2.6 },
-      { bx: -0.18, by: 0.58, x: -0.18, y: 0.58, yaw: 1.95, scale: 0.058, driftPhase: 4.5 },
-    ];
-
-    const motes = [];
-    const motePos = [
-      [-0.86, 0.22], [-0.46, -0.60], [0.50, -0.38],
-      [0.84, 0.26], [-0.20, 0.48], [0.22, -0.72], [-0.68, 0.58],
-    ];
-    for (let i = 0; i < MAX_MOTES; i += 1) {
-      motes.push({
-        bx: motePos[i][0],
-        by: motePos[i][1],
-        x: motePos[i][0],
-        y: motePos[i][1],
-        radius: 0.0046 + (i % 3) * 0.0014,
-        phase: rand() * TAU,
-        speed: 0.45 + rand() * 0.35,
-        alpha: 0.5,
-      });
-    }
-
-    // Restrained peripheral dragonfly (glides in along outer right margin every ~15s, hovers briefly, darts away)
-    const dragonfly = {
-      x: 1.65,
-      y: 0.32,
-      angle: 2.6,
-      alpha: 0,
-      wingFlap: 0,
-      scale: 0.145,
-      active: false,
+      active: true,
     };
 
+    // 4 Sculpted rose-blush drifting lotus petals around calm peripheral pond edges
+    const petals = [
+      { bx: -0.42, by: -0.68, x: -0.42, y: -0.68, yaw: 0.58, scale: 0.062, driftPhase: 0.4 },
+      { bx: 0.44, by: 0.62, x: 0.44, y: 0.62, yaw: -0.85, scale: 0.056, driftPhase: 2.6 },
+      { bx: -0.88, by: 0.04, x: -0.88, y: 0.04, yaw: 1.95, scale: 0.054, driftPhase: 4.5 },
+      { bx: 0.84, by: -0.02, x: 0.84, y: -0.02, yaw: -2.15, scale: 0.052, driftPhase: 1.7 },
+    ];
+
     let nextRippleSlot = 0;
-    let ambientTimer = 2.2;
+    let ambientTimer = 2.4;
     let lastBrushAt = -1000;
     let lastMascotAt = -1000;
     let lastSimMs = -1;
@@ -1269,7 +1428,7 @@ void main() {
       clickRipples: 0,
       brushRipples: 0,
       mascotRipples: 0,
-      wakeRipples: 0,
+      boatWakeRipples: 0,
       ambientRipples: 0,
     };
 
@@ -1310,95 +1469,37 @@ void main() {
       if (source === 'click') counters.clickRipples += 1;
       else if (source === 'brush') counters.brushRipples += 1;
       else if (source === 'mascot') counters.mascotRipples += 1;
-      else if (source === 'wake') counters.wakeRipples += 1;
+      else if (source === 'boat-wake') counters.boatWakeRipples += 1;
       else counters.ambientRipples += 1;
 
+      // Interactive ripple response: gently rock nearby CD-ROM pads (shifting rainbow diffraction) & origami boat!
       if (source === 'click' || source === 'mascot' || source === 'tide') {
-        for (let i = 0; i < fish.length; i += 1) {
-          const f = fish[i];
-          const dx = f.x - wx;
-          const dy = f.y - wy;
-          const dist = hypot(dx, dy);
-          if (dist > 0.02 && dist < 1.05) {
-            const awayAng = atan2(dy, dx);
-            let diff = awayAng - f.angle;
-            while (diff > PI) diff -= TAU;
-            while (diff < -PI) diff += TAU;
-            const closeness = 1 - dist / 1.05;
-            const turnSign = diff >= 0 ? 1 : -1;
-            f.turnRate = clamp(f.turnRate + turnSign * (1.35 + closeness * 1.55), -2.5, 2.5);
-            f.boost = min(1.0, f.boost + 0.62 * closeness + 0.28);
-            f.wakeCooldown = min(f.wakeCooldown, 0.12);
+        for (let i = 0; i < cdPads.length; i += 1) {
+          const pad = cdPads[i];
+          const dist = hypot(pad.x - wx, pad.y - wy);
+          if (dist < 1.35) {
+            const closeness = 1 - dist / 1.35;
+            const sign = pad.x >= wx ? 1 : -1;
+            pad.rockVel = clamp(pad.rockVel + sign * closeness * 2.2 * strength, -3.2, 3.2);
           }
+        }
+        const bDist = hypot(boat.x - wx, boat.y - wy);
+        if (bDist < 1.35) {
+          const closeness = 1 - bDist / 1.35;
+          const sign = boat.y >= wy ? 1 : -1;
+          boat.rockVel = clamp(boat.rockVel + sign * closeness * 2.4 * strength, -3.5, 3.5);
+          boat.wakeStrength = min(1.0, boat.wakeStrength + closeness * 0.55);
+          boat.wakeCooldown = min(boat.wakeCooldown, 0.15);
         }
       }
       return true;
     }
 
-    // Seed one restrained opening pond ripple so the very first frame shows gentle organic liquid arcs
-    spawnRippleWorld(-0.24, -0.10, { strength: 0.62, source: 'ambient', nowMs: 0 });
+    // Seed one subtle opening pond ripple so the first frame displays delicate organic water arcs
+    spawnRippleWorld(-0.22, -0.10, { strength: 0.58, source: 'ambient', nowMs: 0 });
     ripples[0].age = 1.9;
 
-    function stepDragonfly(tSec, aspect, allowDragonfly, still) {
-      if (!allowDragonfly || still) {
-        dragonfly.alpha = 0;
-        dragonfly.active = false;
-        return;
-      }
-      // 15.0s calm cycle: active window ~5.6s along outer right peripheral space (never blocks center chat/code!)
-      const cycle = 15.0;
-      const u = ((tSec + 1.2) % cycle);
-      const edgeX = clamp(aspect * 0.50, 0.68, 0.84);
-
-      if (u > 5.8) {
-        dragonfly.alpha = 0;
-        dragonfly.active = false;
-        return;
-      }
-
-      dragonfly.active = true;
-      let px;
-      let py;
-      let vx;
-      let vy;
-      let alpha;
-
-      if (u < 1.9) {
-        // Phase 1: Graceful curved peripheral glide-in from upper-right margin to outer right hover perch
-        const k = u / 1.9;
-        const ease = 1 - (1 - k) * (1 - k) * (1 - k);
-        px = edgeX + 0.55 - ease * 0.58;
-        py = 0.72 - ease * 0.44 + sin(k * PI) * 0.12;
-        vx = -0.30 * (1 - k * 0.75);
-        vy = -0.22 * (1 - k * 0.75) + cos(k * PI) * 0.14;
-        alpha = clamp(k / 0.28, 0, 1);
-      } else if (u < 4.2) {
-        // Phase 2: Tranquil brief hover with delicate figure-8 breath near right peripheral margin
-        const hT = u - 1.9;
-        px = edgeX - 0.03 + sin(hT * 1.45) * 0.038;
-        py = 0.28 + sin(hT * 2.9) * 0.020;
-        vx = -0.18 + cos(hT * 1.45) * 0.04;
-        vy = 0.06 + cos(hT * 2.9) * 0.03;
-        alpha = 1.0;
-      } else {
-        // Phase 3: Light effortless dart-out toward upper-right edge
-        const k = (u - 4.2) / 1.6;
-        const ease = k * k;
-        px = edgeX - 0.03 + ease * 0.68;
-        py = 0.28 + ease * 0.52 + sin(k * PI) * 0.08;
-        vx = 0.42 * k + 0.10;
-        vy = 0.34 * k + 0.08;
-        alpha = clamp((1 - k) / 0.32, 0, 1);
-      }
-
-      dragonfly.x = px;
-      dragonfly.y = py;
-      dragonfly.angle = atan2(vy, vx);
-      dragonfly.alpha = alpha * 0.82;
-      dragonfly.wingFlap = sin(tSec * 28.0);
-    }
-
-    function step(animMs, aspect, still, perfMode) {
+    function step(animMs, aspect, still) {
       const tSec = animMs * 0.001;
       let dt = lastSimMs < 0 ? 0.016 : clamp((animMs - lastSimMs) * 0.001, 0, 0.065);
       if (still) dt = 0;
@@ -1407,6 +1508,8 @@ void main() {
       const phase = tSec * (TAU / WAVE_LOOP_SEC);
       const boundX = max(1.15, aspect * 0.92);
       const boundY = 0.92 * PERSPECTIVE_Y;
+      // Keep peripheral motifs framed comfortably inside the visible open pond across aspect ratios
+      const sideScale = clamp(aspect / 1.60, 0.72, 1.08);
 
       let activeRipples = 0;
       for (let i = 0; i < MAX_RIPPLES; i += 1) {
@@ -1424,66 +1527,64 @@ void main() {
       if (!still && dt > 0) {
         ambientTimer -= dt;
         if (ambientTimer <= 0) {
-          ambientTimer = 5.4 + rand() * 2.2;
+          ambientTimer = 5.6 + rand() * 2.4;
           const rx = (rand() - 0.5) * boundX * 1.12;
           const ry = (rand() - 0.5) * boundY * 0.98;
-          spawnRippleWorld(rx, ry, { strength: 0.52 + rand() * 0.16, source: 'ambient', nowMs: animMs });
+          spawnRippleWorld(rx, ry, { strength: 0.48 + rand() * 0.16, source: 'ambient', nowMs: animMs });
         }
       }
 
-      // Advance deep-water fish + startled wake micro-ripples
-      for (let i = 0; i < fish.length; i += 1) {
-        const f = fish[i];
-        const curSpeed = f.baseSpeed * (1.0 + f.boost * 1.45);
-        f.boost = max(0, f.boost - dt * 0.58);
-        f.wakeCooldown = max(0, f.wakeCooldown - dt);
-
-        const nx = f.x / (boundX * 0.95);
-        const ny = f.y / (boundY * 0.92);
-        const rNorm = hypot(nx, ny);
-        let steer = sin(tSec * 0.28 + f.wanderSeed) * 0.22 + f.orbitDir * 0.06;
-        if (rNorm > 0.72) {
-          const toCenter = atan2(-f.y, -f.x);
-          let angDiff = toCenter - f.angle;
-          while (angDiff > PI) angDiff -= TAU;
-          while (angDiff < -PI) angDiff += TAU;
-          steer += angDiff * (rNorm - 0.72) * 2.2;
-        }
-        f.turnRate += (steer - f.turnRate) * min(1, dt * 2.6);
-        f.angle += f.turnRate * dt;
-        f.turnBend += (clamp(f.turnRate * 0.55, -0.9, 0.9) - f.turnBend) * min(1, dt * 4.5);
-
-        f.x += cos(f.angle) * curSpeed * dt;
-        f.y += sin(f.angle) * curSpeed * dt;
-        f.phase += dt * (4.2 + f.boost * 7.2);
-
-        // Emit subtle trailing wake micro-ripple behind startled accelerating fish tail
-        if (!still && dt > 0 && f.boost > 0.34 && f.wakeCooldown <= 0) {
-          f.wakeCooldown = 0.42;
-          const tailX = f.x - cos(f.angle) * f.scale * 0.65;
-          const tailY = f.y - sin(f.angle) * f.scale * 0.65;
-          spawnRippleWorld(tailX, tailY, { strength: 0.32 + f.boost * 0.16, source: 'wake', nowMs: animMs });
+      // Advance peripheral iridescent CD-ROM lily pads (slow buoyancy + spring-damped ripple rocking & prism shift)
+      for (let i = 0; i < cdPads.length; i += 1) {
+        const pad = cdPads[i];
+        const anchorX = pad.bx * sideScale;
+        const anchorY = pad.by;
+        const wv = evalWaterWave(anchorX, anchorY, phase);
+        pad.x = anchorX + wv.orbx * 1.1 + sin(tSec * 0.16 + pad.driftSeed) * 0.022;
+        pad.y = anchorY + wv.orby * 1.1 + cos(tSec * 0.13 + pad.driftSeed) * 0.018;
+        if (dt > 0) {
+          const springAcc = -pad.rockTilt * 5.2 - pad.rockVel * 2.4 + wv.dzdx * 1.2;
+          pad.rockVel += springAcc * dt;
+          pad.rockTilt = clamp(pad.rockTilt + pad.rockVel * dt, -1.2, 1.2);
+          pad.diffractPhase = (pad.diffractPhase + dt * (0.14 + abs(pad.rockTilt) * 0.55)) % TAU;
         }
       }
 
+      // Advance lone translucent origami paper boat along a serene upper-left peripheral drift arc
+      const bArcX = boat.bx * sideScale + sin(tSec * 0.14 + 0.4) * 0.085;
+      const bArcY = boat.by + cos(tSec * 0.11 + 0.9) * 0.048;
+      const bWv = evalWaterWave(bArcX, bArcY, phase);
+      const prevBx = boat.x;
+      const prevBy = boat.y;
+      boat.x = bArcX + bWv.orbx * 1.4;
+      boat.y = bArcY + bWv.orby * 1.4;
+      boat.bob = bWv.z;
+      const vx = cos(tSec * 0.14 + 0.4) * 0.085 * 0.14;
+      const vy = -sin(tSec * 0.11 + 0.9) * 0.048 * 0.11;
+      boat.heading = -0.38 + sin(tSec * 0.12) * 0.18 + atan2(vy, max(0.012, abs(vx) + 0.025)) * 0.35;
+      if (dt > 0) {
+        const bAcc = -boat.rockTilt * 6.0 - boat.rockVel * 2.6 + bWv.dzdy * 1.5;
+        boat.rockVel += bAcc * dt;
+        boat.rockTilt = clamp(boat.rockTilt + boat.rockVel * dt, -1.2, 1.2);
+        boat.wakeStrength = max(0.38, boat.wakeStrength - dt * 0.25);
+        boat.wakeCooldown = max(0, boat.wakeCooldown - dt);
+        if (!still && boat.wakeStrength > 0.52 && boat.wakeCooldown <= 0 && hypot(boat.x - prevBx, boat.y - prevBy) >= 0) {
+          boat.wakeCooldown = 0.75;
+          const sternX = boat.x - cos(boat.heading) * boat.scale * 0.60;
+          const sternY = boat.y - sin(boat.heading) * boat.scale * 0.60;
+          spawnRippleWorld(sternX, sternY, { strength: 0.28 + boat.wakeStrength * 0.14, source: 'boat-wake', nowMs: animMs });
+        }
+      }
+
+      // Advance sculpted rose-blush drifting petals
       for (let i = 0; i < petals.length; i += 1) {
         const pt = petals[i];
-        const wv = evalWaterWave(pt.bx, pt.by, phase);
-        pt.x = pt.bx + wv.orbx * 1.9 + sin(tSec * 0.19 + pt.driftPhase) * 0.055;
-        pt.y = pt.by + wv.orby * 1.9 + cos(tSec * 0.16 + pt.driftPhase) * 0.045;
-        pt.yaw += dt * 0.035 * (i % 2 === 0 ? 1 : -1) + wv.dzdx * 0.02 * dt;
+        const px0 = pt.bx * sideScale;
+        const wv = evalWaterWave(px0, pt.by, phase);
+        pt.x = px0 + wv.orbx * 1.8 + sin(tSec * 0.18 + pt.driftPhase) * 0.052;
+        pt.y = pt.by + wv.orby * 1.8 + cos(tSec * 0.15 + pt.driftPhase) * 0.042;
+        pt.yaw += dt * 0.032 * (i % 2 === 0 ? 1 : -1) + wv.dzdx * 0.02 * dt;
       }
-
-      for (let i = 0; i < motes.length; i += 1) {
-        const mt = motes[i];
-        mt.x = mt.bx + sin(tSec * 0.22 * mt.speed + mt.phase) * 0.07;
-        mt.y = mt.by + cos(tSec * 0.18 * mt.speed + mt.phase * 1.3) * 0.055;
-        const breath = 0.5 + 0.5 * sin(tSec * 0.75 * mt.speed + mt.phase);
-        mt.alpha = 0.22 + 0.78 * breath * breath;
-      }
-
-      const allowDragonfly = perfMode !== 'eco';
-      stepDragonfly(tSec, aspect, allowDragonfly, still);
 
       return activeRipples;
     }
@@ -1498,10 +1599,9 @@ void main() {
 
     return {
       ripples,
-      fish,
+      cdPads,
+      boat,
       petals,
-      motes,
-      dragonfly,
       counters,
       spawnRippleWorld,
       step,
@@ -1533,18 +1633,16 @@ void main() {
 
     const eco = createPondEcology();
     const perfTierCounts = (perfMode) => {
-      if (perfMode === 'eco') return { fish: 3, petals: 2, motes: 3 };
-      if (perfMode === 'quality' || perfMode === 'high') return { fish: 5, petals: 3, motes: 7 };
-      return { fish: 4, petals: 3, motes: 5 };
+      if (perfMode === 'eco') return { cdPads: 2, petals: 2, boat: 1, stardustMul: 0.65 };
+      if (perfMode === 'quality' || perfMode === 'high') return { cdPads: 3, petals: 4, boat: 1, stardustMul: 1.0 };
+      return { cdPads: 3, petals: 4, boat: 1, stardustMul: 0.90 };
     };
 
     const uRipplesBuf = new Float32Array(MAX_RIPPLES * 4);
-    const uFishBuf = new Float32Array(MAX_FISH * 4);
-    const uFishMetaBuf = new Float32Array(MAX_FISH * 4);
+    const uCdPadsBuf = new Float32Array(MAX_CD_PADS * 4);
+    const uCdMetaBuf = new Float32Array(MAX_CD_PADS * 4);
     const uPetalsBuf = new Float32Array(MAX_PETALS * 4);
-    const uMotesBuf = new Float32Array(MAX_MOTES * 4);
 
-    // Coordinate converter: CSS pixel (pxX, pxY) -> oblique pond world space (pw.x, pw.y)
     function pxToWorld(pxX, pxY) {
       const w = max(1, cssW);
       const h = max(1, cssH);
@@ -1617,6 +1715,7 @@ void main() {
       );
       aPosLoc = gl.getAttribLocation(prog, 'a_pos');
 
+      // 2-channel sparse BSOD atlas (R = crisp display glyphs, G = wide soft exclusion halo!)
       if (!textAtlasCanvas && doc) {
         textAtlasCanvas = createMonospaceTextAtlas(doc, 1024);
       }
@@ -1636,10 +1735,10 @@ void main() {
         }
       } else {
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]));
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
       }
 
-      // 3-channel POT binary bitstream bus atlas (strictly LINEAR without mipmaps to preserve flat B lane phase IDs!)
+      // 3-channel POT micro-fine binary bus atlas (strictly LINEAR without mipmaps to preserve flat B lane phase IDs!)
       if (!binaryAtlasCanvas && doc) {
         binaryAtlasCanvas = createBinaryBusAtlas(doc, 1024);
       }
@@ -1672,12 +1771,12 @@ void main() {
         colSpark: loc('u_colSpark'),
         colTextA: loc('u_colTextA'),
         colTextB: loc('u_colTextB'),
-        colFishA: loc('u_colFishA'),
-        colFishB: loc('u_colFishB'),
         colPetalTip: loc('u_colPetalTip'),
         colPetalBase: loc('u_colPetalBase'),
-        colMote: loc('u_colMote'),
-        colDragonfly: loc('u_colDragonfly'),
+        colCdTint: loc('u_colCdTint'),
+        colBoat: loc('u_colBoat'),
+        colBoatBounce: loc('u_colBoatBounce'),
+        colStardust: loc('u_colStardust'),
         colBinBaseB: loc('u_colBinBaseB'),
         colBinCometB: loc('u_colBinCometB'),
         colBinBaseA: loc('u_colBinBaseA'),
@@ -1685,16 +1784,14 @@ void main() {
         binParams: loc('u_binParams'),
         gains: loc('u_gains'),
         ecoParams: loc('u_ecoParams'),
-        moteCount: loc('u_moteCount'),
         textTex: loc('u_textTex'),
         binaryTex: loc('u_binaryTex'),
         ripples: loc('u_ripples[0]') || loc('u_ripples'),
-        fish: loc('u_fish[0]') || loc('u_fish'),
-        fishMeta: loc('u_fishMeta[0]') || loc('u_fishMeta'),
+        cdPads: loc('u_cdPads[0]') || loc('u_cdPads'),
+        cdMeta: loc('u_cdMeta[0]') || loc('u_cdMeta'),
+        boat: loc('u_boat'),
+        boatMeta: loc('u_boatMeta'),
         petals: loc('u_petals[0]') || loc('u_petals'),
-        motes: loc('u_motes[0]') || loc('u_motes'),
-        dragonfly: loc('u_dragonfly'),
-        dragonflyMeta: loc('u_dragonflyMeta'),
       };
       return true;
     }
@@ -1718,9 +1815,6 @@ void main() {
       ctx2d = safeTry(() => canvas.getContext('2d')) || null;
       if (ctx2d) {
         mode = '2d';
-        if (!textAtlasCanvas && doc) {
-          textAtlasCanvas = createMonospaceTextAtlas(doc, 1024);
-        }
       }
     }
 
@@ -1761,7 +1855,8 @@ void main() {
     applyCanvasSize();
 
     // ========================================================================
-    // Graceful Canvas2D Fallback Renderer
+    // Graceful Canvas2D Fallback Renderer (Full Stage 5 Parity: Zero Fish/Dragonfly,
+    // Sparse BSOD Anti-Clash Ducking over Micro Binary, CD-ROM Pads, Origami Boat & Stardust)
     // ========================================================================
     const rgbCss = (arr, a = 1) =>
       `rgba(${round(arr[0] * 255)},${round(arr[1] * 255)},${round(arr[2] * 255)},${clamp(a, 0, 1).toFixed(3)})`;
@@ -1794,7 +1889,7 @@ void main() {
       ctx2d.fillRect(0, 0, w, h);
 
       if (amb > 0.001) {
-        // Layer B + Layer A deep submerged binary bitstream buses + gliding comet bands (strictly beneath BSOD text & caustics!)
+        // 1) Micro-Fine Deep Submerged Binary Bus Layer (Layer B + Layer A + Gliding Comets)
         if (doc && isFn(ctx2d.drawImage)) {
           const binKey = `${lastThemeKey}|2d`;
           if (!binary2DCanvas || binary2DKey !== binKey) {
@@ -1806,66 +1901,63 @@ void main() {
             }
             binary2DCanvas = createBinaryBus2DTile(
               doc,
-              rgbCss(pal.binBaseA, 0.92),
-              rgbCss(pal.binCometA, 0.56),
-              rgbCss(pal.binBaseA, 0.34),
+              rgbCss(pal.binBaseA, 0.90),
+              rgbCss(pal.binCometA, 0.52),
+              rgbCss(pal.binBaseA, 0.30),
               512
             );
             binary2DKey = binKey;
           }
           if (binary2DCanvas) {
-            const tileSpan = max(w, h) * 0.82;
-            // Layer B: Abyssal slower counter-angled (+13 deg) deep matrix
+            const tileSpan = max(w, h) * 0.46; // Micro-fine scale (~3.5x smaller than sparse BSOD text!)
             ctx2d.save();
-            ctx2d.globalAlpha = pal.binGainB * amb * 0.72;
+            ctx2d.globalAlpha = pal.binGainB * amb * 0.85;
             ctx2d.translate(w * 0.5, h * 0.5);
-            ctx2d.rotate(-0.2269); // +13 deg upward slope in Canvas Y-down
-            const offB = ((tSec * 24) % tileSpan + tileSpan) % tileSpan;
-            for (let gx = -2; gx <= 1; gx += 1) {
-              for (let gy = -1; gy <= 1; gy += 1) {
-                ctx2d.drawImage(binary2DCanvas, gx * tileSpan + offB, gy * tileSpan, tileSpan * 0.78, tileSpan * 0.78);
+            ctx2d.rotate(-0.2269);
+            const offB = ((tSec * 20) % tileSpan + tileSpan) % tileSpan;
+            for (let gx = -2; gx <= 2; gx += 1) {
+              for (let gy = -2; gy <= 2; gy += 1) {
+                ctx2d.drawImage(binary2DCanvas, gx * tileSpan + offB, gy * tileSpan, tileSpan * 0.72, tileSpan * 0.72);
               }
             }
             ctx2d.restore();
 
-            // Layer A: Mid-deep counter-angled (+22 deg) kernel bitstream buses + gliding comet streaks
             ctx2d.save();
-            ctx2d.globalAlpha = pal.binGainA * amb * 0.85;
+            ctx2d.globalAlpha = pal.binGainA * amb * 0.78;
             ctx2d.translate(w * 0.5, h * 0.5);
-            ctx2d.rotate(-0.3840); // +22 deg upward slope crossing -30 deg BSOD text
-            const offA = ((tSec * 48) % tileSpan + tileSpan) % tileSpan;
-            for (let gx = -2; gx <= 1; gx += 1) {
-              for (let gy = -1; gy <= 1; gy += 1) {
+            ctx2d.rotate(-0.3840);
+            const offA = ((tSec * 40) % tileSpan + tileSpan) % tileSpan;
+            for (let gx = -2; gx <= 2; gx += 1) {
+              for (let gy = -2; gy <= 2; gy += 1) {
                 ctx2d.drawImage(binary2DCanvas, gx * tileSpan + offA, gy * tileSpan, tileSpan, tileSpan);
               }
             }
-            // Gliding asymmetric comet packet streaks along the +22 deg bus lanes
-            const streakSpan = tileSpan * 1.8;
+            const streakSpan = max(w, h) * 1.4;
             for (let c = 0; c < 3; c += 1) {
               const frac = ((tSec * (0.24 + c * 0.07) + c * 0.37) % 1 + 1) % 1;
               const cx = (frac - 0.5) * streakSpan;
-              const cy = (c - 1) * (h * 0.24) + sin(ph + c * 2.1) * 14;
-              const bandW = tileSpan * 0.42;
-              const bandH = max(14, h * 0.045);
+              const cy = (c - 1) * (h * 0.24) + sin(ph + c * 2.1) * 12;
+              const bandW = tileSpan * 0.65;
+              const bandH = max(12, h * 0.038);
               if (isFn(ctx2d.createLinearGradient)) {
-                const lg = ctx2d.createLinearGradient(cx - bandW, cy, cx + bandW * 0.18, cy);
+                const lg = ctx2d.createLinearGradient(cx - bandW, cy, cx + bandW * 0.16, cy);
                 lg.addColorStop(0, rgbCss(pal.binCometA, 0));
-                lg.addColorStop(0.75, rgbCss(pal.binCometA, 0.36 * amb));
-                lg.addColorStop(0.92, rgbCss(pal.binCometA, 0.62 * amb));
+                lg.addColorStop(0.76, rgbCss(pal.binCometA, 0.30 * amb));
+                lg.addColorStop(0.92, rgbCss(pal.binCometA, 0.52 * amb));
                 lg.addColorStop(1, rgbCss(pal.binCometA, 0));
                 ctx2d.fillStyle = lg;
               } else {
-                ctx2d.fillStyle = rgbCss(pal.binCometA, 0.26 * amb);
+                ctx2d.fillStyle = rgbCss(pal.binCometA, 0.22 * amb);
               }
-              ctx2d.fillRect(cx - bandW, cy - bandH * 0.5, bandW * 1.18, bandH);
+              ctx2d.fillRect(cx - bandW, cy - bandH * 0.5, bandW * 1.16, bandH);
             }
             ctx2d.restore();
           }
         }
 
-        let atlasFor2D = textAtlasCanvas;
-        if (doc && pal.isLight > 0.5) {
-          const tintKey = `${lastThemeKey}|light`;
+        // 2) Sparse Airy Diagonal BSOD Display Text with Soft Optical Anti-Clash Water Cushion
+        if (doc && isFn(ctx2d.drawImage)) {
+          const tintKey = `${lastThemeKey}|bsod2d`;
           if (!tintedTextAtlasCanvas || tintedTextAtlasKey !== tintKey) {
             if (tintedTextAtlasCanvas) {
               safeTry(() => {
@@ -1876,52 +1968,24 @@ void main() {
             tintedTextAtlasCanvas = createMonospaceTextAtlas(
               doc,
               1024,
-              rgbCss(pal.textB, 0.95),
-              rgbCss(pal.textA, 0.62)
+              rgbCss(pal.textB, 0.94),
+              rgbCss(pal.textA, 0.62),
+              { packed2Channel: false, haloFillCss: rgbCss(pal.spot, 0.94) }
             );
             tintedTextAtlasKey = tintKey;
           }
-          atlasFor2D = tintedTextAtlasCanvas;
-        }
-        if (atlasFor2D && isFn(ctx2d.drawImage)) {
-          ctx2d.save();
-          ctx2d.globalAlpha = pal.textGain * amb * (pal.isLight > 0.5 ? 0.92 : 0.80);
-          ctx2d.translate(w * 0.5 + sin(ph) * 6, h * 0.5 + cos(ph) * 5);
-          ctx2d.rotate(0.5236);
-          const span = max(w, h) * 1.15;
-          ctx2d.drawImage(atlasFor2D, -span * 0.5, -span * 0.5, span, span);
-          ctx2d.restore();
-        }
-
-        if (isFn(ctx2d.beginPath)) {
-          for (let i = 0; i < counts.fish; i += 1) {
-            const f = eco.fish[i];
-            const fx = worldToPxX(f.x);
-            const fy = worldToPxY(f.y);
-            const fLen = f.scale * unitPx;
+          if (tintedTextAtlasCanvas) {
             ctx2d.save();
-            ctx2d.translate(fx, fy);
-            ctx2d.rotate(-f.angle);
-            ctx2d.fillStyle = rgbCss(i % 2 === 0 ? pal.fishA : pal.fishB, pal.fishAlpha * amb * 0.85);
-            ctx2d.beginPath();
-            const wag = sin(f.phase) * fLen * 0.08;
-            ctx2d.moveTo(fLen * 0.55, 0);
-            if (isFn(ctx2d.quadraticCurveTo)) {
-              ctx2d.quadraticCurveTo(fLen * 0.12, -fLen * 0.15, -fLen * 0.50, wag * 0.5);
-              ctx2d.lineTo(-fLen * 0.86, wag - fLen * 0.12);
-              ctx2d.lineTo(-fLen * 0.72, wag);
-              ctx2d.lineTo(-fLen * 0.86, wag + fLen * 0.12);
-              ctx2d.lineTo(-fLen * 0.50, wag * 0.5);
-              ctx2d.quadraticCurveTo(fLen * 0.12, fLen * 0.15, fLen * 0.55, 0);
-            } else {
-              ctx2d.lineTo(-fLen * 0.8, wag);
-            }
-            ctx2d.closePath();
-            ctx2d.fill();
+            ctx2d.globalAlpha = pal.textGain * amb * 1.25;
+            ctx2d.translate(w * 0.5 + sin(ph) * 5, h * 0.5 + cos(ph) * 4);
+            ctx2d.rotate(0.5236);
+            const span = max(w, h) * 1.25;
+            ctx2d.drawImage(tintedTextAtlasCanvas, -span * 0.5, -span * 0.5, span, span);
             ctx2d.restore();
           }
         }
 
+        // 3) Voronoi-Style Surface Caustics & Broken Hairline Ripple Arcs
         if (isFn(ctx2d.beginPath) && isFn(ctx2d.ellipse || ctx2d.arc)) {
           ctx2d.save();
           ctx2d.lineWidth = max(1, 1.3 * dpr);
@@ -1939,20 +2003,16 @@ void main() {
               if (vig <= 0.04) continue;
               const radX = cellW * (0.42 + 0.06 * sin(ph + c + r));
               const radY = cellH * (0.38 + 0.05 * cos(ph - c + r));
-              ctx2d.strokeStyle = rgbCss(pal.causticB, vig * vig * pal.causticGain * amb * 0.52 * spotOn);
+              ctx2d.strokeStyle = rgbCss(pal.causticB, vig * vig * pal.causticGain * amb * 0.50 * spotOn);
               ctx2d.beginPath();
-              if (isFn(ctx2d.ellipse)) {
-                ctx2d.ellipse(cx, cy, radX, radY, 0.25 * sin(ph + r), 0, TAU);
-              } else {
-                ctx2d.arc(cx, cy, min(radX, radY), 0, TAU);
-              }
+              if (isFn(ctx2d.ellipse)) ctx2d.ellipse(cx, cy, radX, radY, 0.25 * sin(ph + r), 0, TAU);
+              else ctx2d.arc(cx, cy, min(radX, radY), 0, TAU);
               ctx2d.stroke();
             }
           }
           ctx2d.restore();
         }
 
-        // Broken hairline elliptical ripple arcs (zero rigid closed bullseyes!)
         if (isFn(ctx2d.beginPath) && isFn(ctx2d.arc)) {
           ctx2d.save();
           ctx2d.lineWidth = max(0.75, 1.0 * dpr);
@@ -1965,17 +2025,14 @@ void main() {
             for (let k = 0; k < 2; k += 1) {
               const ringR = (rp.age * 0.32 - k * 0.14) * unitPx;
               if (ringR <= 10) continue;
-              const alpha = ageFade * rp.strength * (1 - k * 0.35) * pal.rippleGain * amb * 0.52;
+              const alpha = ageFade * rp.strength * (1 - k * 0.35) * pal.rippleGain * amb * 0.50;
               if (alpha <= 0.01) continue;
               ctx2d.strokeStyle = rgbCss(pal.ripple, alpha);
               for (let a = 0; a < 3; a += 1) {
                 const startA = i * 1.4 + a * (TAU / 3) + k * 0.6;
                 ctx2d.beginPath();
-                if (isFn(ctx2d.ellipse)) {
-                  ctx2d.ellipse(rx, ry, ringR, ringR / PERSPECTIVE_Y, 0, startA, startA + 1.15);
-                } else {
-                  ctx2d.arc(rx, ry, ringR, startA, startA + 1.15);
-                }
+                if (isFn(ctx2d.ellipse)) ctx2d.ellipse(rx, ry, ringR, ringR / PERSPECTIVE_Y, 0, startA, startA + 1.15);
+                else ctx2d.arc(rx, ry, ringR, startA, startA + 1.15);
                 ctx2d.stroke();
               }
             }
@@ -1983,7 +2040,117 @@ void main() {
           ctx2d.restore();
         }
 
-        if (isFn(ctx2d.beginPath)) {
+        // 4) Peripheral Iridescent Optical CD-ROM Lily Pads + Porcelain Lotus Blossom
+        if (isFn(ctx2d.beginPath) && isFn(ctx2d.arc)) {
+          for (let i = 0; i < counts.cdPads; i += 1) {
+            const pad = eco.cdPads[i];
+            const cx = worldToPxX(pad.x);
+            const cy = worldToPxY(pad.y);
+            const rad = pad.radius * unitPx;
+            ctx2d.save();
+            ctx2d.translate(cx, cy);
+            if (isFn(ctx2d.scale)) ctx2d.scale(1, 1 / PERSPECTIVE_Y);
+            // Soft water-contact halo
+            ctx2d.strokeStyle = rgbCss(pal.spark, 0.22 * amb);
+            ctx2d.lineWidth = max(0.8, 1.0 * dpr);
+            ctx2d.beginPath();
+            ctx2d.arc(0, 0, rad * (1.16 + 0.06 * sin(tSec * 2.0 + pad.pulsePhase * TAU)), 0, TAU);
+            ctx2d.stroke();
+            // Disc with lily notch & spindle hole
+            ctx2d.fillStyle = rgbCss(pal.cdTint, 0.66 * amb);
+            ctx2d.beginPath();
+            ctx2d.arc(0, 0, rad, pad.notchAngle + 0.14, pad.notchAngle + TAU - 0.14);
+            ctx2d.lineTo(0, 0);
+            ctx2d.closePath();
+            ctx2d.fill();
+            // Subtle iridescent rainbow arc flare
+            ctx2d.strokeStyle = rgbCss(pal.binCometA, 0.45 * amb);
+            ctx2d.lineWidth = max(2, rad * 0.24);
+            ctx2d.beginPath();
+            ctx2d.arc(0, 0, rad * 0.68, pad.diffractPhase, pad.diffractPhase + 0.72);
+            ctx2d.stroke();
+            // Center spindle hole cutout ring
+            ctx2d.fillStyle = rgbCss(pal.mid, 0.92);
+            ctx2d.beginPath();
+            ctx2d.arc(0, 0, rad * 0.16, 0, TAU);
+            ctx2d.fill();
+            ctx2d.strokeStyle = rgbCss(pal.textA, pal.isLight > 0.5 ? 0.45 : 0.28);
+            ctx2d.lineWidth = max(1, 1.2 * dpr);
+            ctx2d.beginPath();
+            ctx2d.arc(0, 0, rad, 0, TAU);
+            ctx2d.stroke();
+            // Porcelain lotus blossom on hero pad
+            if (pad.hasLotus) {
+              ctx2d.fillStyle = rgbCss(pal.petalTip, 0.88 * amb);
+              for (let p = 0; p < 6; p += 1) {
+                const a = (p / 6) * TAU + 0.25;
+                ctx2d.save();
+                ctx2d.translate(rad * 0.16, -rad * 0.14);
+                ctx2d.rotate(a);
+                ctx2d.beginPath();
+                if (isFn(ctx2d.ellipse)) ctx2d.ellipse(rad * 0.20, 0, rad * 0.22, rad * 0.09, 0, 0, TAU);
+                else ctx2d.arc(rad * 0.18, 0, rad * 0.12, 0, TAU);
+                ctx2d.fill();
+                ctx2d.restore();
+              }
+              ctx2d.fillStyle = rgbCss(pal.petalBase, 0.94 * amb);
+              ctx2d.beginPath();
+              ctx2d.arc(rad * 0.16, -rad * 0.14, rad * 0.12, 0, TAU);
+              ctx2d.fill();
+              ctx2d.fillStyle = `rgba(255, 224, 132, ${0.88 * amb})`;
+              ctx2d.beginPath();
+              ctx2d.arc(rad * 0.16, -rad * 0.14, rad * 0.055, 0, TAU);
+              ctx2d.fill();
+            }
+            ctx2d.restore();
+          }
+
+          // 5) Lone Folded Porcelain Origami Paper Boat + V-Wake
+          if (counts.boat > 0) {
+            const bt = eco.boat;
+            const bx = worldToPxX(bt.x);
+            const by = worldToPxY(bt.y);
+            const bLen = bt.scale * unitPx;
+            ctx2d.save();
+            ctx2d.translate(bx, by);
+            ctx2d.rotate(-(bt.heading + bt.rockTilt * 0.12));
+            // Subtle V-wake
+            ctx2d.strokeStyle = rgbCss(pal.ripple, 0.28 * amb);
+            ctx2d.lineWidth = max(0.8, 1.1 * dpr);
+            ctx2d.beginPath();
+            ctx2d.moveTo(-bLen * 0.2, 0);
+            ctx2d.lineTo(-bLen * 1.45, -bLen * 0.45);
+            ctx2d.moveTo(-bLen * 0.2, 0);
+            ctx2d.lineTo(-bLen * 1.45, bLen * 0.45);
+            ctx2d.stroke();
+            // Folded diamond hull
+            ctx2d.fillStyle = rgbCss(pal.boat, 0.90 * amb);
+            ctx2d.beginPath();
+            ctx2d.moveTo(bLen * 0.60, 0);
+            ctx2d.lineTo(0, -bLen * 0.26);
+            ctx2d.lineTo(-bLen * 0.60, 0);
+            ctx2d.lineTo(0, bLen * 0.26);
+            ctx2d.closePath();
+            ctx2d.fill();
+            // Shaded lower facet + central triangular sail
+            ctx2d.fillStyle = rgbCss(pal.boatBounce, 0.34 * amb);
+            ctx2d.beginPath();
+            ctx2d.moveTo(bLen * 0.60, 0);
+            ctx2d.lineTo(-bLen * 0.60, 0);
+            ctx2d.lineTo(0, bLen * 0.26);
+            ctx2d.closePath();
+            ctx2d.fill();
+            ctx2d.fillStyle = rgbCss(pal.boat, 0.95 * amb);
+            ctx2d.beginPath();
+            ctx2d.moveTo(-bLen * 0.22, 0);
+            ctx2d.lineTo(0, -bLen * 0.32);
+            ctx2d.lineTo(bLen * 0.22, 0);
+            ctx2d.closePath();
+            ctx2d.fill();
+            ctx2d.restore();
+          }
+
+          // 6) Drifting Rose-Blush Petals & Peripheral Twilight Stardust Pinpoints
           for (let i = 0; i < counts.petals; i += 1) {
             const pt = eco.petals[i];
             const px = worldToPxX(pt.x);
@@ -1994,22 +2161,20 @@ void main() {
             ctx2d.rotate(-pt.yaw);
             ctx2d.fillStyle = rgbCss(pal.petalTip, pal.petalAlpha * amb);
             ctx2d.beginPath();
-            if (isFn(ctx2d.ellipse)) {
-              ctx2d.ellipse(0, 0, pr * 0.56, pr * 0.25, 0, 0, TAU);
-            } else {
-              ctx2d.arc(0, 0, pr * 0.35, 0, TAU);
-            }
+            if (isFn(ctx2d.ellipse)) ctx2d.ellipse(0, 0, pr * 0.56, pr * 0.25, 0, 0, TAU);
+            else ctx2d.arc(0, 0, pr * 0.35, 0, TAU);
             ctx2d.fill();
             ctx2d.restore();
           }
-          for (let i = 0; i < counts.motes; i += 1) {
-            const mt = eco.motes[i];
-            const mx = worldToPxX(mt.x);
-            const my = worldToPxY(mt.y);
-            const mr = max(1.5, mt.radius * unitPx * 1.4);
-            ctx2d.fillStyle = rgbCss(pal.mote, mt.alpha * pal.moteGain * amb);
+          for (let s = 0; s < STARDUST_COUNT; s += 1) {
+            const ang = (s / STARDUST_COUNT) * TAU + 0.31;
+            const ringR = 0.38 + 0.09 * sin(s * 3.7);
+            const sx = w * (0.5 + cos(ang) * ringR);
+            const sy = h * (0.5 + sin(ang) * ringR - ((tSec * 0.015 + s * 0.07) % 0.08));
+            const tw = 0.35 + 0.65 * (0.5 + 0.5 * sin(tSec * 1.4 + s * 2.3));
+            ctx2d.fillStyle = rgbCss(pal.stardust, tw * pal.stardustGain * counts.stardustMul * amb * 0.72);
             ctx2d.beginPath();
-            ctx2d.arc(mx, my, mr, 0, TAU);
+            ctx2d.arc(sx, sy, max(1.0, (1.2 + (s % 3) * 0.45) * dpr), 0, TAU);
             ctx2d.fill();
           }
         }
@@ -2031,7 +2196,7 @@ void main() {
       const counts = perfTierCounts(perfMode);
       const aspect = max(1, cssW) / max(1, cssH);
 
-      activeRipplesCount = eco.step(animMs, aspect, Boolean(still), perfMode);
+      activeRipplesCount = eco.step(animMs, aspect, Boolean(still));
 
       if (gl && prog && uLoc) {
         const bw = max(1, canvas.width);
@@ -2062,20 +2227,19 @@ void main() {
         gl.uniform3f(uLoc.colSpark, pal.spark[0], pal.spark[1], pal.spark[2]);
         gl.uniform3f(uLoc.colTextA, pal.textA[0], pal.textA[1], pal.textA[2]);
         gl.uniform3f(uLoc.colTextB, pal.textB[0], pal.textB[1], pal.textB[2]);
-        gl.uniform3f(uLoc.colFishA, pal.fishA[0], pal.fishA[1], pal.fishA[2]);
-        gl.uniform3f(uLoc.colFishB, pal.fishB[0], pal.fishB[1], pal.fishB[2]);
         gl.uniform3f(uLoc.colPetalTip, pal.petalTip[0], pal.petalTip[1], pal.petalTip[2]);
         gl.uniform3f(uLoc.colPetalBase, pal.petalBase[0], pal.petalBase[1], pal.petalBase[2]);
-        gl.uniform3f(uLoc.colMote, pal.mote[0], pal.mote[1], pal.mote[2]);
-        gl.uniform3f(uLoc.colDragonfly, pal.dragonfly[0], pal.dragonfly[1], pal.dragonfly[2]);
+        gl.uniform3f(uLoc.colCdTint, pal.cdTint[0], pal.cdTint[1], pal.cdTint[2]);
+        gl.uniform3f(uLoc.colBoat, pal.boat[0], pal.boat[1], pal.boat[2]);
+        gl.uniform3f(uLoc.colBoatBounce, pal.boatBounce[0], pal.boatBounce[1], pal.boatBounce[2]);
+        gl.uniform3f(uLoc.colStardust, pal.stardust[0], pal.stardust[1], pal.stardust[2]);
         gl.uniform3f(uLoc.colBinBaseB, pal.binBaseB[0], pal.binBaseB[1], pal.binBaseB[2]);
         gl.uniform3f(uLoc.colBinCometB, pal.binCometB[0], pal.binCometB[1], pal.binCometB[2]);
         gl.uniform3f(uLoc.colBinBaseA, pal.binBaseA[0], pal.binBaseA[1], pal.binBaseA[2]);
         gl.uniform3f(uLoc.colBinCometA, pal.binCometA[0], pal.binCometA[1], pal.binCometA[2]);
         gl.uniform4f(uLoc.binParams, pal.binGainA, pal.binGainB, pal.binCometGlow, 1.0);
-        gl.uniform4f(uLoc.gains, pal.causticGain, pal.textGain, pal.rippleGain, pal.fishAlpha);
-        gl.uniform4f(uLoc.ecoParams, pal.petalAlpha, pal.moteGain, counts.fish, counts.petals);
-        gl.uniform1f(uLoc.moteCount, counts.motes);
+        gl.uniform4f(uLoc.gains, pal.causticGain, pal.textGain, pal.rippleGain, pal.stardustGain * counts.stardustMul);
+        gl.uniform4f(uLoc.ecoParams, pal.petalAlpha, counts.cdPads, counts.petals, counts.boat);
 
         for (let i = 0; i < MAX_RIPPLES; i += 1) {
           const r = eco.ripples[i];
@@ -2087,20 +2251,23 @@ void main() {
         }
         gl.uniform4fv(uLoc.ripples, uRipplesBuf);
 
-        for (let i = 0; i < MAX_FISH; i += 1) {
-          const f = eco.fish[i];
+        for (let i = 0; i < MAX_CD_PADS; i += 1) {
+          const pad = eco.cdPads[i];
           const o = i * 4;
-          uFishBuf[o] = f.x;
-          uFishBuf[o + 1] = f.y;
-          uFishBuf[o + 2] = f.angle;
-          uFishBuf[o + 3] = f.phase;
-          uFishMetaBuf[o] = f.scale;
-          uFishMetaBuf[o + 1] = f.tone;
-          uFishMetaBuf[o + 2] = f.turnBend;
-          uFishMetaBuf[o + 3] = 1.0;
+          uCdPadsBuf[o] = pad.x;
+          uCdPadsBuf[o + 1] = pad.y;
+          uCdPadsBuf[o + 2] = pad.radius;
+          uCdPadsBuf[o + 3] = pad.notchAngle;
+          uCdMetaBuf[o] = pad.diffractPhase;
+          uCdMetaBuf[o + 1] = pad.hasLotus;
+          uCdMetaBuf[o + 2] = pad.rockTilt;
+          uCdMetaBuf[o + 3] = pad.pulsePhase;
         }
-        gl.uniform4fv(uLoc.fish, uFishBuf);
-        gl.uniform4fv(uLoc.fishMeta, uFishMetaBuf);
+        gl.uniform4fv(uLoc.cdPads, uCdPadsBuf);
+        gl.uniform4fv(uLoc.cdMeta, uCdMetaBuf);
+
+        gl.uniform4f(uLoc.boat, eco.boat.x, eco.boat.y, eco.boat.heading, eco.boat.scale);
+        gl.uniform4f(uLoc.boatMeta, eco.boat.rockTilt, eco.boat.wakeStrength, eco.boat.bob, counts.boat);
 
         for (let i = 0; i < MAX_PETALS; i += 1) {
           const pt = eco.petals[i];
@@ -2111,19 +2278,6 @@ void main() {
           uPetalsBuf[o + 3] = pt.scale;
         }
         gl.uniform4fv(uLoc.petals, uPetalsBuf);
-
-        for (let i = 0; i < MAX_MOTES; i += 1) {
-          const mt = eco.motes[i];
-          const o = i * 4;
-          uMotesBuf[o] = mt.x;
-          uMotesBuf[o + 1] = mt.y;
-          uMotesBuf[o + 2] = mt.radius;
-          uMotesBuf[o + 3] = mt.alpha;
-        }
-        gl.uniform4fv(uLoc.motes, uMotesBuf);
-
-        gl.uniform4f(uLoc.dragonfly, eco.dragonfly.x, eco.dragonfly.y, eco.dragonfly.angle, eco.dragonfly.alpha);
-        gl.uniform4f(uLoc.dragonflyMeta, eco.dragonfly.wingFlap, eco.dragonfly.scale, 1.0, 0.0);
 
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, textTex);
@@ -2244,10 +2398,12 @@ void main() {
         avgFrameMs,
         activeRipples: activeRipplesCount,
         ...eco.counters,
-        fishCount: eco.fish.length,
+        fishCount: 0,
+        dragonflyActive: false,
+        cdPadCount: eco.cdPads.length,
+        origamiBoatActive: eco.boat.active,
         petalCount: eco.petals.length,
-        moteCount: eco.motes.length,
-        dragonflyActive: eco.dragonfly.active,
+        stardustCount: STARDUST_COUNT,
         width: cssW,
         height: cssH,
         backingWidth: canvas.width || 0,
@@ -2263,9 +2419,9 @@ void main() {
 
   const api = {
     MAX_RIPPLES,
-    MAX_FISH,
+    MAX_CD_PADS,
     MAX_PETALS,
-    MAX_MOTES,
+    STARDUST_COUNT,
     WAVE_LOOP_SEC,
     PERSPECTIVE_Y,
     WAVE_SWELLS,
@@ -2274,6 +2430,7 @@ void main() {
     resolvePalette,
     evalWaterWave,
     createMonospaceTextAtlas,
+    createBsodTextAtlas: createMonospaceTextAtlas,
     createBinaryBusAtlas,
     createLotusPondRenderer,
   };

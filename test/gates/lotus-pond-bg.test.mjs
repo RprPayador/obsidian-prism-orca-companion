@@ -410,6 +410,13 @@ test('Gate 21.2: Security, performance, privacy & 5/5 frozen-file SHA-256 redlin
   assert.ok(/binaryAtlasCanvas\.width\s*=\s*0;\s*binaryAtlasCanvas\.height\s*=\s*0;/.test(lotusSrc), 'dispose() must zero out binaryAtlasCanvas dimensions before nulling');
   assert.ok(/uniform\s+sampler2D\s+u_binaryTex\s*;/.test(lotusSrc), 'Shader must declare u_binaryTex sampler');
 
+  // Stage 5: Zero dragonfly/fish artifacts, optical anti-clash binaryDuck, authentic CD-ROM lily pads, origami boat & stardust
+  assert.equal(/\b(?:evalFishSubmerged|evalDragonfly|u_fish|u_dragonfly|stepDragonfly)\b/.test(lotusSrc), false, 'All legacy dragonfly and fish code must be completely removed');
+  assert.ok(/\bbinaryDuck\b/.test(lotusSrc), 'Shader must apply optical anti-clash exclusion ducking beneath BSOD zones');
+  assert.ok(/\bcomposeCdLotusPad\b/.test(lotusSrc), 'Shader must render iridescent optical CD-ROM lily pads');
+  assert.ok(/\bcomposeOrigamiBoat\b/.test(lotusSrc), 'Shader must render minimalist folded origami paper boat');
+  assert.ok(/\bevalTwilightStardust\b/.test(lotusSrc), 'Shader must render peripheral twilight stardust pinpoints');
+
   // Verify 0 --orca-security-* across entire src/
   const walk = (dir) => {
     const out = [];
@@ -476,25 +483,23 @@ test('Gate 21.3: Bundle integration, 20x code<->lotus-pond zero-leak GL soak, no
   clock.advance(250, 16);
   assert.ok(bg.getStats().drawCalls > drawsBeforeWheel, 'Lotus pond must keep flowing during scroll');
 
-  // Mascot disturbPx & pointerdown trigger ripples cleanly; startling nearby fish emits wake micro-ripples
+  // Mascot disturbPx & pointerdown near upper-left origami boat trigger ripples & gentle boat wake micro-ripples
   const beforeRipples = bg.getStats().lotusStats.totalRipplesSpawned;
   bg.disturbPx(500, 620);
-  win.dispatchEvent('pointerdown', { button: 0, clientX: 360, clientY: 640, target: doc.body });
+  win.dispatchEvent('pointerdown', { button: 0, clientX: 380, clientY: 260, target: doc.body });
   clock.advance(420, 16);
   const afterStats = bg.getStats().lotusStats;
   assert.ok(afterStats.totalRipplesSpawned >= beforeRipples + 2);
   assert.ok(afterStats.mascotRipples >= 1);
   assert.ok(afterStats.clickRipples >= 1);
-  assert.ok(afterStats.wakeRipples >= 1, `Startled fish must emit trailing wake micro-ripples, got ${afterStats.wakeRipples}`);
+  assert.ok(afterStats.boatWakeRipples >= 1, `Disturbed origami paper boat must emit subtle wake micro-ripple, got ${afterStats.boatWakeRipples}`);
 
-  // Stage 2 dragonfly restraint: active during peripheral window in balanced mode, strictly OFF in eco & reduced-motion
-  assert.equal(afterStats.dragonflyActive, true, 'Balanced mode should enable peripheral dragonfly during its glide window');
-  bg.setPerfMode('eco');
-  clock.advance(64, 16);
-  assert.equal(bg.getStats().lotusStats.dragonflyActive, false, 'Eco mode must disable dragonfly completely');
-  bg.setPerfMode('balanced');
-  clock.advance(64, 16);
-  assert.equal(bg.getStats().lotusStats.dragonflyActive, true, 'Returning to balanced restores peripheral dragonfly');
+  // Stage 5 authentic motifs active; zero dragonfly & zero fish everywhere
+  assert.equal(afterStats.fishCount, 0, 'Fish silhouettes must be completely removed');
+  assert.equal(afterStats.dragonflyActive, false, 'Dragonfly must be completely removed');
+  assert.equal(afterStats.cdPadCount, 3, 'Expected 3 peripheral optical CD-ROM lily pads');
+  assert.equal(afterStats.origamiBoatActive, true, 'Expected lone minimalist origami paper boat');
+  assert.ok(afterStats.stardustCount >= 24, `Expected >= 24 twilight stardust pinpoints, got ${afterStats.stardustCount}`);
 
   // Hidden releases VRAM to 0x0 and halts rAF
   doc.hidden = true;
@@ -743,7 +748,28 @@ test('Gate 21.4: Real headless Edge rendering (WebGL + Canvas2D fallback), dynam
         popRippleSw?.click();
         await wait(80);
 
-        // 3. Verify 3-channel POT binary bitstream bus atlas (R glyphs, G rails, flat B per-lane phase + >=3px boundary gutter)
+        // 3. Verify 2-channel sparse BSOD atlas (R glyphs, G wide exclusion halo, >=55% open breathing water)
+        const bsodAtlas = window.__orcaPrismLotusPondBg.createBsodTextAtlas(document, 1024);
+        const tctx = bsodAtlas.getContext('2d');
+        const td = tctx.getImageData(0, 0, 1024, 1024).data;
+        let bsodRLit = 0, bsodGLit = 0, bsodOpenPx = 0, bsodSampled = 0;
+        for (let i = 0; i < td.length; i += 16) {
+          bsodSampled += 1;
+          if (td[i] > 140) bsodRLit += 1;
+          if (td[i + 1] > 40) bsodGLit += 1;
+          if (td[i + 1] < 8) bsodOpenPx += 1;
+        }
+        const bsodAtlasCheck = {
+          width: bsodAtlas.width,
+          height: bsodAtlas.height,
+          rLit: bsodRLit,
+          gLit: bsodGLit,
+          openWaterRatio: +(bsodOpenPx / Math.max(1, bsodSampled)).toFixed(3),
+        };
+        bsodAtlas.width = 0;
+        bsodAtlas.height = 0;
+
+        // 3a. Verify 3-channel POT binary bitstream bus atlas (R glyphs, G rails, flat B per-lane phase + >=4px boundary gutter)
         const binAtlas = window.__orcaPrismLotusPondBg.createBinaryBusAtlas(document, 1024);
         const bctx = binAtlas.getContext('2d');
         const bd = bctx.getImageData(0, 0, 1024, 1024).data;
@@ -850,9 +876,18 @@ test('Gate 21.4: Real headless Edge rendering (WebGL + Canvas2D fallback), dynam
           afterCardCode,
           afterPopLotus,
           afterOff,
+          bsodAtlasCheck,
           binaryAtlasCheck,
           webgl1Check,
           c2dMode,
+          c2dStats: {
+            hasBinaryTex: c2dStats.hasBinaryTex,
+            fishCount: c2dStats.fishCount,
+            dragonflyActive: c2dStats.dragonflyActive,
+            cdPadCount: c2dStats.cdPadCount,
+            origamiBoatActive: c2dStats.origamiBoatActive,
+            stardustCount: c2dStats.stardustCount,
+          },
           c2dHasBinaryTex: c2dStats.hasBinaryTex,
           p2d1,
           c2dFrameDiff,
@@ -910,7 +945,14 @@ test('Gate 21.4: Real headless Edge rendering (WebGL + Canvas2D fallback), dynam
     assert.equal(r.afterOff.homeRipple, false);
     assert.equal(r.afterOff.lotusMode, 'none');
 
-    // Stage 4: 3-channel POT binary bus atlas + WebGL1 GLSL ES 1.00 + Canvas2D binary bus parity
+    // Stage 5: 2-channel sparse BSOD atlas (R glyphs + G wide anti-clash exclusion halo + >=55% open breathing water)
+    assert.equal(r.bsodAtlasCheck.width, 1024);
+    assert.equal(r.bsodAtlasCheck.height, 1024);
+    assert.ok(r.bsodAtlasCheck.rLit > 600, `BSOD atlas R channel must render crisp display glyphs, got ${r.bsodAtlasCheck.rLit}`);
+    assert.ok(r.bsodAtlasCheck.gLit > r.bsodAtlasCheck.rLit * 2, `BSOD atlas G channel must encode wide soft exclusion halo (G=${r.bsodAtlasCheck.gLit} vs R=${r.bsodAtlasCheck.rLit})`);
+    assert.ok(r.bsodAtlasCheck.openWaterRatio >= 0.55, `Sparse BSOD layout must preserve >=55% open breathing water, got ${r.bsodAtlasCheck.openWaterRatio}`);
+
+    // Stage 4/5: 3-channel POT binary bus atlas + WebGL1 GLSL ES 1.00 + Canvas2D Stage 5 motif parity
     assert.equal(r.binaryAtlasCheck.width, 1024);
     assert.equal(r.binaryAtlasCheck.height, 1024);
     assert.ok(r.binaryAtlasCheck.rLit > 4000, `Binary atlas R channel must contain crisp 0/1 glyphs, got ${r.binaryAtlasCheck.rLit}`);
@@ -924,9 +966,14 @@ test('Gate 21.4: Real headless Edge rendering (WebGL + Canvas2D fallback), dynam
     assert.equal(r.webgl1Check.binaryAtlasSize, 1024);
     assert.ok(r.webgl1Check.px.nonZeroRatio > 0.95 && r.webgl1Check.px.meanB > r.webgl1Check.px.meanR * 1.8, 'WebGL1 must render deep cobalt pond with binary bitstreams');
 
-    // Canvas2D fallback verification
+    // Canvas2D fallback verification (zero fish/dragonfly, CD-ROM pads + origami boat + stardust active)
     assert.equal(r.c2dMode, '2d');
     assert.equal(r.c2dHasBinaryTex, true, 'Canvas2D fallback must build and render deep binary bus tile');
+    assert.equal(r.c2dStats.fishCount, 0);
+    assert.equal(r.c2dStats.dragonflyActive, false);
+    assert.equal(r.c2dStats.cdPadCount, 3);
+    assert.equal(r.c2dStats.origamiBoatActive, true);
+    assert.ok(r.c2dStats.stardustCount >= 24);
     assert.ok(r.p2d1.nonZeroRatio > 0.95 && r.p2d1.meanB > r.p2d1.meanR * 1.8, 'Canvas2D fallback must paint real cobalt water');
     assert.ok(r.c2dFrameDiff > 0, `Canvas2D fallback must animate smoothly, got diff=${r.c2dFrameDiff}`);
 
