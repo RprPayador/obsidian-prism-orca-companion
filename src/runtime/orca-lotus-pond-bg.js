@@ -639,16 +639,6 @@ float vnoise(vec2 p) {
   );
 }
 
-float fbm2(vec2 p) {
-  float v = 0.0;
-  float a = 0.52;
-  mat2 m = mat2(0.80, -0.60, 0.60, 0.80);
-  v += a * vnoise(p); p = m * p * 2.03 + vec2(7.1, 3.3); a *= 0.5;
-  v += a * vnoise(p); p = m * p * 2.01 + vec2(2.7, 9.4); a *= 0.5;
-  v += a * vnoise(p);
-  return v / 0.91;
-}
-
 float fbm2Soft(vec2 p) {
   mat2 m = mat2(0.80, -0.60, 0.60, 0.80);
   float v = 0.667 * vnoise(p);
@@ -848,7 +838,7 @@ void main() {
       float rSin = sin(wavePhase);
 
       float ang = atan(diffR.y, diffR.x);
-      float rSeed = float(i) * 1.97 + rp.x * 3.1 - rp.y * 2.7;
+      float rSeed = rp.x * 3.1 - rp.y * 2.7 + rp.w * 5.3;
       float angHarm = 0.5 + 0.32 * sin(ang * 2.0 + rSeed + dist * 2.8 - age * 0.42)
                           + 0.22 * cos(ang * 3.0 - rSeed * 1.35 + ripWobble * 12.0);
       float arcRaw = angHarm * 0.60 + ripBreak * 0.52;

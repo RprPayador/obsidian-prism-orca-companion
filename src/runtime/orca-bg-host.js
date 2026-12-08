@@ -174,7 +174,7 @@
     const opts = {
       theme: 'obsidian-dark',
       bgStyle: 'code', // 'code' (default verbatim flowing code) | 'lotus-pond'
-      perfMode: 'balanced', // balanced (20-24fps calm) | eco (0fps calm) | quality
+      perfMode: 'balanced', // balanced (20-24fps calm) | eco (~10fps calm, never freezes) | quality
       ambientIntensity: 100,
       accentTone: 'follow',
       homeGlow: true,
@@ -932,11 +932,14 @@
       const active = isActiveMotion(now);
       const typingYield = isTypingYieldActiveAt(now);
       const minGap = resolveFrameMinGap(now, active, typingYield);
+      // Match frozen ripple-worker.js VSync tolerance so early-arriving VSync frames (1-8ms) draw immediately
+      // instead of dropping a frame into setTimeout(4) + next rAF (+32ms double-wait jitter).
+      const minGapTol = max(0, min(minGap * 0.88, minGap - (minGap >= 42 ? 8 : 4)));
 
-      if (drawnOnce && !firstFramePending && lastDrawClock > 0 && now - lastDrawClock < minGap) {
+      if (drawnOnce && !firstFramePending && lastDrawClock > 0 && now - lastDrawClock < minGapTol) {
         const rem = ceil(minGap - (now - lastDrawClock));
         // Compensate for ~16ms rAF latency so calm and typing-yield land smoothly on target cadence
-        const delay = rem > 20 ? max(4, rem - 16) : max(4, rem);
+        const delay = rem > 20 ? max(4, rem - 16) : max(4, rem - 8);
         scheduleDelayedWake(now, delay);
         return;
       }
@@ -1404,6 +1407,11 @@
       if (cls.includes('theme-background-video') || node.tagName === 'VIDEO') return true;
       return Boolean(isFn(node.querySelector) && node.querySelector('.theme-background-video video'));
     };
+    const isDirectDialogNode = (node) => {
+      if (!node || typeof node !== 'object' || typeof node.getAttribute !== 'function') return false;
+      const role = node.getAttribute('role');
+      return role === 'dialog' || role === 'alertdialog';
+    };
     const flushBodyMutations = (checkVideos) => {
       if (disposed) return;
       modalOpen = detectModalOpen();
@@ -1416,23 +1424,34 @@
         const list = Array.isArray(records) ? records : [];
         let sawVideoCandidate = false;
         let sawModalAttr = false;
+        let sawDialogChange = false;
         for (let i = 0; i < list.length; i += 1) {
           const r = list[i];
           if (!r) continue;
           if (r.type === 'attributes') {
             sawModalAttr = true;
-          } else if (r.type === 'childList' && r.addedNodes && r.addedNodes.length > 0) {
-            for (let j = 0; j < r.addedNodes.length; j += 1) {
-              if (nodeHasHostVideo(r.addedNodes[j])) {
-                sawVideoCandidate = true;
-                break;
+          } else if (r.type === 'childList') {
+            const added = r.addedNodes;
+            if (added && added.length > 0) {
+              for (let j = 0; j < added.length; j += 1) {
+                const n = added[j];
+                if (!sawVideoCandidate && nodeHasHostVideo(n)) sawVideoCandidate = true;
+                if (!sawDialogChange && isDirectDialogNode(n)) sawDialogChange = true;
+              }
+            }
+            const removed = r.removedNodes;
+            if (!sawDialogChange && removed && removed.length > 0) {
+              for (let j = 0; j < removed.length; j += 1) {
+                if (isDirectDialogNode(removed[j])) {
+                  sawDialogChange = true;
+                  break;
+                }
               }
             }
           }
         }
         if (sawVideoCandidate) pendingVideoCheck = true;
-        if (!sawModalAttr && !sawVideoCandidate) {
-          // Still update lightweight modal telemetry only on non-empty direct-child dialog add/remove, coalesced cleanly
+        if (!sawModalAttr && !sawVideoCandidate && !sawDialogChange) {
           if (list.length === 0) pendingVideoCheck = true;
           else return;
         }

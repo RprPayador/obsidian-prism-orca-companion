@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
@@ -40,13 +41,24 @@ function findBrowserBinary() {
   return null;
 }
 
-async function removeDirWithRetry(dirPath, maxAttempts = 12, delayMs = 150) {
+function killOrphanProfileTree(dirPath) {
+  if (process.platform !== 'win32') return;
+  const tag = path.basename(String(dirPath || ''));
+  if (!tag || !/^orca-[a-z0-9-]+$/i.test(tag)) return;
+  try {
+    const ps = `Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*${tag}*' -and $_.ProcessId -ne $PID } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`;
+    spawnSync('powershell.exe', ['-NoProfile', '-Command', ps], { stdio: 'ignore', windowsHide: true, timeout: 6000 });
+  } catch {}
+}
+
+async function removeDirWithRetry(dirPath, maxAttempts = 15, delayMs = 200) {
   for (let i = 0; i < maxAttempts; i += 1) {
     try {
       if (!fs.existsSync(dirPath)) return true;
       fs.rmSync(dirPath, { recursive: true, force: true });
       if (!fs.existsSync(dirPath)) return true;
     } catch {}
+    if (i === 2 || i === 7) killOrphanProfileTree(dirPath);
     await sleep(delayMs);
   }
   return !fs.existsSync(dirPath);
@@ -610,13 +622,23 @@ test('Gate 21.4: Real headless Edge rendering (WebGL + Canvas2D fallback), dynam
   const httpPort = server.address().port;
 
   const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'orca-lotus-edge-gate-'));
-  const cdpPort = 9500 + Math.floor(Math.random() * 400);
+  const cdpPort = await new Promise((resolve, reject) => {
+    const s = net.createServer();
+    s.unref();
+    s.on('error', reject);
+    s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close((e) => (e ? reject(e) : resolve(p))); });
+  });
   const proc = spawn(browser, [
     '--headless=new',
     `--remote-debugging-port=${cdpPort}`,
     `--user-data-dir=${profileDir}`,
     '--window-size=1280,800',
     '--disable-gpu-sandbox',
+    '--disable-crash-reporter',
+    '--disable-extensions',
+    '--disable-background-networking',
+    '--disable-sync',
+    '--mute-audio',
     '--no-first-run',
     '--no-default-browser-check',
     'about:blank',
@@ -627,9 +649,11 @@ test('Gate 21.4: Real headless Edge rendering (WebGL + Canvas2D fallback), dynam
   const pageErrors = [];
   try {
     let wsUrl = null;
-    for (let i = 0; i < 40; i += 1) {
+    const readyDeadline = Date.now() + 25000;
+    while (Date.now() < readyDeadline) {
+      if (proc.exitCode !== null) break;
       try {
-        const res = await fetch(`http://127.0.0.1:${cdpPort}/json/list`);
+        const res = await fetch(`http://127.0.0.1:${cdpPort}/json/list`, { signal: AbortSignal.timeout(1500) });
         const list = await res.json();
         const page = list.find((item) => item.type === 'page' && item.webSocketDebuggerUrl);
         if (page) { wsUrl = page.webSocketDebuggerUrl; break; }
@@ -655,7 +679,7 @@ test('Gate 21.4: Real headless Edge rendering (WebGL + Canvas2D fallback), dynam
     await sleep(250);
 
     // Inject full companion bundle directly in real Blink/WebGL engine
-    const inj = await cdp.send('Runtime.evaluate', { expression: bundle.source, returnByValue: true }, 15000);
+    const inj = await cdp.send('Runtime.evaluate', { expression: bundle.source, returnByValue: true }, 30000);
     assert.equal(inj.exceptionDetails, undefined, `Bundle injection failed: ${inj.exceptionDetails?.text}`);
     await sleep(300);
 
@@ -1197,7 +1221,7 @@ test('Gate 21.4: Real headless Edge rendering (WebGL + Canvas2D fallback), dynam
           htmlAttrAfterDispose,
         };
       })()`,
-    }, 20000);
+    }, 45000);
 
     assert.equal(checkRes.exceptionDetails, undefined, `Eval failed: ${checkRes.exceptionDetails?.text}`);
     const r = checkRes.result.value;
@@ -1365,10 +1389,14 @@ test('Gate 21.4: Real headless Edge rendering (WebGL + Canvas2D fallback), dynam
       proc.once('exit', resolve);
       setTimeout(resolve, 1500);
     });
+    if (process.platform === 'win32' && proc.pid) {
+      try { spawnSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true, timeout: 5000 }); } catch {}
+    }
     try { proc.kill(); } catch {}
     try { server.close(); } catch {}
     await exited;
-    await removeDirWithRetry(profileDir, 12, 150);
+    await sleep(150);
+    await removeDirWithRetry(profileDir, 15, 200);
   }
 });
 
@@ -1397,13 +1425,23 @@ test('Gate 21.5 (Stage 3B): Real headless Edge/Blink P1-1 static snapshot under 
   const httpPort = server.address().port;
 
   const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'orca-lotus-s3b-gate-'));
-  const cdpPort = 9500 + Math.floor(Math.random() * 400);
+  const cdpPort = await new Promise((resolve, reject) => {
+    const s = net.createServer();
+    s.unref();
+    s.on('error', reject);
+    s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close((e) => (e ? reject(e) : resolve(p))); });
+  });
   const proc = spawn(browser, [
     '--headless=new',
     `--remote-debugging-port=${cdpPort}`,
     `--user-data-dir=${profileDir}`,
     '--window-size=960,600',
     '--disable-gpu-sandbox',
+    '--disable-crash-reporter',
+    '--disable-extensions',
+    '--disable-background-networking',
+    '--disable-sync',
+    '--mute-audio',
     '--no-first-run',
     '--no-default-browser-check',
     'about:blank',
@@ -1447,9 +1485,11 @@ test('Gate 21.5 (Stage 3B): Real headless Edge/Blink P1-1 static snapshot under 
 
   try {
     let wsUrl = null;
-    for (let i = 0; i < 40; i += 1) {
+    const readyDeadline = Date.now() + 25000;
+    while (Date.now() < readyDeadline) {
+      if (proc.exitCode !== null) break;
       try {
-        const res = await fetch(`http://127.0.0.1:${cdpPort}/json/list`);
+        const res = await fetch(`http://127.0.0.1:${cdpPort}/json/list`, { signal: AbortSignal.timeout(1500) });
         const list = await res.json();
         const page = list.find((item) => item.type === 'page' && item.webSocketDebuggerUrl);
         if (page) { wsUrl = page.webSocketDebuggerUrl; break; }
@@ -1834,9 +1874,13 @@ test('Gate 21.5 (Stage 3B): Real headless Edge/Blink P1-1 static snapshot under 
       proc.once('exit', resolve);
       setTimeout(resolve, 1500);
     });
+    if (process.platform === 'win32' && proc.pid) {
+      try { spawnSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true, timeout: 5000 }); } catch {}
+    }
     try { proc.kill(); } catch {}
     try { server.close(); } catch {}
     await exited;
-    await removeDirWithRetry(profileDir, 12, 150);
+    await sleep(150);
+    await removeDirWithRetry(profileDir, 15, 200);
   }
 });
