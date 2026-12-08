@@ -586,7 +586,16 @@
   function findAppearanceMountPoint(doc) {
     if (!doc || typeof doc.querySelectorAll !== 'function') return null;
 
+    // Fast short-circuit when no Settings container or <section> exists in the DOM (0 getBoundingClientRect reflows during chat/typing!)
+    if (typeof doc.querySelector === 'function') {
+      const hasSettingsOrSection = doc.querySelector(
+        '[data-settings-appearance], [data-settings-section="appearance"], [data-settings-group-heading], [data-settings-sidebar], [data-settings-card], .settings-view-shell, section'
+      );
+      if (!hasSettingsOrSection) return null;
+    }
+
     // 1) Check active Settings navigation item first (strictly unmounts when user switches to another tab!)
+    //    Check text BEFORE isElementVisible() so normal workspace tabs trigger ZERO forced layout reflows!
     const activeNavs = Array.from(
       doc.querySelectorAll('button[aria-current="page"], button[data-current="true"], [role="tab"][aria-selected="true"]')
     );
@@ -594,15 +603,16 @@
     let sawOtherSettingsNav = false;
     for (let i = 0; i < activeNavs.length; i += 1) {
       const nav = activeNavs[i];
-      if (!isElementVisible(nav)) continue;
       const txt = getTrimmedText(nav);
-      if (APPEARANCE_TEXT_RE.test(txt)) {
+      const isApp = APPEARANCE_TEXT_RE.test(txt);
+      const isOther = !isApp && SETTINGS_EXCLUDE_TAB_RE.test(txt);
+      if (!isApp && !isOther) continue;
+      if (!isElementVisible(nav)) continue;
+      if (isApp) {
         sawActiveAppearanceNav = true;
         break;
       }
-      if (SETTINGS_EXCLUDE_TAB_RE.test(txt)) {
-        sawOtherSettingsNav = true;
-      }
+      sawOtherSettingsNav = true;
     }
     if (sawOtherSettingsNav && !sawActiveAppearanceNav) return null;
 
@@ -610,7 +620,6 @@
     const sections = Array.from(doc.querySelectorAll('section, [data-settings-appearance], [data-settings-section="appearance"]'));
     for (let i = 0; i < sections.length; i += 1) {
       const sec = sections[i];
-      if (!isElementVisible(sec)) continue;
       if (sec.id === CARD_ID) continue;
       const explicitMatch =
         sec.hasAttribute?.('data-settings-appearance') ||
@@ -632,6 +641,7 @@
         Boolean(sec.querySelector('[data-settings-group-heading]')) ||
         Boolean(doc.querySelector('[data-settings-group-heading]'));
       if (!hasSettingsCue) continue;
+      if (!isElementVisible(sec)) continue;
 
       // Insert cleanly right after the Appearance title header block (1st child of section), before native "界面" group!
       let insertBeforeNode = null;
@@ -659,8 +669,8 @@
       const headings = Array.from(doc.querySelectorAll('h1, h2'));
       for (let i = 0; i < headings.length; i += 1) {
         const h = headings[i];
-        if (!isElementVisible(h)) continue;
         if (!APPEARANCE_TEXT_RE.test(getTrimmedText(h))) continue;
+        if (!isElementVisible(h)) continue;
         const host = h.parentNode?.parentNode || h.parentNode;
         if (host && host !== doc.body && host !== doc.documentElement) {
           return { parent: host, insertBefore: null };
@@ -713,6 +723,10 @@
     let triggerLogoWrap = null;
     let triggerDot = null;
     let popoverState = null;
+    let lastTriggerLogoOn = null;
+    let lastTriggerDotBg = '';
+    let lastTriggerExpanded = null;
+    let lastTriggerEnabledAttr = null;
 
     function emitPatch(patch, { debounceMs = 0 } = {}) {
       if (disposed || !patch || typeof patch !== 'object') return;
@@ -913,29 +927,40 @@
       const swLabels = addSwitchRow(secPet, '显示桌宠名牌', '在桌宠上方常驻显示简短名称标签', 'showLabels', Boolean(currentCfg.showLabels), (v) => emitPatch({ showLabels: v }));
       body.appendChild(secPet);
 
+      let lastCardLogoOn = currentCfg.enabled !== false;
       return {
         el: rootWrap,
         sync(cfg) {
           const on = cfg.enabled !== false;
-          rootWrap.dataset.enabled = on ? 'true' : 'false';
-          statusPill.textContent = on ? '已开启' : '已关闭';
-          masterSwitch.setAttribute('aria-checked', on ? 'true' : 'false');
-          logoBadge.replaceChildren(createPrismLogoSvg(doc, 19, !on));
+          const onStr = on ? 'true' : 'false';
+          if (rootWrap.dataset.enabled !== onStr) rootWrap.dataset.enabled = onStr;
+          const pillText = on ? '已开启' : '已关闭';
+          if (statusPill.textContent !== pillText) statusPill.textContent = pillText;
+          if (masterSwitch.getAttribute('aria-checked') !== onStr) masterSwitch.setAttribute('aria-checked', onStr);
+          if (lastCardLogoOn !== on || !logoBadge.firstChild) {
+            lastCardLogoOn = on;
+            logoBadge.replaceChildren(createPrismLogoSvg(doc, 19, !on));
+          }
           for (let i = 0; i < themeButtons.length; i += 1) {
-            const act = themeButtons[i].dataset.themeId === cfg.theme;
-            themeButtons[i].dataset.active = act ? 'true' : 'false';
-            themeButtons[i].setAttribute('aria-pressed', act ? 'true' : 'false');
+            const act = themeButtons[i].dataset.themeId === cfg.theme ? 'true' : 'false';
+            if (themeButtons[i].dataset.active !== act) themeButtons[i].dataset.active = act;
+            if (themeButtons[i].getAttribute('aria-pressed') !== act) themeButtons[i].setAttribute('aria-pressed', act);
           }
           segBgStyle.update(cfg.bgStyle || 'code');
-          swRipple.setAttribute('aria-checked', cfg.homeRipple !== false ? 'true' : 'false');
-          swGlow.setAttribute('aria-checked', cfg.homeGlow !== false ? 'true' : 'false');
+          const rStr = cfg.homeRipple !== false ? 'true' : 'false';
+          const gStr = cfg.homeGlow !== false ? 'true' : 'false';
+          if (swRipple.getAttribute('aria-checked') !== rStr) swRipple.setAttribute('aria-checked', rStr);
+          if (swGlow.getAttribute('aria-checked') !== gStr) swGlow.setAttribute('aria-checked', gStr);
           const amb = Math.max(0, Math.min(100, Math.round(Number(cfg.ambientIntensity ?? 100))));
-          if (doc.activeElement !== slider) slider.value = String(amb);
-          sliderVal.textContent = `${amb}%`;
-          swMascots.setAttribute('aria-checked', cfg.showMascots !== false ? 'true' : 'false');
+          if (doc.activeElement !== slider && slider.value !== String(amb)) slider.value = String(amb);
+          const ambTxtVal = `${amb}%`;
+          if (sliderVal.textContent !== ambTxtVal) sliderVal.textContent = ambTxtVal;
+          const mStr = cfg.showMascots !== false ? 'true' : 'false';
+          const lStr = cfg.showLabels ? 'true' : 'false';
+          if (swMascots.getAttribute('aria-checked') !== mStr) swMascots.setAttribute('aria-checked', mStr);
           segDock.update(cfg.dockMode);
           segPerf.update(cfg.perfMode);
-          swLabels.setAttribute('aria-checked', cfg.showLabels ? 'true' : 'false');
+          if (swLabels.getAttribute('aria-checked') !== lStr) swLabels.setAttribute('aria-checked', lStr);
         },
       };
     }
@@ -971,13 +996,27 @@
     function syncTriggerStyle() {
       if (!triggerEl) return;
       const on = currentCfg.enabled !== false;
-      triggerEl.dataset.enabled = on ? 'true' : 'false';
-      triggerEl.setAttribute('aria-expanded', popoverOpen ? 'true' : 'false');
-      if (triggerLogoWrap) {
+      const onStr = on ? 'true' : 'false';
+      const expStr = popoverOpen ? 'true' : 'false';
+      if (lastTriggerEnabledAttr !== onStr) {
+        lastTriggerEnabledAttr = onStr;
+        triggerEl.dataset.enabled = onStr;
+      }
+      if (lastTriggerExpanded !== expStr) {
+        lastTriggerExpanded = expStr;
+        triggerEl.setAttribute('aria-expanded', expStr);
+      }
+      // Only rebuild SVG when enabled state actually flips (eliminates infinite 10Hz MutationObserver self-trigger loop!)
+      if (triggerLogoWrap && (lastTriggerLogoOn !== on || !triggerLogoWrap.firstChild)) {
+        lastTriggerLogoOn = on;
         triggerLogoWrap.replaceChildren(createPrismLogoSvg(doc, 13, !on));
       }
       if (triggerDot) {
-        triggerDot.style.background = on ? getThemeAccent(currentCfg.theme) : 'rgba(156, 163, 175, 0.55)';
+        const nextBg = on ? getThemeAccent(currentCfg.theme) : 'rgba(156, 163, 175, 0.55)';
+        if (lastTriggerDotBg !== nextBg) {
+          lastTriggerDotBg = nextBg;
+          triggerDot.style.background = nextBg;
+        }
       }
     }
 
@@ -1141,13 +1180,17 @@
       const foot = makeEl(doc, 'div', 'op-pop-foot', '完整选项已集成至「设置 → 外观」');
       pop.appendChild(foot);
 
+      let lastPopLogoOn = null;
       return {
         el: pop,
         sync(cfg) {
           const on = cfg.enabled !== false;
           pop.dataset.enabled = on ? 'true' : 'false';
           stateSpan.textContent = on ? '已开启' : '已关闭';
-          logoHolder.replaceChildren(createPrismLogoSvg(doc, 16, !on));
+          if (lastPopLogoOn !== on || !logoHolder.firstChild) {
+            lastPopLogoOn = on;
+            logoHolder.replaceChildren(createPrismLogoSvg(doc, 16, !on));
+          }
           masterSw.setAttribute('aria-checked', on ? 'true' : 'false');
           for (let i = 0; i < themeBtns.length; i += 1) {
             themeBtns[i].dataset.active = themeBtns[i].dataset.themeId === cfg.theme ? 'true' : 'false';
@@ -1187,6 +1230,78 @@
       if (popoverState && popoverOpen) popoverState.sync(currentCfg);
     }
 
+    const CHAT_OR_MANAGED_SKIP_SEL =
+      '#orca-prism-appearance-card, #orca-prism-statusbar-trigger, #orca-prism-quick-popover, #orca-prism-bg-root, #orca-prism-mascot-host, [data-orca-prism-managed], [data-native-chat-prompt-editor], [data-native-chat-scroll], [data-native-chat-message-id], [data-native-chat-dock], [data-native-chat-root], .monaco-editor, .xterm, [contenteditable="true"], textarea, input, [data-sonner-toaster]';
+    const TRIVIAL_INLINE_TAGS = new Set(['SPAN', 'BR', 'B', 'I', 'EM', 'STRONG', 'CODE', 'P', 'A', 'SVG', 'PATH', 'LINE', 'POLYGON', 'CIRCLE', 'RECT']);
+
+    let lastIgnoredContainer = null;
+
+    function isInsideIgnoredSubtree(node) {
+      if (!node || typeof node !== 'object') return false;
+      const el = node.nodeType === 3 ? node.parentNode : node;
+      if (!el || typeof el !== 'object') return false;
+      if (el.id === CARD_ID || el.id === TRIGGER_ID || el.id === POPOVER_ID) return true;
+      // O(1) native contains fast-path for active typing editor & last ignored chat subtree (zero CSS selector matching!)
+      const activeEl = doc.activeElement;
+      if (activeEl && activeEl !== doc.body && activeEl !== doc.documentElement) {
+        if (el === activeEl || (typeof activeEl.contains === 'function' && activeEl.contains(el))) {
+          const tag = String(activeEl.tagName || '').toUpperCase();
+          if (tag === 'TEXTAREA' || tag === 'INPUT' || activeEl.isContentEditable || activeEl.getAttribute?.('contenteditable') === 'true' || activeEl.hasAttribute?.('data-native-chat-prompt-editor')) {
+            return true;
+          }
+        }
+      }
+      if (lastIgnoredContainer && lastIgnoredContainer.isConnected && (el === lastIgnoredContainer || (typeof lastIgnoredContainer.contains === 'function' && lastIgnoredContainer.contains(el)))) {
+        return true;
+      }
+      if (typeof el.closest === 'function') {
+        try {
+          const hit = el.closest(CHAT_OR_MANAGED_SKIP_SEL);
+          if (hit) {
+            lastIgnoredContainer = hit;
+            return true;
+          }
+        } catch {}
+      }
+      return false;
+    }
+
+    function isRelevantMutationBatch(records) {
+      // Always remount if status bar trigger was detached from DOM
+      if (!triggerEl || !triggerEl.parentNode) return true;
+      if (!Array.isArray(records) || records.length === 0) return true;
+      const cardMounted = Boolean(cardState && cardState.el && cardState.el.parentNode);
+      for (let i = 0; i < records.length; i += 1) {
+        const rec = records[i];
+        if (!rec) continue;
+        if (isInsideIgnoredSubtree(rec.target)) continue;
+        if (rec.type === 'attributes') return true;
+        if (rec.type === 'childList') {
+          if (cardMounted) return true;
+          const added = rec.addedNodes;
+          const removed = rec.removedNodes;
+          if ((!added || added.length === 0) && (!removed || removed.length === 0)) return true;
+          if (added) {
+            for (let j = 0; j < added.length; j += 1) {
+              const n = added[j];
+              if (!n || n.nodeType === 3) continue;
+              const tag = String(n.tagName || '').toUpperCase();
+              if (!tag || TRIVIAL_INLINE_TAGS.has(tag)) continue;
+              if (n.id === CARD_ID || n.id === TRIGGER_ID || n.id === POPOVER_ID) continue;
+              return true;
+            }
+          }
+          if (removed) {
+            for (let j = 0; j < removed.length; j += 1) {
+              const n = removed[j];
+              if (n === triggerEl || (typeof n?.contains === 'function' && n.contains(triggerEl))) return true;
+            }
+          }
+        }
+      }
+      return false;
+    }
+
     function scheduleDomScan() {
       if (disposed || scanTimer) return;
       scanTimer = setTimeout(() => {
@@ -1195,7 +1310,7 @@
         ensureStyle();
         ensureStatusBarTrigger();
         syncAppearanceCardMount();
-      }, 100);
+      }, 150);
     }
 
     const onDocPointerDown = (ev) => {
@@ -1231,7 +1346,9 @@
     }
     if (typeof win?.MutationObserver === 'function') {
       try {
-        observer = new win.MutationObserver(() => scheduleDomScan());
+        observer = new win.MutationObserver((records) => {
+          if (!disposed && isRelevantMutationBatch(records)) scheduleDomScan();
+        });
         observer.observe(doc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-current', 'data-current', 'aria-selected'] });
       } catch {
         observer = null;

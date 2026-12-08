@@ -1,4 +1,4 @@
-// Obsidian Prism — "Lotus Pond" Flowing Water Background Engine (Stage 7 / v6: Pure Optical Water)
+// Obsidian Prism — "Lotus Pond" Flowing Water Background Engine (v7: Pure Optical Water, Zero Petals)
 // Pure zero-dependency WebGL2 / WebGL1 single-pass GLSL ES 1.00 shader + graceful Canvas2D fallback.
 // Optical Z-Stacking Order (bottom -> top):
 //   1) Oblique-perspective elliptical deep-water pool gradient with restful negative-space corners
@@ -10,9 +10,8 @@
 //   4) Surface Optical Hero: Strictly single-layer smooth Voronoi (F1 - Smooth F1, k=11.4) luminous rounded-pebble
 //      caustic web + vein-only meniscus union + broken-arc hairline concentric ripples + subtle cyan/violet prism glints
 //      + silky liquid-ribbon wave-crest shimmer
-//   5) Ethereal Surface Accents: 3-5 sheer backlit translucent floating lotus petals (zero sticker edges, zero dark
-//      drop shadows — soft water-surface reflection & faint meniscus halo) + sparse caustic-coupled water stardust
-// Zero 3D plastic objects (no CD pads, no lotus sculptures, no paper boat, no fish, no dragonfly),
+//   5) Ethereal Surface Accents: Sparse caustic-coupled water stardust motes
+// Zero floating petals, zero 3D plastic objects (no CD pads, no lotus sculptures, no paper boat, no fish, no dragonfly),
 // zero innerHTML writes, 100% clean GL/DOM/timer/atlas resource disposal with zero leaks.
 (function (root) {
   'use strict';
@@ -24,7 +23,6 @@
   const TAU = PI * 2;
 
   const MAX_RIPPLES = 8;
-  const MAX_PETALS = 5;
   const STARDUST_COUNT = 28;
   const WAVE_LOOP_SEC = 8.0; // Calm 8.0s periodic wave rhythm
   const PERSPECTIVE_Y = 1.15; // Gentle oblique overhead pond perspective foreshortening
@@ -52,7 +50,7 @@
 
   // Theme-Synchronized Pure Optical Palettes (4 Bespoke Pond Modes)
   const PALETTES = Object.freeze({
-    // 1) Electric Cobalt-Ultramarine Night Pond + Bright Ice-Cyan Rounded-Pebble Caustics + Twilight Blush-Pearl Petals
+    // 1) Electric Cobalt-Ultramarine Night Pond + Bright Ice-Cyan Rounded-Pebble Caustics
     'obsidian-dark': Object.freeze({
       isLight: 0.0,
       corner: [0.007, 0.014, 0.102],
@@ -64,8 +62,6 @@
       spark: [0.700, 0.910, 1.000],
       textA: [0.620, 0.785, 0.990],
       textB: [0.905, 0.955, 1.000],
-      petalTip: [0.975, 0.725, 0.850],
-      petalBase: [0.975, 0.968, 1.000],
       stardust: [0.770, 0.925, 1.000],
       binBaseB: [0.048, 0.165, 0.790],
       binCometB: [0.130, 0.355, 0.965],
@@ -77,11 +73,10 @@
       causticGain: 0.54,
       textGain: 0.37,
       rippleGain: 0.36,
-      petalAlpha: 0.52,
       stardustGain: 0.78,
       cssBg: '#02051b',
     }),
-    // 2) Moonlit Ink-Indigo Pond + Warm Moon-Silver Sapphire Caustics + Champagne-Pearl Petals
+    // 2) Moonlit Ink-Indigo Pond + Warm Moon-Silver Sapphire Caustics
     'warm-dark': Object.freeze({
       isLight: 0.0,
       corner: [0.020, 0.026, 0.056],
@@ -93,8 +88,6 @@
       spark: [0.940, 0.925, 0.880],
       textA: [0.695, 0.720, 0.780],
       textB: [0.925, 0.905, 0.855],
-      petalTip: [0.955, 0.815, 0.725],
-      petalBase: [0.992, 0.965, 0.920],
       stardust: [0.955, 0.915, 0.820],
       binBaseB: [0.105, 0.155, 0.305],
       binCometB: [0.220, 0.320, 0.495],
@@ -106,11 +99,10 @@
       causticGain: 0.51,
       textGain: 0.35,
       rippleGain: 0.34,
-      petalAlpha: 0.50,
       stardustGain: 0.74,
       cssBg: '#07080f',
     }),
-    // 3) Sunlit Crystal Azure Porcelain Pool + Crisp Cerulean Water Veins + Misty Sakura Petals
+    // 3) Sunlit Crystal Azure Porcelain Pool + Crisp Cerulean Water Veins
     'crystal-light': Object.freeze({
       isLight: 1.0,
       corner: [0.920, 0.958, 0.994],
@@ -122,8 +114,6 @@
       spark: [1.000, 1.000, 1.000],
       textA: [0.215, 0.415, 0.735],
       textB: [0.105, 0.290, 0.625],
-      petalTip: [0.960, 0.680, 0.795],
-      petalBase: [0.998, 0.984, 0.992],
       stardust: [0.240, 0.610, 0.950],
       binBaseB: [0.545, 0.720, 0.935],
       binCometB: [0.355, 0.615, 0.910],
@@ -135,11 +125,10 @@
       causticGain: 0.86,
       textGain: 0.31,
       rippleGain: 0.38,
-      petalAlpha: 0.52,
       stardustGain: 0.58,
       cssBg: '#ebf4fd',
     }),
-    // 4) Morning Mist Celadon Porcelain Pool + Soft Clear Celadon-Slate Veins + Pale Porcelain Petals
+    // 4) Morning Mist Celadon Porcelain Pool + Soft Clear Celadon-Slate Veins
     'alabaster-light': Object.freeze({
       isLight: 1.0,
       corner: [0.950, 0.944, 0.914],
@@ -151,8 +140,6 @@
       spark: [1.000, 0.995, 0.962],
       textA: [0.245, 0.415, 0.410],
       textB: [0.130, 0.310, 0.305],
-      petalTip: [0.945, 0.860, 0.825],
-      petalBase: [0.998, 0.992, 0.978],
       stardust: [0.285, 0.585, 0.590],
       binBaseB: [0.580, 0.710, 0.695],
       binCometB: [0.395, 0.600, 0.595],
@@ -164,7 +151,6 @@
       causticGain: 0.78,
       textGain: 0.30,
       rippleGain: 0.36,
-      petalAlpha: 0.50,
       stardustGain: 0.54,
       cssBg: '#f4f1e9',
     }),
@@ -612,8 +598,6 @@ uniform vec3 u_colRipple;
 uniform vec3 u_colSpark;
 uniform vec3 u_colTextA;
 uniform vec3 u_colTextB;
-uniform vec3 u_colPetalTip;
-uniform vec3 u_colPetalBase;
 uniform vec3 u_colStardust;
 uniform vec3 u_colBinBaseB;
 uniform vec3 u_colBinCometB;
@@ -621,13 +605,12 @@ uniform vec3 u_colBinBaseA;
 uniform vec3 u_colBinCometA;
 uniform vec4 u_binParams;      // (binGainA, binGainB, binCometGlow, unused)
 uniform vec4 u_gains;          // (causticGain, textGain, rippleGain, stardustGain)
-uniform vec4 u_ecoParams;      // (petalAlpha, activePetals, stardustMul, unused)
+uniform vec4 u_ecoParams;      // (unused, unused, stardustMul, activeRippleCount)
 
 uniform sampler2D u_textTex;   // R = full-canvas airy BSOD glyphs, G = tight ~3px hairline micro-shadow
 uniform sampler2D u_binaryTex; // R = continuous edge-to-edge 0/1 & hex words, G = bus rails, B = flat lane phase
 
-uniform vec4 u_ripples[${MAX_RIPPLES}];  // (wx, wy, ageSec, strength)
-uniform vec4 u_petals[${MAX_PETALS}];    // (wx, wy, yawRad, scale)
+uniform vec4 u_ripples[${MAX_RIPPLES}];  // (wx, wy, ageSec, strength) — active ripples packed into front slots
 
 const float PI_VAL = 3.141592654;
 const float TAU_VAL = 6.283185307;
@@ -664,6 +647,14 @@ float fbm2(vec2 p) {
   v += a * vnoise(p); p = m * p * 2.01 + vec2(2.7, 9.4); a *= 0.5;
   v += a * vnoise(p);
   return v / 0.91;
+}
+
+float fbm2Soft(vec2 p) {
+  mat2 m = mat2(0.80, -0.60, 0.60, 0.80);
+  float v = 0.667 * vnoise(p);
+  p = m * p * 2.03 + vec2(7.1, 3.3);
+  v += 0.333 * vnoise(p);
+  return v;
 }
 
 // Strictly single-layer smooth Voronoi (F1 - Smooth F1) rounded-pebble caustic field
@@ -720,84 +711,6 @@ vec2 evalKernelBusLayer(
   float glyphLum = glyph * mix(steadyFloor, 1.0, pkt);
   float railLum = rail * mix(0.34 * railGain, 0.82 * railGain, pkt);
   return vec2(clamp(glyphLum + railLum, 0.0, 1.0), pkt);
-}
-
-// Sheer Backlit Translucent Floating Lotus Petal (zero sticker edges, zero dark drop shadows!)
-// Soft feathered translucent body + backlit Fresnel rim + subtle wave-rippled water reflection + whisper meniscus ring
-vec3 composeOpticalPetal(
-  vec3 col, vec2 pw, vec4 pt, vec2 swellGrad, float tSec, float radVig, float amb, float petalAlpha
-) {
-  vec2 d = pw - pt.xy;
-  float sc = pt.w;
-  float maxR = sc * 2.15;
-  if (dot(d, d) > maxR * maxR) return col;
-
-  float ca = cos(-pt.z);
-  float sa = sin(-pt.z);
-
-  // 1) Whisper-soft wave-rippled surface reflection (NO dark drop shadow!)
-  vec2 refD = d - (vec2(0.012, -0.022) + swellGrad * 0.042);
-  vec2 rlp = vec2(refD.x * ca - refD.y * sa, refD.x * sa + refD.y * ca) / max(0.001, sc);
-  rlp.y += sin(rlp.x * 9.0 + tSec * 1.9) * 0.026;
-  float rt = clamp((rlp.x + 0.58) / 1.18, 0.0, 1.0);
-  float rArch = 0.042 * sin(rt * PI_VAL) * (0.25 + rlp.x);
-  float rSin = sin(pow(max(1e-4, rt), 0.72) * PI_VAL);
-  float rHalfW = 0.36 * pow(max(1e-4, rSin), 0.88) * (0.95 - 0.14 * rt);
-  float rMask = smoothstep(-0.14, 0.08, rHalfW - abs(rlp.y - rArch)) *
-                smoothstep(-0.70, -0.44, rlp.x) *
-                smoothstep(0.74, 0.46, rlp.x);
-  if (rMask > 0.001) {
-    vec3 reflCol = mix(u_colPetalTip, u_isLight > 0.5 ? u_colMid : u_colSpot, 0.48);
-    float reflA = rMask * petalAlpha * (u_isLight > 0.5 ? 0.13 : 0.16) * radVig * amb;
-    col = mix(col, reflCol, clamp(reflA, 0.0, 0.15));
-  }
-
-  // 2) Graceful tapered organic lotus-petal local coordinates
-  vec2 lp = vec2(d.x * ca - d.y * sa, d.x * sa + d.y * ca) / max(0.001, sc);
-  float t = clamp((lp.x + 0.58) / 1.18, 0.0, 1.0);
-  float archY = 0.042 * sin(t * PI_VAL) * (0.25 + lp.x);
-  float ly = lp.y - archY;
-  float pSin = sin(pow(max(1e-4, t), 0.72) * PI_VAL);
-  float halfW = 0.35 * pow(max(1e-4, pSin), 0.88) * (0.95 - 0.14 * t);
-  float edgeDist = halfW - abs(ly);
-
-  // 3) Subtle water-surface tension meniscus ring hugging the translucent perimeter
-  float ringEnv = smoothstep(-0.76, -0.48, lp.x) * smoothstep(0.78, 0.48, lp.x);
-  float ringDist = edgeDist + 0.046;
-  float meniscus = exp(-(ringDist * ringDist) / 0.0024) * ringEnv * smoothstep(0.03, -0.02, edgeDist);
-  if (meniscus > 0.002) {
-    float menPhase = 0.72 + 0.28 * sin(tSec * 1.4 + lp.x * 5.0 - lp.y * 4.0);
-    if (u_isLight < 0.5) {
-      col += mix(u_colRipple, u_colPetalBase, 0.48) * (meniscus * menPhase * 0.14 * radVig * amb);
-    } else {
-      col = mix(col, mix(u_colRipple, vec3(1.0), 0.42), clamp(meniscus * menPhase * 0.14 * radVig * amb, 0.0, 0.14));
-    }
-  }
-
-  // 4) Softly feathered sheer backlit translucent petal body
-  float endMask = smoothstep(-0.64, -0.46, lp.x) * smoothstep(0.68, 0.48, lp.x);
-  float bodyMask = smoothstep(-0.072, 0.056, edgeDist) * endMask;
-  if (bodyMask <= 0.001) return col;
-
-  float crossU = clamp(abs(ly) / max(0.02, halfW), 0.0, 1.0);
-  float midrib = exp(-crossU * crossU * 20.0) * sin(t * PI_VAL);
-  float rimGlow = smoothstep(0.54, 0.96, crossU) * smoothstep(0.06, 0.94, t);
-  float tipSheen = smoothstep(0.45, 0.94, t) * (1.0 - crossU * 0.45);
-  float waveTilt = clamp(dot(vec2(lp.x, ly), swellGrad * 2.4 + vec2(0.28, 0.36)) * 0.14, -0.06, 0.08);
-
-  vec3 pCol = mix(u_colPetalBase, u_colPetalTip, smoothstep(0.18, 0.90, t));
-  pCol = mix(pCol, vec3(1.0), clamp(rimGlow * 0.42 + midrib * 0.24 + tipSheen * 0.16 + waveTilt, 0.0, 0.62));
-
-  // Whisper-sheer center so glowing caustics & water softly transmit through the petal!
-  float translucency = mix(0.58, 0.96, rimGlow * 0.65 + t * 0.35);
-  float alpha = clamp(bodyMask * translucency * petalAlpha * radVig * amb, 0.0, 0.56);
-  col = mix(col, clamp(pCol, 0.0, 1.0), alpha);
-
-  // Delicate backlit Fresnel rim kiss on dark pond
-  if (u_isLight < 0.5) {
-    col += mix(u_colPetalBase, u_colSpark, 0.35) * (rimGlow * bodyMask * 0.20 * radVig * amb);
-  }
-  return col;
 }
 
 // Restrained Caustic-Coupled Water Stardust / Bokeh Motes (sparse & breathing, never noisy snow!)
@@ -864,12 +777,9 @@ void main() {
   }
 
   vec2 wShift = vec2(0.11 * cos(ph), 0.11 * sin(ph));
-  float nWarpX = fbm2(pw * 1.12 + wShift) - 0.5;
-  float nWarpY = fbm2(pw * 1.12 + vec2(11.3, 7.7) - wShift) - 0.5;
+  float nWarpX = fbm2Soft(pw * 1.12 + wShift) - 0.5;
+  float nWarpY = fbm2Soft(pw * 1.12 + vec2(11.3, 7.7) - wShift) - 0.5;
   vec2 warpVec = vec2(nWarpX, nWarpY);
-
-  float ripWobble = (vnoise(pw * 1.85 + vec2(0.07 * cos(ph), 0.07 * sin(ph))) - 0.5) * 0.052;
-  float ripBreak = fbm2(pw * 1.65 + vec2(5.2, -3.4) + vec2(0.08 * sin(ph)));
 
   // -------------------------------------------------------------------------
   // 2. Elliptical Artistic Negative Space & Pool Spotlight Envelopes
@@ -884,7 +794,7 @@ void main() {
   float fgBoost = mix(0.68, 1.06, smoothstep(1.30, -1.15, pw.y));
 
   vec2 fadeP = pw + vec2(0.28, -0.12);
-  float fadeN = fbm2(fadeP * 0.68 + vec2(0.025 * cos(ph), 0.025 * sin(ph)));
+  float fadeN = fbm2Soft(fadeP * 0.68 + vec2(0.025 * cos(ph), 0.025 * sin(ph)));
   float bsodBreath = mix(0.72, 1.00, smoothstep(0.20, 0.74, fadeN));
 
   vec2 txtSpotP = (pScreen - vec2(0.01, -0.02)) * vec2(0.50 / max(1.0, aspect * 0.62), 0.80);
@@ -892,6 +802,7 @@ void main() {
 
   // -------------------------------------------------------------------------
   // 3. Organically Warped, Broken-Arc Hairline Concentric Ripples
+  //    (Early exit when activeRippleCount == 0 + lazy noise evaluation!)
   // -------------------------------------------------------------------------
   float ringHairTotal = 0.0;
   float ringMenTotal = 0.0;
@@ -900,49 +811,61 @@ void main() {
   vec2 ringTxtRefract = vec2(0.0);
   vec2 ringSlopeGrad = vec2(0.0);
 
-  for (int i = 0; i < ${MAX_RIPPLES}; i++) {
-    vec4 rp = u_ripples[i];
-    if (rp.w <= 0.001) continue;
-    float age = rp.z;
-    if (age < 0.0 || age > 7.4) continue;
+  if (u_ecoParams.w > 0.5) {
+    float ripWobble = 0.0;
+    float ripBreak = 0.0;
+    bool ripNoiseInit = false;
+    for (int i = 0; i < ${MAX_RIPPLES}; i++) {
+      if (float(i) >= u_ecoParams.w) break;
+      vec4 rp = u_ripples[i];
+      if (rp.w <= 0.001) continue;
+      float age = rp.z;
+      if (age < 0.0 || age > 7.4) continue;
 
-    vec2 diffR = pw - rp.xy;
-    float dist = length(diffR);
-    float front = age * 0.32 + 0.08;
-    if (dist > front + 0.24 || dist < 0.05) continue;
+      vec2 diffR = pw - rp.xy;
+      float dist = length(diffR);
+      float front = age * 0.32 + 0.08;
+      if (dist > front + 0.24 || dist < 0.05) continue;
 
-    vec2 rDir = diffR / max(0.0001, dist);
-    float lowWarp = (vnoise(pw * 0.92 + rp.xy * 1.8 + vec2(0.05 * cos(ph))) - 0.5) * 0.072;
-    float dOrganic = dist + ripWobble * 1.25 + lowWarp + swellH * 2.4;
-    float wavePhase = 24.5 * dOrganic - age * 7.6;
-    float rCos = cos(wavePhase);
-    float rSin = sin(wavePhase);
+      float trail = front - dist;
+      float bandEnv = smoothstep(-0.02, 0.05, trail) * smoothstep(0.50, 0.05, trail);
+      float radialFade = smoothstep(0.05, 0.17, dist) * smoothstep(1.42, 0.24, dist);
+      float ageFade = smoothstep(0.0, 0.22, age) * smoothstep(6.4, 1.3, age);
+      float env = bandEnv * radialFade * ageFade * rp.w;
+      if (env <= 0.001) continue;
 
-    float trail = front - dist;
-    float bandEnv = smoothstep(-0.02, 0.05, trail) * smoothstep(0.50, 0.05, trail);
-    float radialFade = smoothstep(0.05, 0.17, dist) * smoothstep(1.42, 0.24, dist);
-    float ageFade = smoothstep(0.0, 0.22, age) * smoothstep(6.4, 1.3, age);
-    float env = bandEnv * radialFade * ageFade * rp.w;
-    if (env <= 0.001) continue;
+      if (!ripNoiseInit) {
+        ripWobble = (vnoise(pw * 1.85 + vec2(0.07 * cos(ph), 0.07 * sin(ph))) - 0.5) * 0.052;
+        ripBreak = fbm2Soft(pw * 1.65 + vec2(5.2, -3.4) + vec2(0.08 * sin(ph)));
+        ripNoiseInit = true;
+      }
 
-    float ang = atan(diffR.y, diffR.x);
-    float rSeed = float(i) * 1.97 + rp.x * 3.1 - rp.y * 2.7;
-    float angHarm = 0.5 + 0.32 * sin(ang * 2.0 + rSeed + dist * 2.8 - age * 0.42)
-                        + 0.22 * cos(ang * 3.0 - rSeed * 1.35 + ripWobble * 12.0);
-    float arcRaw = angHarm * 0.60 + ripBreak * 0.52;
-    float arcTaper = smoothstep(0.56, 0.85, arcRaw);
-    arcTaper = arcTaper * arcTaper * (3.0 - 2.0 * arcTaper);
+      vec2 rDir = diffR / max(0.0001, dist);
+      float lowWarp = (vnoise(pw * 0.92 + rp.xy * 1.8 + vec2(0.05 * cos(ph))) - 0.5) * 0.072;
+      float dOrganic = dist + ripWobble * 1.25 + lowWarp + swellH * 2.4;
+      float wavePhase = 24.5 * dOrganic - age * 7.6;
+      float rCos = cos(wavePhase);
+      float rSin = sin(wavePhase);
 
-    float hair = smoothstep(0.976, 0.999, rCos) * env * arcTaper;
-    float men = smoothstep(0.86, 0.994, rCos) * env * mix(0.05, 1.0, arcTaper);
+      float ang = atan(diffR.y, diffR.x);
+      float rSeed = float(i) * 1.97 + rp.x * 3.1 - rp.y * 2.7;
+      float angHarm = 0.5 + 0.32 * sin(ang * 2.0 + rSeed + dist * 2.8 - age * 0.42)
+                          + 0.22 * cos(ang * 3.0 - rSeed * 1.35 + ripWobble * 12.0);
+      float arcRaw = angHarm * 0.60 + ripBreak * 0.52;
+      float arcTaper = smoothstep(0.56, 0.85, arcRaw);
+      arcTaper = arcTaper * arcTaper * (3.0 - 2.0 * arcTaper);
 
-    ringHairTotal = max(ringHairTotal, hair);
-    ringMenTotal = min(1.0, ringMenTotal + men);
-    ringShimmer += rCos * env * arcTaper * 0.18;
+      float hair = smoothstep(0.976, 0.999, rCos) * env * arcTaper;
+      float men = smoothstep(0.86, 0.994, rCos) * env * mix(0.05, 1.0, arcTaper);
 
-    ringCausticFlex += rDir * (rSin * env * 0.072);
-    ringTxtRefract += rDir * (rSin * env * -0.025);
-    ringSlopeGrad += rDir * (-rSin * env * arcTaper * 0.012);
+      ringHairTotal = max(ringHairTotal, hair);
+      ringMenTotal = min(1.0, ringMenTotal + men);
+      ringShimmer += rCos * env * arcTaper * 0.18;
+
+      ringCausticFlex += rDir * (rSin * env * 0.072);
+      ringTxtRefract += rDir * (rSin * env * -0.025);
+      ringSlopeGrad += rDir * (-rSin * env * arcTaper * 0.012);
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -961,10 +884,9 @@ void main() {
   float junctionStar = smoothstep(0.065, 0.091, cDiffLinked);
   float ridge = mix(ridgeSoft * 0.36, 1.0, ridgeCore) * smoothstep(0.030, 0.042, cDiffLinked);
 
-  float webCloud = smoothstep(0.30, 0.67, fbm2(pw * 0.54 + vec2(0.045 * sin(ph), -0.045 * cos(ph))));
+  float webCloud = smoothstep(0.30, 0.67, fbm2Soft(pw * 0.54 + vec2(0.045 * sin(ph), -0.045 * cos(ph))));
   float webCloudMod = mix(0.28, 1.0, webCloud);
   float webEnv = radVignette * fgBoost * webCloudMod * (1.0 + ringShimmer);
-  float webPatch = smoothstep(0.36, 0.68, fbm2(pw * 1.02 + wShift));
 
   // -------------------------------------------------------------------------
   // 5. Layer 1: Pool Floor Base Color
@@ -988,7 +910,7 @@ void main() {
   // 5B. Layer 2: Continuous Upright Deep Submerged Kernel Bitstream Rivers
   //     Gentle 0.68..1.00 ocean-current floor, settled deeply beneath caustics!
   // -------------------------------------------------------------------------
-  float binCorridorN = fbm2(pw * 0.40 + vec2(-0.070 * u_time, 0.028 * u_time));
+  float binCorridorN = fbm2Soft(pw * 0.40 + vec2(-0.070 * u_time, 0.028 * u_time));
   float binCorridor = mix(0.68, 1.00, smoothstep(0.22, 0.78, binCorridorN));
   float binOuterVig = mix(0.32, 1.00, smoothstep(1.62, 0.46, vigLen));
   float binSpatial = binCorridor * binOuterVig * binaryMicroDuck * u_ambient;
@@ -1066,6 +988,7 @@ void main() {
   float prismSpark = (junctionStar * (0.30 + 0.70 * ringMenTotal) + interStr * 0.60) * webStrength;
 
   if (u_isLight < 0.5) {
+    float webPatch = smoothstep(0.36, 0.68, fbm2Soft(pw * 1.02 + wShift));
     vec3 webCol = mix(u_colCausticA, u_colCausticB, webPatch);
     // Sheer serene water-light veil + slender rounded-pebble veins (calm & readable, zero harsh grid glare!)
     col += u_colCausticA * (ridgeHalo * webStrength * 0.11);
@@ -1089,14 +1012,9 @@ void main() {
   }
 
   // -------------------------------------------------------------------------
-  // 8. Pure Optical Surface Accents: Sheer Backlit Petals + Caustic Stardust
-  //    (Zero plastic objects: no CD pads, no lotus sculptures, no paper boat!)
+  // 8. Pure Optical Surface Accents: Caustic-Coupled Water Stardust ONLY
+  //    (Zero floating petals, zero plastic objects: no CD pads, no lotus sculptures, no paper boat!)
   // -------------------------------------------------------------------------
-  for (int i = 0; i < ${MAX_PETALS}; i++) {
-    if (float(i) >= u_ecoParams.y) break;
-    col = composeOpticalPetal(col, pw, u_petals[i], swellGrad, u_time, radVignette, u_ambient, u_ecoParams.x);
-  }
-
   float causticEnergy = ridgeHalo * 0.60 + ridgeCore * 0.60 + junctionStar * 0.80;
   float dustMask = radVignette * u_gains.w * u_ecoParams.z * u_ambient;
   vec3 starCol = evalWaterStardust(pw, u_time, causticEnergy, dustMask, u_colStardust);
@@ -1153,8 +1071,8 @@ void main() {
   }
 
   // ============================================================================
-  // Pure Optical Pond Simulation (Ripples + Sheer Floating Petals)
-  // Zero CD pads, zero lotus sculptures, zero origami boat, zero fish, zero dragonfly!
+  // Pure Optical Pond Simulation (Ripples ONLY)
+  // Zero floating petals, zero CD pads, zero lotus sculptures, zero origami boat, zero fish, zero dragonfly!
   // ============================================================================
   function createPondEcology() {
     const rand = seededRand(20261113);
@@ -1163,15 +1081,6 @@ void main() {
     for (let i = 0; i < MAX_RIPPLES; i += 1) {
       ripples.push({ x: 0, y: 0, age: 99, strength: 0, source: 'none' });
     }
-
-    // 5 graceful sheer floating petals spaced airily around open water (zero center clutter!)
-    const petals = [
-      { bx: -0.78, by: 0.44, x: -0.78, y: 0.44, ox: 0, oy: 0, vx: 0, vy: 0, yaw: 0.62, yawVel: 0, scale: 0.082, driftPhase: 0.4 },
-      { bx: 0.74, by: 0.36, x: 0.74, y: 0.36, ox: 0, oy: 0, vx: 0, vy: 0, yaw: -0.92, yawVel: 0, scale: 0.074, driftPhase: 2.3 },
-      { bx: -0.64, by: -0.54, x: -0.64, y: -0.54, ox: 0, oy: 0, vx: 0, vy: 0, yaw: 1.78, yawVel: 0, scale: 0.078, driftPhase: 4.1 },
-      { bx: 0.66, by: -0.46, x: 0.66, y: -0.46, ox: 0, oy: 0, vx: 0, vy: 0, yaw: -2.08, yawVel: 0, scale: 0.070, driftPhase: 1.6 },
-      { bx: -0.16, by: 0.68, x: -0.16, y: 0.68, ox: 0, oy: 0, vx: 0, vy: 0, yaw: 0.18, yawVel: 0, scale: 0.068, driftPhase: 5.2 },
-    ];
 
     let nextRippleSlot = 0;
     let ambientTimer = 2.4;
@@ -1226,19 +1135,6 @@ void main() {
       else if (source === 'mascot') counters.mascotRipples += 1;
       else if (source === 'ambient') counters.ambientRipples += 1;
 
-      // Gently nudge nearby floating petals along passing ripple wavefronts
-      for (let i = 0; i < petals.length; i += 1) {
-        const pt = petals[i];
-        const dx = pt.x - wx;
-        const dy = pt.y - wy;
-        const dist = hypot(dx, dy);
-        if (dist > 0.02 && dist < 1.35) {
-          const imp = (1 - dist / 1.35) * strength;
-          pt.vx += (dx / dist) * imp * 0.16;
-          pt.vy += (dy / dist) * imp * 0.16;
-          pt.yawVel += (dx >= 0 ? 1 : -1) * imp * 0.55;
-        }
-      }
       return true;
     }
 
@@ -1247,11 +1143,8 @@ void main() {
       const dt = still ? 0 : clamp((animMs - lastSimMs) * 0.001, 0, 0.1);
       lastSimMs = animMs;
 
-      const tSec = animMs * 0.001;
-      const phase = tSec * (TAU / WAVE_LOOP_SEC);
       const boundX = max(1.2, aspect * 1.15);
       const boundY = 1.18 * PERSPECTIVE_Y;
-      const sideScale = clamp(aspect / 1.60, 0.72, 1.08);
 
       let activeRipples = 0;
       for (let i = 0; i < MAX_RIPPLES; i += 1) {
@@ -1276,22 +1169,6 @@ void main() {
         }
       }
 
-      for (let i = 0; i < petals.length; i += 1) {
-        const pt = petals[i];
-        if (dt > 0) {
-          pt.vx += (-pt.ox * 0.85 - pt.vx * 1.9) * dt;
-          pt.vy += (-pt.oy * 0.85 - pt.vy * 1.9) * dt;
-          pt.ox = clamp(pt.ox + pt.vx * dt, -0.18, 0.18);
-          pt.oy = clamp(pt.oy + pt.vy * dt, -0.16, 0.16);
-          pt.yawVel *= max(0, 1 - dt * 1.8);
-        }
-        const px0 = pt.bx * sideScale;
-        const wv = evalWaterWave(px0, pt.by, phase);
-        pt.x = px0 + pt.ox + wv.orbx * 1.85 + sin(tSec * 0.17 + pt.driftPhase) * 0.056;
-        pt.y = pt.by + pt.oy + wv.orby * 1.85 + cos(tSec * 0.14 + pt.driftPhase) * 0.044;
-        pt.yaw += dt * (0.028 * (i % 2 === 0 ? 1 : -1) + pt.yawVel + wv.dzdx * 0.025);
-      }
-
       return activeRipples;
     }
 
@@ -1305,7 +1182,6 @@ void main() {
 
     return {
       ripples,
-      petals,
       counters,
       spawnRippleWorld,
       step,
@@ -1337,13 +1213,14 @@ void main() {
 
     const eco = createPondEcology();
     const perfTierCounts = (perfMode) => {
-      if (perfMode === 'eco') return { petals: 2, stardustMul: 0.55 };
-      if (perfMode === 'quality' || perfMode === 'high') return { petals: 5, stardustMul: 1.0 };
-      return { petals: 4, stardustMul: 0.88 };
+      if (perfMode === 'eco') return { stardustMul: 0.55 };
+      if (perfMode === 'quality' || perfMode === 'high') return { stardustMul: 1.0 };
+      return { stardustMul: 0.88 };
     };
 
     const uRipplesBuf = new Float32Array(MAX_RIPPLES * 4);
-    const uPetalsBuf = new Float32Array(MAX_PETALS * 4);
+    let lastUploadedPaletteKey = '';
+    let glStaticStateBound = false;
 
     function pxToWorld(pxX, pxY) {
       const w = max(1, cssW);
@@ -1473,8 +1350,6 @@ void main() {
         colSpark: loc('u_colSpark'),
         colTextA: loc('u_colTextA'),
         colTextB: loc('u_colTextB'),
-        colPetalTip: loc('u_colPetalTip'),
-        colPetalBase: loc('u_colPetalBase'),
         colStardust: loc('u_colStardust'),
         colBinBaseB: loc('u_colBinBaseB'),
         colBinCometB: loc('u_colBinCometB'),
@@ -1486,8 +1361,9 @@ void main() {
         textTex: loc('u_textTex'),
         binaryTex: loc('u_binaryTex'),
         ripples: loc('u_ripples[0]') || loc('u_ripples'),
-        petals: loc('u_petals[0]') || loc('u_petals'),
       };
+      lastUploadedPaletteKey = '';
+      glStaticStateBound = false;
       return true;
     }
 
@@ -1555,7 +1431,7 @@ void main() {
     }
 
     // Graceful Canvas2D Fallback: Full 4-layer pure optical water parity (upright binary, full BSOD,
-    // non-overlapping rounded-pebble Voronoi dual caustic web, broken hairline ripples, sheer backlit petals & stardust)
+    // non-overlapping rounded-pebble Voronoi dual caustic web, broken hairline ripples & sparse water stardust)
     function drawCanvas2D(pal, state, animMs, counts, causticScale) {
       if (!ctx2d) return;
       const w = max(1, canvas.width);
@@ -1801,40 +1677,8 @@ void main() {
           ctx2d.restore();
         }
 
-        // 5) Sheer Backlit Floating Petals (zero dark drop shadows!) & Sparse Water Stardust
+        // 5) Sparse Caustic-Coupled Water Stardust ONLY (zero floating petals)
         if (isFn(ctx2d.beginPath) && isFn(ctx2d.arc)) {
-          for (let i = 0; i < counts.petals; i += 1) {
-            const pt = eco.petals[i];
-            const px = worldToPxX(pt.x);
-            const py = worldToPxY(pt.y);
-            const pr = pt.scale * unitPx;
-            ctx2d.save();
-            ctx2d.translate(px, py);
-            ctx2d.rotate(-pt.yaw);
-            // Soft water meniscus ring
-            ctx2d.strokeStyle = rgbCss(pal.ripple, 0.16 * amb);
-            ctx2d.lineWidth = max(0.8, 1.0 * dpr);
-            ctx2d.beginPath();
-            if (isFn(ctx2d.ellipse)) ctx2d.ellipse(0, 0, pr * 0.66, pr * 0.36, 0, 0, TAU);
-            else ctx2d.arc(0, 0, pr * 0.44, 0, TAU);
-            ctx2d.stroke();
-            // Sheer radial gradient translucent petal body
-            if (isFn(ctx2d.createRadialGradient)) {
-              const pg = ctx2d.createRadialGradient(-pr * 0.14, 0, pr * 0.04, 0, 0, pr * 0.62);
-              pg.addColorStop(0, rgbCss(pal.petalBase, pal.petalAlpha * amb * 0.72));
-              pg.addColorStop(0.68, rgbCss(pal.petalTip, pal.petalAlpha * amb * 0.90));
-              pg.addColorStop(1, rgbCss(pal.petalBase, 0.04));
-              ctx2d.fillStyle = pg;
-            } else {
-              ctx2d.fillStyle = rgbCss(pal.petalTip, pal.petalAlpha * amb * 0.80);
-            }
-            ctx2d.beginPath();
-            if (isFn(ctx2d.ellipse)) ctx2d.ellipse(0, 0, pr * 0.56, pr * 0.28, 0, 0, TAU);
-            else ctx2d.arc(0, 0, pr * 0.35, 0, TAU);
-            ctx2d.fill();
-            ctx2d.restore();
-          }
-
           for (let s = 0; s < STARDUST_COUNT; s += 1) {
             const ang = (s / STARDUST_COUNT) * TAU + 0.31;
             const ringR = 0.22 + 0.26 * (0.5 + 0.5 * sin(s * 3.7));
@@ -1870,11 +1714,20 @@ void main() {
         const bw = max(1, canvas.width);
         const bh = max(1, canvas.height);
         gl.viewport(0, 0, bw, bh);
-        gl.useProgram(prog);
-        gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
-        if (aPosLoc >= 0) {
-          gl.enableVertexAttribArray(aPosLoc);
-          gl.vertexAttribPointer(aPosLoc, 2, gl.FLOAT, false, 0, 0);
+        if (!glStaticStateBound) {
+          gl.useProgram(prog);
+          gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+          if (aPosLoc >= 0) {
+            gl.enableVertexAttribArray(aPosLoc);
+            gl.vertexAttribPointer(aPosLoc, 2, gl.FLOAT, false, 0, 0);
+          }
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, textTex);
+          gl.uniform1i(uLoc.textTex, 0);
+          gl.activeTexture(gl.TEXTURE1);
+          gl.bindTexture(gl.TEXTURE_2D, binaryTex);
+          gl.uniform1i(uLoc.binaryTex, 1);
+          glStaticStateBound = true;
         }
 
         const amb = clamp(Number(state.ambientIntensity ?? 1), 0, 1);
@@ -1884,55 +1737,46 @@ void main() {
         gl.uniform1f(uLoc.time, animMs * 0.001);
         gl.uniform1f(uLoc.ambient, amb);
         gl.uniform1f(uLoc.spotStrength, spotStrength);
-        gl.uniform1f(uLoc.isLight, pal.isLight);
 
-        gl.uniform3f(uLoc.colCorner, pal.corner[0], pal.corner[1], pal.corner[2]);
-        gl.uniform3f(uLoc.colMid, pal.mid[0], pal.mid[1], pal.mid[2]);
-        gl.uniform3f(uLoc.colSpot, pal.spot[0], pal.spot[1], pal.spot[2]);
-        gl.uniform3f(uLoc.colCausticA, pal.causticA[0], pal.causticA[1], pal.causticA[2]);
-        gl.uniform3f(uLoc.colCausticB, pal.causticB[0], pal.causticB[1], pal.causticB[2]);
-        gl.uniform3f(uLoc.colRipple, pal.ripple[0], pal.ripple[1], pal.ripple[2]);
-        gl.uniform3f(uLoc.colSpark, pal.spark[0], pal.spark[1], pal.spark[2]);
-        gl.uniform3f(uLoc.colTextA, pal.textA[0], pal.textA[1], pal.textA[2]);
-        gl.uniform3f(uLoc.colTextB, pal.textB[0], pal.textB[1], pal.textB[2]);
-        gl.uniform3f(uLoc.colPetalTip, pal.petalTip[0], pal.petalTip[1], pal.petalTip[2]);
-        gl.uniform3f(uLoc.colPetalBase, pal.petalBase[0], pal.petalBase[1], pal.petalBase[2]);
-        gl.uniform3f(uLoc.colStardust, pal.stardust[0], pal.stardust[1], pal.stardust[2]);
-        gl.uniform3f(uLoc.colBinBaseB, pal.binBaseB[0], pal.binBaseB[1], pal.binBaseB[2]);
-        gl.uniform3f(uLoc.colBinCometB, pal.binCometB[0], pal.binCometB[1], pal.binCometB[2]);
-        gl.uniform3f(uLoc.colBinBaseA, pal.binBaseA[0], pal.binBaseA[1], pal.binBaseA[2]);
-        gl.uniform3f(uLoc.colBinCometA, pal.binCometA[0], pal.binCometA[1], pal.binCometA[2]);
-        gl.uniform4f(uLoc.binParams, pal.binGainA, pal.binGainB, pal.binCometGlow, 0);
-        gl.uniform4f(uLoc.gains, pal.causticGain * causticScale, pal.textGain, pal.rippleGain, pal.stardustGain);
-        gl.uniform4f(uLoc.ecoParams, pal.petalAlpha, counts.petals, counts.stardustMul, 0);
+        const palKey = `${themeKey}|${causticScale}`;
+        if (lastUploadedPaletteKey !== palKey) {
+          lastUploadedPaletteKey = palKey;
+          gl.uniform1f(uLoc.isLight, pal.isLight);
+          gl.uniform3f(uLoc.colCorner, pal.corner[0], pal.corner[1], pal.corner[2]);
+          gl.uniform3f(uLoc.colMid, pal.mid[0], pal.mid[1], pal.mid[2]);
+          gl.uniform3f(uLoc.colSpot, pal.spot[0], pal.spot[1], pal.spot[2]);
+          gl.uniform3f(uLoc.colCausticA, pal.causticA[0], pal.causticA[1], pal.causticA[2]);
+          gl.uniform3f(uLoc.colCausticB, pal.causticB[0], pal.causticB[1], pal.causticB[2]);
+          gl.uniform3f(uLoc.colRipple, pal.ripple[0], pal.ripple[1], pal.ripple[2]);
+          gl.uniform3f(uLoc.colSpark, pal.spark[0], pal.spark[1], pal.spark[2]);
+          gl.uniform3f(uLoc.colTextA, pal.textA[0], pal.textA[1], pal.textA[2]);
+          gl.uniform3f(uLoc.colTextB, pal.textB[0], pal.textB[1], pal.textB[2]);
+          gl.uniform3f(uLoc.colStardust, pal.stardust[0], pal.stardust[1], pal.stardust[2]);
+          gl.uniform3f(uLoc.colBinBaseB, pal.binBaseB[0], pal.binBaseB[1], pal.binBaseB[2]);
+          gl.uniform3f(uLoc.colBinCometB, pal.binCometB[0], pal.binCometB[1], pal.binCometB[2]);
+          gl.uniform3f(uLoc.colBinBaseA, pal.binBaseA[0], pal.binBaseA[1], pal.binBaseA[2]);
+          gl.uniform3f(uLoc.colBinCometA, pal.binCometA[0], pal.binCometA[1], pal.binCometA[2]);
+          gl.uniform4f(uLoc.binParams, pal.binGainA, pal.binGainB, pal.binCometGlow, 0);
+          gl.uniform4f(uLoc.gains, pal.causticGain * causticScale, pal.textGain, pal.rippleGain, pal.stardustGain);
+        }
 
-        gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, textTex);
-        gl.uniform1i(uLoc.textTex, 0);
-
-        gl.activeTexture(gl.TEXTURE1);
-        gl.bindTexture(gl.TEXTURE_2D, binaryTex);
-        gl.uniform1i(uLoc.binaryTex, 1);
-
+        // Pack active ripples into front slots so fragment shader early-exits immediately!
+        let packedRipples = 0;
         for (let i = 0; i < MAX_RIPPLES; i += 1) {
           const r = eco.ripples[i];
-          const o = i * 4;
-          uRipplesBuf[o] = r.x;
-          uRipplesBuf[o + 1] = r.y;
-          uRipplesBuf[o + 2] = r.age;
-          uRipplesBuf[o + 3] = r.strength;
+          if (r.strength > 0.001 && r.age >= 0 && r.age <= 7.4) {
+            const o = packedRipples * 4;
+            uRipplesBuf[o] = r.x;
+            uRipplesBuf[o + 1] = r.y;
+            uRipplesBuf[o + 2] = r.age;
+            uRipplesBuf[o + 3] = r.strength;
+            packedRipples += 1;
+          }
         }
-        gl.uniform4fv(uLoc.ripples, uRipplesBuf);
-
-        for (let i = 0; i < MAX_PETALS; i += 1) {
-          const p = eco.petals[i];
-          const o = i * 4;
-          uPetalsBuf[o] = p.x;
-          uPetalsBuf[o + 1] = p.y;
-          uPetalsBuf[o + 2] = p.yaw;
-          uPetalsBuf[o + 3] = p.scale;
+        gl.uniform4f(uLoc.ecoParams, 0, 0, counts.stardustMul, packedRipples);
+        if (packedRipples > 0) {
+          gl.uniform4fv(uLoc.ripples, uRipplesBuf);
         }
-        gl.uniform4fv(uLoc.petals, uPetalsBuf);
 
         gl.drawArrays(gl.TRIANGLES, 0, 6);
       } else if (ctx2d) {
@@ -2033,7 +1877,7 @@ void main() {
         cdPadCount: 0,
         lotusFlowerCount: 0,
         origamiBoatActive: false,
-        petalCount: eco.petals.length,
+        petalCount: 0,
         stardustCount: STARDUST_COUNT,
         width: cssW,
         height: cssH,
@@ -2052,7 +1896,6 @@ void main() {
 
   const api = {
     MAX_RIPPLES,
-    MAX_PETALS,
     STARDUST_COUNT,
     BINARY_BUS_LANES,
     WAVE_LOOP_SEC,

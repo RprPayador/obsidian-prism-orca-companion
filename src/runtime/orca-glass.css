@@ -23,11 +23,12 @@ html[data-orca-prism="1"][data-orca-prism-theme="obsidian-dark"] {
   --op-right-sidebar: rgba(11, 12, 16, 0.66);
   --op-activity-bar: rgba(9, 10, 14, 0.72);
   --op-status-bar: rgba(11, 12, 16, 0.68);
-  --op-user-bubble: rgba(26, 30, 41, 0.80);
-  --op-assistant-card: rgba(15, 17, 23, 0.68);
-  --op-code-block: rgba(13, 15, 20, 0.86);
-  --op-inline-code: rgba(26, 30, 41, 0.84);
-  --op-composer: rgba(19, 21, 28, 0.88);
+  --op-user-bubble: rgba(24, 29, 42, 0.74);
+  --op-assistant-card: transparent;
+  --op-chat-text-shadow: 0 1px 2px rgba(2, 6, 18, 0.65);
+  --op-code-block: rgba(13, 15, 22, 0.80);
+  --op-inline-code: rgba(24, 29, 42, 0.78);
+  --op-composer: rgba(18, 21, 29, 0.84);
   --op-monaco: rgba(14, 14, 17, 0.88);
   --op-modal-solid: #17181E;
   --op-tooltip-bg: #17181E;
@@ -115,11 +116,12 @@ html[data-orca-prism="1"][data-orca-prism-theme="crystal-light"] {
   --op-right-sidebar: rgba(236, 241, 249, 0.72);
   --op-activity-bar: rgba(228, 235, 245, 0.76);
   --op-status-bar: rgba(236, 241, 249, 0.74);
-  --op-user-bubble: rgba(255, 255, 255, 0.86);
-  --op-assistant-card: rgba(255, 255, 255, 0.76);
-  --op-code-block: rgba(238, 243, 250, 0.90);
-  --op-inline-code: rgba(234, 241, 251, 0.92);
-  --op-composer: rgba(255, 255, 255, 0.90);
+  --op-user-bubble: rgba(255, 255, 255, 0.82);
+  --op-assistant-card: transparent;
+  --op-chat-text-shadow: 0 1px 1px rgba(255, 255, 255, 0.72);
+  --op-code-block: rgba(238, 243, 250, 0.86);
+  --op-inline-code: rgba(234, 241, 251, 0.86);
+  --op-composer: rgba(255, 255, 255, 0.88);
   --op-monaco: rgba(255, 255, 255, 0.92);
   --op-modal-solid: #FFFFFF;
   --op-tooltip-bg: #FFFFFF;
@@ -206,11 +208,12 @@ html[data-orca-prism="1"][data-orca-prism-theme="warm-dark"] {
   --op-right-sidebar: rgba(18, 17, 16, 0.68);
   --op-activity-bar: rgba(15, 14, 13, 0.74);
   --op-status-bar: rgba(18, 17, 16, 0.70);
-  --op-user-bubble: rgba(35, 32, 29, 0.82);
-  --op-assistant-card: rgba(24, 22, 20, 0.70);
-  --op-code-block: rgba(18, 17, 15, 0.86);
-  --op-inline-code: rgba(35, 32, 29, 0.86);
-  --op-composer: rgba(27, 26, 24, 0.88);
+  --op-user-bubble: rgba(35, 32, 29, 0.76);
+  --op-assistant-card: transparent;
+  --op-chat-text-shadow: 0 1px 2px rgba(8, 6, 5, 0.62);
+  --op-code-block: rgba(18, 17, 15, 0.82);
+  --op-inline-code: rgba(35, 32, 29, 0.80);
+  --op-composer: rgba(27, 26, 24, 0.84);
   --op-monaco: rgba(20, 19, 18, 0.88);
   --op-modal-solid: #191816;
   --op-tooltip-bg: #191816;
@@ -297,11 +300,12 @@ html[data-orca-prism="1"][data-orca-prism-theme="alabaster-light"] {
   --op-right-sidebar: rgba(238, 233, 224, 0.74);
   --op-activity-bar: rgba(231, 225, 214, 0.78);
   --op-status-bar: rgba(238, 233, 224, 0.76);
-  --op-user-bubble: rgba(255, 255, 255, 0.88);
-  --op-assistant-card: rgba(255, 254, 250, 0.80);
-  --op-code-block: rgba(241, 236, 226, 0.90);
-  --op-inline-code: rgba(239, 236, 226, 0.92);
-  --op-composer: rgba(255, 255, 255, 0.92);
+  --op-user-bubble: rgba(255, 255, 255, 0.84);
+  --op-assistant-card: transparent;
+  --op-chat-text-shadow: 0 1px 1px rgba(255, 254, 250, 0.72);
+  --op-code-block: rgba(241, 236, 226, 0.86);
+  --op-inline-code: rgba(239, 236, 226, 0.88);
+  --op-composer: rgba(255, 255, 255, 0.88);
   --op-monaco: rgba(255, 255, 255, 0.94);
   --op-modal-solid: #FDFBF7;
   --op-tooltip-bg: #FDFBF7;
@@ -381,7 +385,7 @@ html[data-orca-prism="1"][data-orca-prism-theme="alabaster-light"] {
 
 html[data-orca-prism="1"][data-orca-prism-bg="lotus-pond"][data-orca-prism-theme="obsidian-dark"] {
   --op-base-bg: #03071E;
-  --op-chat-canvas: rgba(5, 11, 36, 0.24);
+  --op-chat-canvas: rgba(4, 10, 32, 0.28);
   --op-shell-bg: rgba(6, 13, 40, 0.30);
   --op-left-sidebar: rgba(4, 10, 30, 0.64);
   --op-left-border: rgba(132, 190, 255, 0.14);
@@ -390,17 +394,17 @@ html[data-orca-prism="1"][data-orca-prism-bg="lotus-pond"][data-orca-prism-theme
   --op-right-sidebar: rgba(5, 11, 34, 0.68);
   --op-activity-bar: rgba(4, 9, 28, 0.74);
   --op-status-bar: rgba(5, 11, 34, 0.70);
-  --op-user-bubble: rgba(17, 32, 74, 0.84);
-  --op-assistant-card: rgba(9, 18, 46, 0.72);
-  --op-code-block: rgba(7, 14, 34, 0.88);
-  --op-inline-code: rgba(17, 32, 70, 0.86);
-  --op-composer: rgba(10, 20, 50, 0.88);
-  --op-hairline: rgba(136, 194, 255, 0.15);
+  --op-user-bubble: rgba(16, 30, 72, 0.74);
+  --op-assistant-card: transparent;
+  --op-code-block: rgba(6, 13, 34, 0.80);
+  --op-inline-code: rgba(16, 31, 68, 0.78);
+  --op-composer: rgba(10, 20, 50, 0.82);
+  --op-hairline: rgba(136, 194, 255, 0.16);
 }
 
 html[data-orca-prism="1"][data-orca-prism-bg="lotus-pond"][data-orca-prism-theme="warm-dark"] {
   --op-base-bg: #07080F;
-  --op-chat-canvas: rgba(11, 13, 22, 0.24);
+  --op-chat-canvas: rgba(10, 12, 22, 0.28);
   --op-shell-bg: rgba(12, 15, 25, 0.30);
   --op-left-sidebar: rgba(10, 12, 20, 0.66);
   --op-left-border: rgba(232, 204, 168, 0.14);
@@ -409,14 +413,17 @@ html[data-orca-prism="1"][data-orca-prism-bg="lotus-pond"][data-orca-prism-theme
   --op-right-sidebar: rgba(12, 14, 22, 0.70);
   --op-activity-bar: rgba(10, 12, 20, 0.74);
   --op-status-bar: rgba(12, 14, 22, 0.72);
-  --op-assistant-card: rgba(17, 19, 28, 0.72);
-  --op-composer: rgba(21, 22, 32, 0.88);
-  --op-hairline: rgba(232, 204, 168, 0.14);
+  --op-user-bubble: rgba(24, 26, 38, 0.74);
+  --op-assistant-card: transparent;
+  --op-code-block: rgba(12, 14, 24, 0.82);
+  --op-inline-code: rgba(24, 26, 38, 0.78);
+  --op-composer: rgba(19, 21, 31, 0.84);
+  --op-hairline: rgba(232, 204, 168, 0.15);
 }
 
 html[data-orca-prism="1"][data-orca-prism-bg="lotus-pond"][data-orca-prism-theme="crystal-light"] {
   --op-base-bg: #EAF3FC;
-  --op-chat-canvas: rgba(240, 247, 255, 0.30);
+  --op-chat-canvas: rgba(240, 247, 255, 0.36);
   --op-shell-bg: rgba(240, 247, 255, 0.40);
   --op-left-sidebar: rgba(226, 239, 252, 0.66);
   --op-left-border: rgba(37, 99, 235, 0.14);
@@ -425,15 +432,17 @@ html[data-orca-prism="1"][data-orca-prism-bg="lotus-pond"][data-orca-prism-theme
   --op-right-sidebar: rgba(230, 241, 253, 0.70);
   --op-activity-bar: rgba(222, 236, 250, 0.76);
   --op-status-bar: rgba(230, 241, 253, 0.74);
-  --op-user-bubble: rgba(255, 255, 255, 0.88);
-  --op-assistant-card: rgba(255, 255, 255, 0.80);
-  --op-composer: rgba(255, 255, 255, 0.92);
-  --op-hairline: rgba(37, 99, 235, 0.14);
+  --op-user-bubble: rgba(255, 255, 255, 0.80);
+  --op-assistant-card: transparent;
+  --op-code-block: rgba(236, 244, 253, 0.84);
+  --op-inline-code: rgba(232, 242, 253, 0.84);
+  --op-composer: rgba(255, 255, 255, 0.86);
+  --op-hairline: rgba(37, 99, 235, 0.15);
 }
 
 html[data-orca-prism="1"][data-orca-prism-bg="lotus-pond"][data-orca-prism-theme="alabaster-light"] {
   --op-base-bg: #F4F1E9;
-  --op-chat-canvas: rgba(244, 246, 240, 0.28);
+  --op-chat-canvas: rgba(244, 246, 240, 0.36);
   --op-shell-bg: rgba(244, 246, 240, 0.38);
   --op-left-sidebar: rgba(232, 240, 234, 0.68);
   --op-left-border: rgba(56, 114, 98, 0.15);
@@ -442,9 +451,11 @@ html[data-orca-prism="1"][data-orca-prism-bg="lotus-pond"][data-orca-prism-theme
   --op-right-sidebar: rgba(235, 242, 237, 0.72);
   --op-activity-bar: rgba(228, 236, 230, 0.78);
   --op-status-bar: rgba(235, 242, 237, 0.76);
-  --op-user-bubble: rgba(255, 255, 255, 0.90);
-  --op-assistant-card: rgba(255, 254, 250, 0.82);
-  --op-composer: rgba(255, 255, 255, 0.92);
+  --op-user-bubble: rgba(255, 255, 255, 0.82);
+  --op-assistant-card: transparent;
+  --op-code-block: rgba(238, 243, 237, 0.86);
+  --op-inline-code: rgba(235, 241, 235, 0.86);
+  --op-composer: rgba(255, 255, 255, 0.88);
   --op-hairline: rgba(56, 114, 98, 0.15);
 }
 
@@ -768,39 +779,54 @@ html[data-orca-prism="1"] [data-orca-status-bar] {
 
 /* ============================================================================
  * Real Orca v1.4.287 High-Contrast Native Chat Content Surfaces (WCAG >= 9:1 Light / >= 10:1 Dark)
+ * Seamless full-bleed assistant prose directly over the flowing water/code canvas (ZERO boxy column shell, ZERO :has() overhead).
  * ============================================================================ */
 
 html[data-orca-prism="1"] [data-native-chat-root] .bg-chat-user-surface {
   background-color: var(--op-user-bubble) !important;
-  border-color: var(--op-hairline);
+  border: 1px solid var(--op-hairline);
+  border-radius: 14px;
   box-shadow: inset 0 1px 0 var(--op-specular-top), var(--op-card-shadow);
   color: var(--op-fg);
+  text-shadow: none;
 }
 
-html[data-orca-prism="1"] [data-native-chat-root] [data-native-chat-message-id]:not(:has(.bg-chat-user-surface)) {
-  background-color: var(--op-assistant-card);
-  border-radius: 12px;
+html[data-orca-prism="1"] [data-native-chat-root] [data-native-chat-message-id]:not(.plugin-security-chrome) {
+  background-color: transparent !important;
+  border-radius: 0;
+  box-shadow: none;
   color: var(--op-fg);
+  text-shadow: var(--op-chat-text-shadow);
+}
+
+html[data-orca-prism="1"] [data-native-chat-root] [data-native-chat-message-id] :is(button, input, textarea, [role="button"]) {
+  text-shadow: none;
 }
 
 html[data-orca-prism="1"] [data-native-chat-root] [data-native-chat-code-block],
 html[data-orca-prism="1"] [data-native-chat-root] .bg-chat-code-surface,
 html[data-orca-prism="1"] [data-native-chat-root] pre {
   background-color: var(--op-code-block) !important;
-  border-color: var(--op-hairline);
+  border: 1px solid var(--op-hairline);
+  border-radius: 12px;
   box-shadow: inset 0 1px 0 var(--op-specular-top);
+  text-shadow: none;
 }
 
 html[data-orca-prism="1"] [data-native-chat-root] code:not(pre code) {
   background-color: var(--op-inline-code);
   border: 1px solid var(--op-hairline);
+  border-radius: 6px;
+  text-shadow: none;
 }
 
 /* Single crisp composer surface — never double-box [data-native-chat-dock] + [data-native-chat-prompt-editor] */
 html[data-orca-prism="1"] [data-native-chat-root] .bg-chat-composer-surface {
   background-color: var(--op-composer) !important;
   border-color: var(--op-hairline);
+  border-radius: 14px;
   box-shadow: inset 0 1px 0 var(--op-specular-top), var(--op-card-shadow);
+  text-shadow: none;
 }
 
 html[data-orca-prism="1"] .monaco-editor,

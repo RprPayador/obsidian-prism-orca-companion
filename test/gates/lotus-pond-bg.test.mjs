@@ -410,19 +410,19 @@ test('Gate 21.2: Security, performance, privacy & 5/5 frozen-file SHA-256 redlin
   assert.ok(/binaryAtlasCanvas\.width\s*=\s*0;\s*binaryAtlasCanvas\.height\s*=\s*0;/.test(lotusSrc), 'dispose() must zero out binaryAtlasCanvas dimensions before nulling');
   assert.ok(/uniform\s+sampler2D\s+u_binaryTex\s*;/.test(lotusSrc), 'Shader must declare u_binaryTex sampler');
 
-  // Stage 7 (v6): Pure Optical Water — 100% zero 3D plastic objects (CD pads, lotus sculptures, paper boat) & zero fish/dragonfly!
+  // Stage 7+Item 41 (v7): Pure Optical Water — 100% zero floating petals & zero 3D plastic objects (CD pads, lotus sculptures, paper boat) & zero fish/dragonfly!
   assert.equal(
-    /\b(?:evalFishSubmerged|evalDragonfly|u_fish|u_dragonfly|stepDragonfly|createMotif3DAtlas|compose3dCdPad|compose3dOrigamiBoat|bakeCdLotusPadToTarget|bakeLotusFlowerToTarget|bakeOrigamiBoatToTarget|u_motifTex|u_cdPads|u_cdMeta|u_boat|u_boatMeta|MAX_CD_PADS)\b/.test(lotusSrc),
+    /\b(?:evalFishSubmerged|evalDragonfly|u_fish|u_dragonfly|stepDragonfly|createMotif3DAtlas|compose3dCdPad|compose3dOrigamiBoat|bakeCdLotusPadToTarget|bakeLotusFlowerToTarget|bakeOrigamiBoatToTarget|u_motifTex|u_cdPads|u_cdMeta|u_boat|u_boatMeta|MAX_CD_PADS|composeOpticalPetal|u_petals|u_colPetalTip|u_colPetalBase|MAX_PETALS|uPetalsBuf|petalTip|petalBase|petalAlpha)\b/.test(lotusSrc),
     false,
-    'All legacy fish, dragonfly, and 3D CD/lotus/origami-boat dead code must be completely removed'
+    'All legacy floating petals, fish, dragonfly, and 3D CD/lotus/origami-boat dead code must be completely removed'
   );
   assert.equal(typeof lotusPondMod.createMotif3DAtlas, 'undefined', 'createMotif3DAtlas must be removed from exported API');
   assert.equal(typeof lotusPondMod.MAX_CD_PADS, 'undefined', 'MAX_CD_PADS must be removed from exported API');
+  assert.equal(typeof lotusPondMod.MAX_PETALS, 'undefined', 'MAX_PETALS must be removed from exported API');
   assert.ok(/float\s+k\s*=\s*11\.4\s*;/.test(fragBlock) && /log\(max\(1\.0,\s*sumExp\)\)\s*\/\s*k/.test(fragBlock), 'voronoiCausticDiff must use numerically stable k=11.4 rounded-pebble log-sum-exp formulation (never collapsed k=15.0)');
   assert.equal(/const\s+float\s+k\s*=\s*15\.0\s*;/.test(fragBlock), false, 'Collapsed k=15.0 caustic bug must never return');
   assert.ok(/\bbinaryMicroDuck\b/.test(lotusSrc), 'Shader must use subtle hairline micro-duck without carving wide holes in binary rivers');
   assert.ok(/mix\(0\.68,\s*1\.00/.test(lotusSrc), 'Binary liquid current floor must remain continuous (>= 0.68) with zero bald gaps');
-  assert.ok(/\bcomposeOpticalPetal\b/.test(lotusSrc), 'Shader must render sheer backlit translucent optical petals with zero dark drop shadows');
   assert.ok(/\bevalWaterStardust\b/.test(lotusSrc), 'Shader must render caustic-coupled water stardust motes');
   // Stage 6C (v5.1): Binary bitstream orientation Jacobian must keep +v pointing top->bottom (Canvas2D y=0 -> WebGL v=0, right-side-up!)
   assert.ok(/vec2\s+dirV\s*=\s*vec2\(\s*dirU\.y\s*,\s*-dirU\.x\s*\)\s*;/.test(fragBlock), 'evalKernelBusLayer must use right-handed canvas-down dirV = vec2(dirU.y, -dirU.x) so binary glyphs are never upside-down');
@@ -505,7 +505,7 @@ test('Gate 21.3: Bundle integration, 20x code<->lotus-pond zero-leak GL soak, no
   assert.ok(afterStats.mascotRipples >= 1);
   assert.ok(afterStats.clickRipples >= 1);
 
-  // Stage 7 (v6): Pure Optical Water — 0 plastic motifs (CD/lotus/boat/fish/dragonfly), sheer petals & stardust active
+  // Item 41 (v7): Pure Optical Water — 0 floating petals & 0 plastic motifs (CD/lotus/boat/fish/dragonfly), stardust active
   assert.equal(afterStats.fishCount, 0, 'Fish silhouettes must be completely removed');
   assert.equal(afterStats.dragonflyActive, false, 'Dragonfly must be completely removed');
   assert.equal(afterStats.cdPadCount, 0, 'CD-ROM lily pads must be completely removed');
@@ -513,7 +513,7 @@ test('Gate 21.3: Bundle integration, 20x code<->lotus-pond zero-leak GL soak, no
   assert.equal(afterStats.origamiBoatActive, false, 'Origami paper boat must be completely removed');
   assert.equal(afterStats.hasMotifTex, false, '3D motif texture must be completely removed');
   assert.equal(afterStats.motifAtlasSize, 0, '3D motif atlas must be completely removed');
-  assert.ok(afterStats.petalCount >= 3 && afterStats.petalCount <= 5, `Expected 3..5 sheer backlit petals, got ${afterStats.petalCount}`);
+  assert.equal(afterStats.petalCount, 0, `Floating lotus petals must be completely removed (petalCount === 0), got ${afterStats.petalCount}`);
   assert.ok(afterStats.stardustCount >= 24, `Expected >= 24 water stardust motes, got ${afterStats.stardustCount}`);
 
   // Hidden releases VRAM to 0x0 and halts rAF
@@ -1341,7 +1341,7 @@ test('Gate 21.4: Real headless Edge rendering (WebGL + Canvas2D fallback), dynam
     assert.equal(r.webgl1Check.binaryAtlasSize, 1024);
     assert.ok(r.webgl1Check.px.nonZeroRatio > 0.95 && r.webgl1Check.px.meanB > r.webgl1Check.px.meanR * 1.8, 'WebGL1 must render deep cobalt pond with binary bitstreams');
 
-    // Canvas2D fallback verification (Pure Optical Water: zero CD/lotus/boat/fish/dragonfly, sheer petals & stardust active)
+    // Canvas2D fallback verification (Pure Optical Water: zero petals, zero CD/lotus/boat/fish/dragonfly, stardust active)
     assert.equal(r.c2dMode, '2d');
     assert.equal(r.c2dHasBinaryTex, true, 'Canvas2D fallback must build and render deep binary bus tile');
     assert.equal(r.c2dStats.fishCount, 0);
@@ -1350,7 +1350,7 @@ test('Gate 21.4: Real headless Edge rendering (WebGL + Canvas2D fallback), dynam
     assert.equal(r.c2dStats.lotusFlowerCount, 0);
     assert.equal(r.c2dStats.origamiBoatActive, false);
     assert.equal(r.c2dStats.hasMotifTex, false);
-    assert.ok(r.c2dStats.petalCount >= 3 && r.c2dStats.petalCount <= 5);
+    assert.equal(r.c2dStats.petalCount, 0, `Canvas2D fallback must also have petalCount === 0, got ${r.c2dStats.petalCount}`);
     assert.ok(r.c2dStats.stardustCount >= 24);
     assert.ok(r.p2d1.nonZeroRatio > 0.95 && r.p2d1.meanB > r.p2d1.meanR * 1.8, 'Canvas2D fallback must paint real cobalt water');
     assert.ok(r.c2dFrameDiff > 0, `Canvas2D fallback must animate smoothly, got diff=${r.c2dFrameDiff}`);
@@ -1627,7 +1627,7 @@ test('Gate 21.5 (Stage 3B): Real headless Edge/Blink P1-1 static snapshot under 
     assert.equal(rRve.rveRafDelta, 0);
     assert.ok(pxRve.meanB > 205 && pxRve.meanR > 175, `P1-1 RVE code->lotus-pond must render bright crystal-light pond, got ${JSON.stringify(pxRve)}`);
 
-    // Window blurred (windowActive: false) code -> lotus-pond switch
+    // Visible window blur (windowActive: false while document.hidden === false) MUST keep flowing continuously without pausing!
     const p1Blur = await cdp.send('Runtime.evaluate', {
       awaitPromise: true,
       returnByValue: true,
@@ -1640,7 +1640,7 @@ test('Gate 21.5 (Stage 3B): Real headless Edge/Blink P1-1 static snapshot under 
         await wait(60);
         bg.updateConfig({ bgStyle: 'lotus-pond', theme: 'crystal-light' });
         const stB0 = bg.getStats();
-        await wait(240);
+        await wait(260);
         const stB1 = bg.getStats();
         return {
           sleeping: stB1.sleeping,
@@ -1655,12 +1655,11 @@ test('Gate 21.5 (Stage 3B): Real headless Edge/Blink P1-1 static snapshot under 
     const rBlur = p1Blur.result.value;
     const pxBlur = await sampleCompositedScreen();
     assert.equal(rBlur.windowActive, false);
-    assert.equal(rBlur.sleeping, true);
-    assert.ok(rBlur.draws0 >= 1, 'P1-1 blurred code->lotus-pond must render >=1 static snapshot');
-    assert.equal(rBlur.draws1, rBlur.draws0, '0 extra draws while blurred');
-    assert.equal(rBlur.rafDelta, 0, 'Strictly 0 rAF while blurred');
+    assert.equal(rBlur.sleeping, false, 'Foreground blur while visible must NOT pause lotus-pond animation');
+    assert.ok(rBlur.draws1 > rBlur.draws0, `Lotus-pond must keep drawing continuously while blurred-but-visible (${rBlur.draws0} -> ${rBlur.draws1})`);
+    assert.ok(rBlur.rafDelta > 0, 'rAF must keep advancing while blurred-but-visible');
     assert.ok(pxBlur.meanB > 205 && pxBlur.meanR > 175 && pxBlur.nonZeroRatio > 0.98,
-      `P1-1 blurred crystal-light switch must show luminous azure pond (NEVER black), got ${JSON.stringify(pxBlur)}`);
+      `Blurred-but-visible crystal-light switch must show luminous azure pond (NEVER black), got ${JSON.stringify(pxBlur)}`);
 
     // Dispose P1-1 host cleanly before P2-1 checks
     await cdp.send('Runtime.evaluate', { expression: `window.__s3bBg.dispose(); window.__s3bBg = null;`, returnByValue: true });

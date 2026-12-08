@@ -435,7 +435,7 @@ test('Gate 2.1: ZERO backdrop-filter anywhere in orca-glass.css', () => {
   assert.equal(/backdrop-filter/i.test(css), false, 'orca-glass.css must contain ZERO backdrop-filter rules');
 });
 
-test('Gate 2.2: 2560x1600 DPR caps, 4-state FPS, blur/hidden/wheel/modal/reduceVisualEffects strict 0 rAF & 0x0 VRAM release', () => {
+test('Gate 2.2: 2560x1600 DPR caps, continuous non-pausing interaction (wheel/blur/modal/eco), strict 0 rAF on hidden/RVE/disabled & 0x0 VRAM release', () => {
   const clock = createVirtualClock(1000);
   const { doc, win, body } = createMiniDom(clock, { width: 1600, height: 1000, dpr: 1.6 });
 
@@ -486,21 +486,20 @@ test('Gate 2.2: 2560x1600 DPR caps, 4-state FPS, blur/hidden/wheel/modal/reduceV
   assert.equal(bg.getStats().wheelFrozen, false);
   bg.updateConfig({ wheelFreezeEnabled: false });
 
-  // 4) Window blur (via Orca native IPC onWindowActiveChanged(false)): strict 0 rAF, 0 draws!
+  // 4) Foreground window blur (while document.hidden === false) MUST keep flowing continuously (e.g. webview/IME/menu focus)!
   win._emitWindowActive(false);
-  assert.equal(bg.getStats().sleeping, true);
-  assert.equal(clock.rafs.size, 0);
-  const rafBeforeBlur = bg.getStats().rafCalls;
+  assert.equal(bg.getStats().windowActive, false);
+  assert.equal(bg.getStats().sleeping, false, 'Foreground blur while visible must NOT pause background');
   const drawBeforeBlur = bg.getStats().drawCalls;
-  clock.advance(2000, 16);
-  assert.equal(bg.getStats().rafCalls, rafBeforeBlur, '0 rAF allowed when window blurred');
-  assert.equal(bg.getStats().drawCalls, drawBeforeBlur, '0 draws allowed when window blurred');
+  clock.advance(400, 16);
+  assert.ok(bg.getStats().drawCalls > drawBeforeBlur, 'Background must continue flowing while blurred-but-visible');
 
-  // Resume on focus
+  // Focus back
   win._emitWindowActive(true);
+  assert.equal(bg.getStats().windowActive, true);
   assert.equal(bg.getStats().sleeping, false);
 
-  // 5) Modal open via Orca native data-modal-overlay-open + direct-child portal (P1-3: subtree:false, no style watch): strict 0 rAF!
+  // 5) Modal/popover open (data-modal-overlay-open / direct-child dialog) MUST NOT pause background! (P1-3: subtree:false, no style watch)
   const bodyMo = win._mutationObservers.find((m) => m.target === body);
   assert.ok(bodyMo, 'body MutationObserver must exist');
   assert.equal(bodyMo.options.subtree, false, 'P1-3: body observer MUST use subtree: false');
@@ -510,25 +509,22 @@ test('Gate 2.2: 2560x1600 DPR caps, 4-state FPS, blur/hidden/wheel/modal/reduceV
   body.setAttribute('data-modal-overlay-open', '1');
   bodyMo.trigger([{ type: 'attributes', attributeName: 'data-modal-overlay-open' }]);
   assert.equal(bg.getStats().modalOpen, true);
-  assert.equal(bg.getStats().sleeping, true);
-  const rafBeforeModal = bg.getStats().rafCalls;
-  clock.advance(1000, 16);
-  assert.equal(bg.getStats().rafCalls, rafBeforeModal, '0 rAF while modal dialog is open');
+  assert.equal(bg.getStats().sleeping, false, 'Opening modal/popover must NOT freeze background');
+  const drawsBeforeModal = bg.getStats().drawCalls;
+  clock.advance(400, 16);
+  assert.ok(bg.getStats().drawCalls > drawsBeforeModal, 'Background must keep flowing while modal/popover is open');
   body.removeAttribute('data-modal-overlay-open');
   bodyMo.trigger([{ type: 'attributes', attributeName: 'data-modal-overlay-open' }]);
   assert.equal(bg.getStats().modalOpen, false);
 
-  // Also test direct-child dialog portal with 50ms coalesced debounce
+  // Also verify direct-child dialog portal (e.g. Quick Popover) NEVER sleeps background
   const modal = doc.createElement('div');
   modal.setAttribute('role', 'dialog');
   body.appendChild(modal);
-  bodyMo.trigger([{ type: 'childList' }]);
-  clock.advance(60, 16);
-  assert.equal(bg.getStats().modalOpen, true);
+  bodyMo.trigger([{ type: 'childList', addedNodes: [modal] }]);
+  clock.advance(240, 16);
+  assert.equal(bg.getStats().sleeping, false, 'Direct-child popover/dialog must never put background to sleep');
   modal.remove();
-  bodyMo.trigger([{ type: 'childList' }]);
-  clock.advance(60, 16);
-  assert.equal(bg.getStats().modalOpen, false);
 
   // 6) reduceVisualEffects=true via window.api.settings.onChanged: strict 0 rAF!
   win._emitSettings({ reduceVisualEffects: true });
@@ -537,14 +533,16 @@ test('Gate 2.2: 2560x1600 DPR caps, 4-state FPS, blur/hidden/wheel/modal/reduceV
   clock.advance(1000, 16);
   assert.equal(bg.getStats().rafCalls, rafBeforeRve, '0 rAF when reduceVisualEffects is true');
   win._emitSettings({ reduceVisualEffects: false });
+  assert.equal(bg.getStats().sleeping, false);
 
-  // 7) Eco mode calm idle: strict 0 rAF!
+  // 7) Eco mode calm idle: gentle low-power flow (~10fps, never freezes to dead static screen!)
   bg.setPerfMode('eco');
   clock.advance(100, 16);
-  assert.equal(bg.getStats().sleeping, true);
-  const rafBeforeEco = bg.getStats().rafCalls;
-  clock.advance(2000, 16);
-  assert.equal(bg.getStats().rafCalls, rafBeforeEco, '0 rAF in eco calm idle');
+  assert.equal(bg.getStats().sleeping, false, 'Eco mode must flow gently without freezing');
+  const drawsBeforeEco = bg.getStats().drawCalls;
+  clock.advance(1000, 16);
+  const ecoDrawsPerSec = bg.getStats().drawCalls - drawsBeforeEco;
+  assert.ok(ecoDrawsPerSec >= 8 && ecoDrawsPerSec <= 14, `Eco mode should gently pace ~10fps, got ${ecoDrawsPerSec}fps`);
   bg.setPerfMode('balanced');
 
   // 8) document.hidden === true -> 0x0 VRAM release + 0 rAF!
@@ -577,24 +575,23 @@ test('Gate 2.2: 2560x1600 DPR caps, 4-state FPS, blur/hidden/wheel/modal/reduceV
   const resDelta = bg.getStats().resizeExecutions - resBefore;
   assert.equal(resDelta, 1, `20 rapid resizes must coalesce into 1 debounced layout, got ${resDelta}`);
 
-  // 10) Smart click-ripple filter: excluded interactive targets must NOT wake wavefield
+  // 10) Smart click-ripple filter: excluded interactive targets must NOT spawn click waves (while keeping ambient flow alive!)
   const btn = doc.createElement('button');
   body.appendChild(btn);
   const promptEd = doc.createElement('div');
   promptEd.setAttribute('data-native-chat-prompt-editor', '1');
   body.appendChild(promptEd);
-  bg.setPerfMode('eco');
-  clock.advance(100, 16);
-  assert.equal(bg.getStats().sleeping, true);
+  clock.advance(1600, 16);
+  const activeBeforeExcluded = bg.getStats().activeDraws;
   win.dispatchEvent('pointerdown', { button: 0, clientX: 400, clientY: 400, target: btn });
   win.dispatchEvent('pointerdown', { button: 0, clientX: 400, clientY: 400, target: promptEd });
-  assert.equal(bg.getStats().sleeping, true, 'Excluded controls must not trigger click ripple');
-  // Valid background canvas click DOES wake!
+  assert.equal(bg.getStats().activeDraws, activeBeforeExcluded, 'Excluded controls must not trigger click ripple');
+  // Valid background canvas click DOES trigger an active prism ripple!
   const chatCanvas = doc.createElement('div');
   chatCanvas.setAttribute('data-native-chat-root', '1');
   body.appendChild(chatCanvas);
   win.dispatchEvent('pointerdown', { button: 0, clientX: 400, clientY: 400, target: chatCanvas });
-  assert.equal(bg.getStats().sleeping, false, 'Clicking empty chat canvas must trigger prism ripple');
+  assert.ok(bg.getStats().activeDraws > activeBeforeExcluded, 'Clicking empty chat canvas must trigger prism ripple');
 
   bg.dispose();
   assert.equal(win.listenerCount(), 0, '0 window listeners leaked after bg.dispose()');
@@ -682,7 +679,7 @@ test('Gate 2.3: Global 5-Mascot Stage achieves >=80% idle draw skip, <=128 bitma
   assert.equal(win._ipcSubscriberCounts(), 0, '0 IPC listeners leaked after dock.dispose()');
 });
 
-test('Gate 2.4: OffscreenCanvas worker sends 0 postMessage while sleeping / blurred / wheel-frozen and releases 0x0 on hidden', () => {
+test('Gate 2.4: OffscreenCanvas worker keeps flowing on foreground blur, sends 0 postMessage when reduceVisualEffects/hidden and releases 0x0 on hidden', () => {
   const clock = createVirtualClock(1000);
   const { doc, win } = createMiniDom(clock, { width: 1600, height: 1000, dpr: 1.6 });
 
@@ -729,11 +726,19 @@ test('Gate 2.4: OffscreenCanvas worker sends 0 postMessage while sleeping / blur
   assert.equal(bg.getStats().fieldMode, 'worker-webgl2');
   assert.equal(bg.getStats().glowMode, 'worker-webgl2');
 
-  // Blur -> single sleep transition, then strictly 0 postMessage over 2000ms!
+  // Foreground blur while visible keeps worker flowing smoothly!
   win._emitWindowActive(false);
+  const postsBeforeBlur = postCount;
+  clock.advance(400, 16);
+  assert.ok(postCount > postsBeforeBlur, 'Worker must keep flowing while blurred-but-visible');
+  win._emitWindowActive(true);
+
+  // Explicit reduceVisualEffects=true -> single sleep transition, then strictly 0 postMessage over 2000ms!
+  win._emitSettings({ reduceVisualEffects: true });
   const postsAtSleep = postCount;
   clock.advance(2000, 16);
-  assert.equal(postCount, postsAtSleep, 'Worker must send strictly 0 postMessage while window is blurred');
+  assert.equal(postCount, postsAtSleep, 'Worker must send strictly 0 postMessage while sleeping under reduceVisualEffects');
+  win._emitSettings({ reduceVisualEffects: false });
 
   // Hidden -> releaseBackingStore called, 0 postMessage over 2000ms!
   doc.hidden = true;
@@ -1023,12 +1028,15 @@ test('Gate 2.8 (Stage 10 R16 P2-5): Canonical utf8Bytes & stat-signature memoiza
   }
 });
 
-test('Gate 2.9 (Stage 12): Integrated-GPU calm/active pacing, passive IME/keyboard typing-yield (<=12fps, 0 freeze, 650ms recovery), calm glow skip & 0 listener leaks', () => {
-  // 1) Verify Stage 12 tuned pacing constants
+test('Gate 2.9 (Stage 12 + Item 41): Smooth non-stuttering calm/active/typing pacing (~16-20fps during typing, 0 freeze, 500ms recovery), calm glow skip & 0 listener leaks', () => {
+  // 1) Verify smooth non-pausing pacing constants
   assert.equal(bgHostMod.ACTIVE_MIN_GAP_MS, 33);
-  assert.equal(bgHostMod.CALM_IDLE_GAP_MS, 64);
-  assert.equal(bgHostMod.TYPING_YIELD_MS, 650);
-  assert.equal(bgHostMod.TYPING_YIELD_GAP_MS, 100);
+  assert.equal(bgHostMod.CALM_IDLE_GAP_MS, 50);
+  assert.equal(bgHostMod.ECO_CALM_GAP_MS, 96);
+  assert.equal(bgHostMod.TYPING_YIELD_MS, 500);
+  assert.equal(bgHostMod.TYPING_YIELD_GAP_MS, 60);
+  assert.equal(bgHostMod.LOTUS_TYPING_GAP_MS, 56);
+  assert.equal(bgHostMod.LOTUS_BALANCED_DPR_CAP, 0.85);
 
   const clock = createVirtualClock(1000);
   const { doc, win } = createMiniDom(clock, { width: 1600, height: 1000, dpr: 1.6 });
@@ -1070,7 +1078,7 @@ test('Gate 2.9 (Stage 12): Integrated-GPU calm/active pacing, passive IME/keyboa
     allowWorker: true,
   });
 
-  // 2) Advance past 1400ms intro into calm idle -> verify ~15-16fps field + redundant glow skip savings!
+  // 2) Advance past 1400ms intro into calm idle -> verify smooth ~18-22fps field + redundant glow skip savings!
   clock.advance(1600, 16);
   const calmFieldBefore = fieldDrawCalls;
   const calmGlowBefore = glowDrawCalls;
@@ -1079,11 +1087,11 @@ test('Gate 2.9 (Stage 12): Integrated-GPU calm/active pacing, passive IME/keyboa
   const calmFieldFps = fieldDrawCalls - calmFieldBefore;
   const calmGlowFps = glowDrawCalls - calmGlowBefore;
   const calmGlowSkips = bg.getStats().glowSkips - calmSkipsBefore;
-  assert.ok(calmFieldFps >= 15 && calmFieldFps <= 18, `Balanced calm idle should pace ~15.5fps (64ms gap), got ${calmFieldFps}fps`);
+  assert.ok(calmFieldFps >= 17 && calmFieldFps <= 23, `Balanced calm idle should pace ~20fps (50ms gap), got ${calmFieldFps}fps`);
   assert.ok(calmGlowSkips > 0 && calmGlowFps < calmFieldFps,
-    `Calm idle must skip redundant glow redraws (<96ms gap): field=${calmFieldFps}, glow=${calmGlowFps}, skips=${calmGlowSkips}`);
+    `Calm idle must skip redundant glow redraws (<64ms gap): field=${calmFieldFps}, glow=${calmGlowFps}, skips=${calmGlowSkips}`);
 
-  // 3) Chinese IME compositionstart / compositionupdate / keydown triggers gentle <=12fps typing-yield WITHOUT freezing!
+  // 3) Chinese IME compositionstart / compositionupdate / keydown triggers smooth ~16fps typing pace WITHOUT pausing or 10fps stutter!
   assert.equal(bg.getStats().typingYieldActive, false);
   assert.equal(bg.getStats().typingYieldCount, 0);
 
@@ -1100,18 +1108,18 @@ test('Gate 2.9 (Stage 12): Integrated-GPU calm/active pacing, passive IME/keyboa
   }
   const typingDrawsPerSec = bg.getStats().drawCalls - typingDrawsBefore;
   assert.ok(
-    typingDrawsPerSec >= 6 && typingDrawsPerSec <= 12,
-    `Typing yield must gently pace background at ~10fps (6..12fps, never freezing to 0fps), got ${typingDrawsPerSec}fps`
+    typingDrawsPerSec >= 13 && typingDrawsPerSec <= 20,
+    `Typing yield must smoothly pace background at ~16fps (13..20fps, never freezing or jerky 10fps), got ${typingDrawsPerSec}fps`
   );
   assert.equal(bg.getStats().typingYieldActive, true, 'Typing yield must remain active during sustained typing');
 
-  // 4) After 650ms quiet window, typing-yield expires and calm ambient pacing (~15.5fps) recovers smoothly!
-  clock.advance(700, 16);
-  assert.equal(bg.getStats().typingYieldActive, false, 'Typing yield must expire cleanly after 650ms');
+  // 4) After 500ms quiet window, typing-yield expires and calm ambient pacing (~20fps) recovers smoothly!
+  clock.advance(550, 16);
+  assert.equal(bg.getStats().typingYieldActive, false, 'Typing yield must expire cleanly after 500ms');
   const recoveredBefore = bg.getStats().drawCalls;
   clock.advance(1000, 16);
   const recoveredFps = bg.getStats().drawCalls - recoveredBefore;
-  assert.ok(recoveredFps >= 15 && recoveredFps <= 18, `Post-typing pacing must smoothly recover to ~15.5fps, got ${recoveredFps}fps`);
+  assert.ok(recoveredFps >= 17 && recoveredFps <= 23, `Post-typing pacing must smoothly recover to ~20fps, got ${recoveredFps}fps`);
 
   // 5) Quality mode ignores typing-yield throttling
   bg.setPerfMode('quality');

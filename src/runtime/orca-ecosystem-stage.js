@@ -1238,8 +1238,11 @@
 
     let refreshComposerObserversFn = () => {};
 
+    let terrainDirty = false;
+
     function rebuildTerrainNow(isComposerSync = false) {
       if (disposed) return terrain;
+      terrainDirty = false;
       syncCanvasSize();
       const beforePos = new Map();
       for (const p of controller.getAllPets()) {
@@ -1282,22 +1285,40 @@
       return terrain;
     }
 
+    function hasAnyPetOnComposer() {
+      const pets = controller.getVisiblePets();
+      for (let i = 0; i < pets.length; i += 1) {
+        const sid = String(pets[i]?.surfaceId || '');
+        if (sid.includes('composer')) return true;
+      }
+      return false;
+    }
+
     function scheduleTerrainRebuild() {
       if (disposed) return;
+      if (controller.getPetCount() === 0 && !syntheticMode) {
+        terrainDirty = true;
+        return;
+      }
       terrainDebounceId = clrT(terrainDebounceId);
       terrainDebounceId = setT(() => {
         terrainDebounceId = 0;
-        rebuildTerrainNow(false);
+        if (!disposed) rebuildTerrainNow(false);
       }, TERRAIN_DEBOUNCE_MS);
     }
 
-    function scheduleFastTerrainRebuild() {
+    function scheduleFastTerrainRebuild(force = false) {
       if (disposed) return;
+      if (!force && controller.getPetCount() === 0 && !syntheticMode) {
+        terrainDirty = true;
+        return;
+      }
       if (fastTerrainTimerId) return;
+      const delayMs = !force && isTypingYieldActive(nowPerf()) && !hasAnyPetOnComposer() ? TERRAIN_DEBOUNCE_MS : COMPOSER_RESIZE_SYNC_MS;
       fastTerrainTimerId = setT(() => {
         fastTerrainTimerId = 0;
         if (!disposed) rebuildTerrainNow(true);
-      }, COMPOSER_RESIZE_SYNC_MS);
+      }, delayMs);
     }
 
     // --- Sleep / Freeze Guard ---
@@ -1488,6 +1509,7 @@
           lastSceneKey = '';
         }
       } else if (opts.autoStart) {
+        if (terrainDirty) rebuildTerrainNow(false);
         startLoop();
       }
     }
@@ -4468,6 +4490,10 @@
           null;
         if (shell) {
           const shellMo = new win.MutationObserver(() => {
+            if (controller.getPetCount() === 0 && !syntheticMode) {
+              terrainDirty = true;
+              return;
+            }
             refreshComposerObserversFn();
             scheduleFastTerrainRebuild();
           });
@@ -4486,7 +4512,7 @@
         const railAttrTarget = shellFrameEl || leftColEl || safeTry(() => doc.getElementById?.('root')) || null;
         if (railAttrTarget) {
           const railAttrObserver = new win.MutationObserver(() => {
-            if (!disposed) scheduleFastTerrainRebuild();
+            if (!disposed) scheduleFastTerrainRebuild(true);
           });
           safeTry(() =>
             railAttrObserver.observe(railAttrTarget, {

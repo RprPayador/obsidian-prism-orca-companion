@@ -1,6 +1,6 @@
-// Obsidian Prism Route B-CDP — Native HiDPI WebGL2 Flowing Code & Horizon Glow Host for Orca Desktop v1.4.287
+// Obsidian Prism Route B-CDP — Native HiDPI WebGL2 Flowing Code & Horizon Glow Host for Orca Desktop v1.4.287-v1.4.295
 // Uses verbatim vendor/ripple-core.js + src/runtime/ripple-worker.js (OffscreenCanvas worker + main-thread fallback)
-// Zero innerHTML writes. Strict 4-state FPS + 120ms wheel freeze + 0fps blur/modal/reduced sleep + 0x0 hidden VRAM release.
+// Zero innerHTML writes. Continuous non-pausing interaction flow; 0 rAF sleep ONLY when hidden/minimized/disabled/reduced-motion/RVE.
 (function (root) {
   'use strict';
   const G = root || (typeof globalThis !== 'undefined' ? globalThis : window);
@@ -17,19 +17,22 @@
   const RESIZE_DEBOUNCE_MS = 120;
   const RECT_CACHE_MS = 1000;
   const ACTIVE_MIN_GAP_MS = 33;     // ~30fps smooth balanced interactive ripples (low integrated-GPU load)
-  const CALM_IDLE_GAP_MS = 64;      // ~15.5fps serene flowing-code ambient (~38% fewer idle GPU submits)
-  const LOTUS_CALM_GAP_MS = 44;     // ~22.7fps smooth organic water flow in balanced mode
+  const CALM_IDLE_GAP_MS = 50;      // ~20fps smooth flowing-code ambient (continuous, zero stutter)
+  const ECO_CALM_GAP_MS = 96;       // ~10.4fps gentle low-power flow in eco mode (never freezes)
+  const LOTUS_CALM_GAP_MS = 42;     // ~23.8fps smooth organic water flow in balanced mode
   const LOTUS_ECO_ACTIVE_GAP_MS = 56;
   const LOTUS_ECO_CALM_GAP_MS = 78;
   const LOTUS_QUALITY_ACTIVE_GAP_MS = 20;
   const LOTUS_QUALITY_CALM_GAP_MS = 33;
-  const SCROLL_YIELD_MS = 260;      // Smooth non-pausing load relief while scrolling in lotus-pond mode
-  const SCROLL_YIELD_GAP_MS = 48;
-  const TYPING_YIELD_MS = 650;      // Passive IME / keyboard typing-yield window (gives Windows DWM & TextInputHost.exe GPU priority)
-  const TYPING_YIELD_GAP_MS = 100;  // ~10fps gentle background pacing while typing (never freezes to 0fps)
-  const IDLE_GLOW_MIN_GAP_MS = 96;  // Skip redundant glow submits during calm idle / typing yield when pointer aura is inactive
+  const SCROLL_YIELD_MS = 220;      // Smooth non-pausing pacing while scrolling in lotus-pond mode
+  const SCROLL_YIELD_GAP_MS = 46;
+  const TYPING_YIELD_MS = 500;      // Gentle non-pausing pacing window while typing / using IME
+  const TYPING_YIELD_GAP_MS = 60;   // ~16.7fps smooth continuous pacing while typing (zero pause or jerky 10fps stutter)
+  const LOTUS_TYPING_GAP_MS = 56;   // ~17.8fps smooth water flow while typing in lotus-pond mode
+  const IDLE_GLOW_MIN_GAP_MS = 64;  // Keep glow fluid alongside flowing code while saving redundant submits
   const FIELD_DPR_CAP = 1.0;        // Crisp 1:1 WebGL2 glyph backing store (-36% GPU fragment load vs 1.25 DPR)
   const GLOW_DPR_CAP = 0.65;
+  const LOTUS_BALANCED_DPR_CAP = 0.85; // Silky optical water resolution with ~28% lower integrated-GPU fragment load
   const LOTUS_CTX_LOSS_WINDOW_MS = 10000; // Sliding window for bounded WebGL context-loss fallback to Canvas2D
   const LOTUS_CTX_LOSS_MAX_RETRIES = 2;
 
@@ -287,6 +290,7 @@
 
     let rafId = 0;
     let idleTimerId = 0;
+    let scheduledWakeAt = 0;
     let wheelTimerId = 0;
     let resizeTimerId = 0;
     let bodyMoTimerId = 0;
@@ -371,7 +375,7 @@
 
     const resolveLotusDpr = () => {
       const raw = Number(win?.devicePixelRatio) || 1;
-      const cap = opts.perfMode === 'eco' ? 0.75 : (opts.perfMode === 'quality' || opts.perfMode === 'high' ? 1.35 : 1.0);
+      const cap = opts.perfMode === 'eco' ? 0.72 : (opts.perfMode === 'quality' || opts.perfMode === 'high' ? 1.25 : LOTUS_BALANCED_DPR_CAP);
       return clamp(+(raw).toFixed(3), 0.5, cap);
     };
 
@@ -423,13 +427,15 @@
     };
     modalOpen = detectModalOpen();
 
+    const isWindowHidden = () => Boolean(doc.hidden || doc.visibilityState === 'hidden');
+
+    // Low-power 0-rAF static sleep ONLY when truly hidden/minimized, user disabled bg, or reduced-motion/RVE.
+    // Foreground interactions (typing, scrolling, clicking, dragging, modals, popovers, menus, webview blur) NEVER sleep!
     const isHardSleeping = () => {
       if (disposed) return true;
       const amb = parseAmb();
       return Boolean(
-        doc.hidden ||
-        !windowActive ||
-        modalOpen ||
+        isWindowHidden() ||
         reduceVisualEffects ||
         reducedMotion ||
         amb <= 0.001 ||
@@ -526,7 +532,7 @@
     }
 
     function renderStaticSnapshotIfNeeded(forceLotus = false) {
-      if (disposed || doc.hidden) return false;
+      if (disposed || isWindowHidden()) return false;
       if (cssW <= 0 || cssH <= 0 || parseAmb() <= 0.001 || (!opts.homeRipple && !opts.homeGlow)) return false;
       if (!drawnOnce || (forceLotus && isLotusMode() && opts.homeRipple)) {
         renderNow(nowOf(), true);
@@ -563,13 +569,13 @@
               lotusForce2D = true;
             }
             mountLotusPond(true, lotusForce2D);
-            if (!doc.hidden && !isHardSleeping()) wake(true);
+            if (!isWindowHidden() && !isHardSleeping()) wake(true);
             else renderStaticSnapshotIfNeeded(true);
           },
           onContextRestored: () => {
             if (!disposed && isLotusMode()) {
               firstFramePending = true;
-              if (!doc.hidden && !isHardSleeping()) wake(true);
+              if (!isWindowHidden() && !isHardSleeping()) wake(true);
               else renderStaticSnapshotIfNeeded(true);
             }
           },
@@ -738,6 +744,7 @@
     function stopTimers() {
       rafId = cancelAF(rafId);
       idleTimerId = clrT(idleTimerId);
+      scheduledWakeAt = 0;
     }
 
     function enterSleep(reason = 'sleep') {
@@ -747,7 +754,8 @@
         stats.sleepTransitions += 1;
         safeTry(() => glow?.setPaused?.(true));
         setHtmlAttr('data-orca-prism-sleep', '1');
-        setHtmlAttr('data-ag-cs-win-blur', reason === 'blur' || reason === 'hidden' ? '1' : null);
+        // Only set data-ag-cs-win-blur when truly hidden so frozen ripple-worker.js never pauses on foreground blur/webview/menu
+        setHtmlAttr('data-ag-cs-win-blur', reason === 'hidden' ? '1' : null);
       }
     }
 
@@ -787,7 +795,7 @@
 
     function layout(force = false) {
       if (disposed) return;
-      if (doc.hidden) {
+      if (isWindowHidden()) {
         reclaimVram();
         return;
       }
@@ -882,17 +890,32 @@
           baseGap = active ? ACTIVE_MIN_GAP_MS : LOTUS_CALM_GAP_MS;
         }
         if (isScrollYieldActiveAt(now)) baseGap = max(baseGap, SCROLL_YIELD_GAP_MS);
-        if (typingYield) baseGap = max(baseGap, 84);
+        if (typingYield) baseGap = max(baseGap, LOTUS_TYPING_GAP_MS);
         return baseGap;
+      }
+      if (opts.perfMode === 'eco') {
+        const ecoGap = active ? ACTIVE_MIN_GAP_MS : ECO_CALM_GAP_MS;
+        return typingYield ? max(ecoGap, TYPING_YIELD_GAP_MS) : ecoGap;
       }
       const baseGap = active ? ACTIVE_MIN_GAP_MS : CALM_IDLE_GAP_MS;
       return typingYield ? max(baseGap, TYPING_YIELD_GAP_MS) : baseGap;
     }
 
+    function scheduleDelayedWake(now, delayMs) {
+      const clampedDelay = max(4, ceil(delayMs));
+      idleTimerId = clrT(idleTimerId);
+      scheduledWakeAt = now + clampedDelay;
+      idleTimerId = setT(() => {
+        idleTimerId = 0;
+        scheduledWakeAt = 0;
+        wake();
+      }, clampedDelay);
+    }
+
     function drawFrame(ts) {
       rafId = 0;
       if (disposed) return;
-      if (doc.hidden) return reclaimVram();
+      if (isWindowHidden()) return reclaimVram();
       const now = typeof ts === 'number' && Number.isFinite(ts) ? ts : nowOf();
       if (isWheelFrozenAt(now)) {
         stopTimers();
@@ -901,7 +924,7 @@
       if (isHardSleeping()) {
         // Render one static snapshot if hard sleep was entered before first paint (zero rAF/timer follow-up)
         renderStaticSnapshotIfNeeded(false);
-        return enterSleep(windowActive ? 'sleep' : 'blur');
+        return enterSleep('sleep');
       }
       if (vramReleased || cssW <= 0 || cssH <= 0) layout(true);
       if (cssW <= 0 || cssH <= 0) return;
@@ -912,45 +935,28 @@
 
       if (drawnOnce && !firstFramePending && lastDrawClock > 0 && now - lastDrawClock < minGap) {
         const rem = ceil(minGap - (now - lastDrawClock));
-        idleTimerId = clrT(idleTimerId);
-        // Compensate for ~16ms rAF latency so calm and typing-yield land on target cadence
+        // Compensate for ~16ms rAF latency so calm and typing-yield land smoothly on target cadence
         const delay = rem > 20 ? max(4, rem - 16) : max(4, rem);
-        idleTimerId = setT(() => { idleTimerId = 0; wake(); }, delay);
+        scheduleDelayedWake(now, delay);
         return;
       }
 
       renderNow(now, false);
 
       // Decide next frame schedule
-      if (disposed || doc.hidden || isHardSleeping() || isWheelFrozenAt(nowOf())) {
-        if (doc.hidden) reclaimVram();
-        else enterSleep(windowActive ? 'sleep' : 'blur');
+      if (disposed || isWindowHidden() || isHardSleeping() || isWheelFrozenAt(nowOf())) {
+        if (isWindowHidden()) reclaimVram();
+        else enterSleep('sleep');
         return;
       }
 
       const stillActive = isActiveMotion(now);
       const stillYielding = isTypingYieldActiveAt(now);
-      if (isLotusMode() && opts.homeRipple) {
-        const nextGap = resolveFrameMinGap(now, stillActive, stillYielding);
-        if (nextGap <= 24) {
-          scheduleNextRaf();
-        } else {
-          idleTimerId = clrT(idleTimerId);
-          idleTimerId = setT(() => { idleTimerId = 0; wake(); }, max(4, nextGap - 16));
-        }
-        return;
-      }
-
-      if (stillYielding) {
-        idleTimerId = clrT(idleTimerId);
-        idleTimerId = setT(() => { idleTimerId = 0; wake(); }, max(4, TYPING_YIELD_GAP_MS - 16));
-      } else if (stillActive) {
+      const nextGap = resolveFrameMinGap(now, stillActive, stillYielding);
+      if (nextGap <= 24 || (!isLotusMode() && stillActive && !stillYielding && opts.perfMode !== 'eco')) {
         scheduleNextRaf();
-      } else if (opts.perfMode === 'eco') {
-        enterSleep('eco-idle');
       } else {
-        idleTimerId = clrT(idleTimerId);
-        idleTimerId = setT(() => { idleTimerId = 0; wake(); }, max(4, CALM_IDLE_GAP_MS - 16));
+        scheduleDelayedWake(now, max(4, nextGap - 16));
       }
     }
 
@@ -1080,7 +1086,7 @@
     }
 
     function scheduleNextRaf() {
-      if (rafId || disposed || doc.hidden || isHardSleeping() || isWheelFrozenAt(nowOf())) return;
+      if (rafId || disposed || isWindowHidden() || isHardSleeping() || isWheelFrozenAt(nowOf())) return;
       stats.rafCalls += 1;
       rafId = reqAF(drawFrame);
       if (!rafId) {
@@ -1091,11 +1097,23 @@
 
     function wake(immediate = false) {
       if (disposed) return;
-      idleTimerId = clrT(idleTimerId);
-      if (doc.hidden) return reclaimVram();
+      if (isWindowHidden()) return reclaimVram();
       const now = nowOf();
       if (isWheelFrozenAt(now)) return;
-      if (isHardSleeping()) return enterSleep(windowActive ? 'sleep' : 'blur');
+      if (isHardSleeping()) return enterSleep('sleep');
+
+      // Coalesce high-frequency wake() calls (e.g. 125Hz pointermove) when a frame/timer is already queued cleanly!
+      if (!immediate && !sleeping && !vramReleased && !firstFramePending && cssW > 0 && cssH > 0) {
+        if (rafId) return;
+        if (idleTimerId && lastDrawClock > 0) {
+          const curMinGap = resolveFrameMinGap(now, isActiveMotion(now), isTypingYieldActiveAt(now));
+          const targetWake = lastDrawClock + max(4, curMinGap - 16);
+          if (scheduledWakeAt > 0 && scheduledWakeAt <= targetWake + 4) return;
+        }
+      }
+
+      idleTimerId = clrT(idleTimerId);
+      scheduledWakeAt = 0;
 
       if (vramReleased || cssW <= 0 || cssH <= 0) layout(true);
       if (sleeping) {
@@ -1115,7 +1133,11 @@
 
     // --- Event Listeners (all passive, clean removal on dispose) ---
 
+    // Host container is fixed inset:0, so avoid forcing synchronous getBoundingClientRect() reflows during pointer interaction!
     const getCanvasRect = (now) => {
+      if (cssW > 0 && cssH > 0) {
+        return { left: 0, top: 0, width: cssW, height: cssH };
+      }
       if (!cachedRect || now - cachedRectAt > RECT_CACHE_MS) {
         cachedRectAt = now;
         const activeCanvas = isLotusMode() && lotusCanvas ? lotusCanvas : fieldCanvas;
@@ -1240,7 +1262,7 @@
         wheelTimerId = 0;
         wheelFreezeUntil = 0;
         setHtmlAttr('data-orca-prism-wheel-freeze', null);
-        if (!disposed && !doc.hidden && !isHardSleeping()) {
+        if (!disposed && !isWindowHidden() && !isHardSleeping()) {
           prevClock = nowOf();
           wake();
         }
@@ -1249,7 +1271,7 @@
 
     const onVisibilityChange = () => {
       if (disposed) return;
-      if (doc.hidden) {
+      if (isWindowHidden()) {
         reclaimVram();
         return;
       }
@@ -1257,18 +1279,17 @@
       if (!isHardSleeping()) wake(true);
       else {
         renderStaticSnapshotIfNeeded(true);
-        enterSleep(windowActive ? 'sleep' : 'blur');
+        enterSleep('sleep');
       }
     };
 
+    // Track window focus telemetry WITHOUT pausing visible background animation on blur/webview/menu/IME focus shifts!
     const setWindowActiveState = (active) => {
       const next = Boolean(active);
       if (windowActive === next) return;
       windowActive = next;
-      if (!windowActive) {
-        enterSleep('blur');
-      } else {
-        onVisibilityChange();
+      if (windowActive && !isWindowHidden() && !isHardSleeping() && sleeping) {
+        wake(true);
       }
     };
 
@@ -1277,13 +1298,13 @@
 
     const scheduleResize = () => {
       if (disposed) return;
-      if (doc.hidden) return reclaimVram();
+      if (isWindowHidden()) return reclaimVram();
       cachedRect = null;
       resizeTimerId = clrT(resizeTimerId);
       resizeTimerId = setT(() => {
         resizeTimerId = 0;
         if (disposed) return;
-        if (doc.hidden) return reclaimVram();
+        if (isWindowHidden()) return reclaimVram();
         const prevResizeCount = stats.resizeExecutions;
         layout(false);
         if (!isHardSleeping() && !isWheelFrozenAt(nowOf())) wake(true);
@@ -1364,27 +1385,28 @@
         safeTry(() => glow?.invalidate?.());
         firstFramePending = true;
         lastGlowDrawClock = 0;
-        if (!doc.hidden) {
+        if (!isWindowHidden()) {
           if (!isHardSleeping()) wake(true);
           else {
             renderStaticSnapshotIfNeeded(true);
-            enterSleep(windowActive ? 'sleep' : 'blur');
+            enterSleep('sleep');
           }
         }
       }
       return true;
     }
 
-    // Lightweight subtree:false body observer watching Orca native modal attributes + direct-child portals/videos (P1-3)
+    // Lightweight subtree:false body observer watching ONLY direct-child background video mounts & telemetry modal state (NEVER sleeps bg!)
     let bodyMo = null;
+    const nodeHasHostVideo = (node) => {
+      if (!node || typeof node !== 'object') return false;
+      const cls = String(node.className || '');
+      if (cls.includes('theme-background-video') || node.tagName === 'VIDEO') return true;
+      return Boolean(isFn(node.querySelector) && node.querySelector('.theme-background-video video'));
+    };
     const flushBodyMutations = (checkVideos) => {
       if (disposed) return;
-      const nextModal = detectModalOpen();
-      if (nextModal !== modalOpen) {
-        modalOpen = nextModal;
-        if (modalOpen) enterSleep('modal');
-        else wake(true);
-      }
+      modalOpen = detectModalOpen();
       if (checkVideos) suppressHostVideos();
     };
     if (isFn(win?.MutationObserver) && doc.body) {
@@ -1392,22 +1414,40 @@
       bodyMo = new win.MutationObserver((records) => {
         if (disposed) return;
         const list = Array.isArray(records) ? records : [];
-        const hasChildList = list.length === 0 || list.some((r) => r && r.type === 'childList');
-        if (hasChildList) pendingVideoCheck = true;
-        if (bodyMoTimerId) return;
-        // Immediate check when native modal attributes flip; coalesce rapid direct-child mutations to 50ms
-        const attrFlip = list.some((r) => r && r.type === 'attributes');
-        if (attrFlip) {
+        let sawVideoCandidate = false;
+        let sawModalAttr = false;
+        for (let i = 0; i < list.length; i += 1) {
+          const r = list[i];
+          if (!r) continue;
+          if (r.type === 'attributes') {
+            sawModalAttr = true;
+          } else if (r.type === 'childList' && r.addedNodes && r.addedNodes.length > 0) {
+            for (let j = 0; j < r.addedNodes.length; j += 1) {
+              if (nodeHasHostVideo(r.addedNodes[j])) {
+                sawVideoCandidate = true;
+                break;
+              }
+            }
+          }
+        }
+        if (sawVideoCandidate) pendingVideoCheck = true;
+        if (!sawModalAttr && !sawVideoCandidate) {
+          // Still update lightweight modal telemetry only on non-empty direct-child dialog add/remove, coalesced cleanly
+          if (list.length === 0) pendingVideoCheck = true;
+          else return;
+        }
+        if (sawModalAttr) {
           flushBodyMutations(pendingVideoCheck);
           pendingVideoCheck = false;
           return;
         }
+        if (bodyMoTimerId) return;
         bodyMoTimerId = setT(() => {
           bodyMoTimerId = 0;
           const vChk = pendingVideoCheck;
           pendingVideoCheck = false;
           flushBodyMutations(vChk);
-        }, 50);
+        }, 120);
       });
       bodyMo.observe(doc.body, {
         childList: true,
@@ -1506,13 +1546,13 @@
 
     // Initial layout & warm render (static 1-frame snapshot before hard sleep so opaque lotus canvas never stays #000000)
     layout(true);
-    if (!doc.hidden && !isHardSleeping()) {
+    if (!isWindowHidden() && !isHardSleeping()) {
       wake(true);
-    } else if (doc.hidden) {
+    } else if (isWindowHidden()) {
       reclaimVram();
     } else {
       renderStaticSnapshotIfNeeded(true);
-      enterSleep(windowActive ? 'init' : 'blur');
+      enterSleep('init');
     }
 
     function updateConfig(patch = {}) {
@@ -1584,15 +1624,15 @@
       safeTry(() => glow?.invalidate?.());
       firstFramePending = true;
       lastGlowDrawClock = 0;
-      if (doc.hidden) reclaimVram();
+      if (isWindowHidden()) reclaimVram();
       else if (isHardSleeping()) {
         renderStaticSnapshotIfNeeded(true);
-        enterSleep(windowActive ? 'config' : 'blur');
+        enterSleep('config');
       } else wake(true);
     }
 
     function triggerTideSwell() {
-      if (disposed || doc.hidden || isHardSleeping()) return;
+      if (disposed || isWindowHidden() || isHardSleeping()) return;
       tideAt = nowOf();
       tideReach = 0.2;
       tideStrength = 0.32;
@@ -1607,7 +1647,7 @@
     }
 
     function triggerLiftoffBurst(nx = 0.5, ny = 0.72) {
-      if (disposed || doc.hidden || isHardSleeping()) return;
+      if (disposed || isWindowHidden() || isHardSleeping()) return;
       if (isLotusMode() && opts.homeRipple) {
         safeTry(() => lotusPond?.triggerLiftoffBurst?.(clamp(nx, 0.05, 0.95), clamp(ny, 0.05, 0.95), nowOf()));
         wake(true);
@@ -1761,8 +1801,11 @@
     WHEEL_FREEZE_MS,
     ACTIVE_MIN_GAP_MS,
     CALM_IDLE_GAP_MS,
+    ECO_CALM_GAP_MS,
     TYPING_YIELD_MS,
     TYPING_YIELD_GAP_MS,
+    LOTUS_TYPING_GAP_MS,
+    LOTUS_BALANCED_DPR_CAP,
     RESIZE_DEBOUNCE_MS,
     FIELD_DPR_CAP,
     GLOW_DPR_CAP,
