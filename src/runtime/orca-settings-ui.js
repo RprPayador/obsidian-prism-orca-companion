@@ -54,9 +54,8 @@
   color: var(--op-ui-fg);
   margin: 0;
 }
-:root:not(.dark):not([data-orca-prism-theme="obsidian-dark"]):not([data-orca-prism-theme="warm-dark"]) #${CARD_ID},
-:root[data-orca-prism-theme="crystal-light"] #${CARD_ID},
-:root[data-orca-prism-theme="alabaster-light"] #${CARD_ID} {
+:root:not(.dark):not([data-orca-prism-theme="obsidian-dark"]):not([data-orca-prism-theme="warm-dark"]):not([data-orca-prism-theme="alabaster-light"]) #${CARD_ID},
+:root[data-orca-prism-theme="crystal-light"] #${CARD_ID} {
   --op-ui-bg: var(--card, #ffffff);
   --op-ui-surface: var(--secondary, #f1f5f9);
   --op-ui-border: var(--border, rgba(15, 23, 42, 0.10));
@@ -67,6 +66,18 @@
   --op-ui-accent-ring: rgba(37, 99, 235, 0.45);
   --op-ui-switch-off: rgba(15, 23, 42, 0.18);
   --op-ui-switch-on: #2563eb;
+}
+:root[data-orca-prism-theme="alabaster-light"] #${CARD_ID} {
+  --op-ui-bg: var(--card, #fdfbf7);
+  --op-ui-surface: var(--secondary, #e9e2d4);
+  --op-ui-border: var(--border, rgba(42, 32, 20, 0.12));
+  --op-ui-fg: var(--foreground, #1c1814);
+  --op-ui-muted: var(--muted-foreground, #574f45);
+  --op-ui-accent: #b54d28;
+  --op-ui-accent-soft: rgba(181, 77, 40, 0.12);
+  --op-ui-accent-ring: rgba(181, 77, 40, 0.45);
+  --op-ui-switch-off: rgba(42, 32, 20, 0.18);
+  --op-ui-switch-on: #b54d28;
 }
 #${CARD_ID} .op-group-heading {
   font-size: 16px;
@@ -374,9 +385,8 @@
   font-family: var(--app-font-family, "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif);
   user-select: none;
 }
-:root:not(.dark):not([data-orca-prism-theme="obsidian-dark"]):not([data-orca-prism-theme="warm-dark"]) #${POPOVER_ID},
-:root[data-orca-prism-theme="crystal-light"] #${POPOVER_ID},
-:root[data-orca-prism-theme="alabaster-light"] #${POPOVER_ID} {
+:root:not(.dark):not([data-orca-prism-theme="obsidian-dark"]):not([data-orca-prism-theme="warm-dark"]):not([data-orca-prism-theme="alabaster-light"]) #${POPOVER_ID},
+:root[data-orca-prism-theme="crystal-light"] #${POPOVER_ID} {
   --op-ui-bg: var(--popover, #ffffff);
   --op-ui-surface: var(--secondary, #f1f5f9);
   --op-ui-border: var(--border, rgba(15, 23, 42, 0.12));
@@ -388,6 +398,19 @@
   --op-ui-switch-off: rgba(15, 23, 42, 0.18);
   --op-ui-switch-on: #2563eb;
   box-shadow: 0 14px 34px rgba(15, 23, 42, 0.16), 0 2px 8px rgba(15, 23, 42, 0.08);
+}
+:root[data-orca-prism-theme="alabaster-light"] #${POPOVER_ID} {
+  --op-ui-bg: var(--popover, #fdfbf7);
+  --op-ui-surface: var(--secondary, #e9e2d4);
+  --op-ui-border: var(--border, rgba(42, 32, 20, 0.13));
+  --op-ui-fg: var(--popover-foreground, #1c1814);
+  --op-ui-muted: var(--muted-foreground, #574f45);
+  --op-ui-accent: #b54d28;
+  --op-ui-accent-soft: rgba(181, 77, 40, 0.12);
+  --op-ui-accent-ring: rgba(181, 77, 40, 0.45);
+  --op-ui-switch-off: rgba(42, 32, 20, 0.18);
+  --op-ui-switch-on: #b54d28;
+  box-shadow: 0 14px 34px rgba(42, 32, 20, 0.16), 0 2px 8px rgba(42, 32, 20, 0.08);
 }
 #${POPOVER_ID} .op-pop-head {
   display: flex;

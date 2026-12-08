@@ -70,15 +70,7 @@ html[data-orca-prism="1"][data-orca-prism-theme="obsidian-dark"] {
   --notice-accent-foreground: #F2F2F5;
   --notice-secondary: #1E212D;
   --notice-description: #C8CDDC;
-  --sidebar-foreground: #C4C4CE;
-  --sidebar-accent-foreground: #F2F2F5;
-  --worktree-sidebar-foreground: #C4C4CE;
-  --worktree-sidebar-accent-foreground: #F2F2F5;
   --border: #202534;
-  --sidebar-border: #1B1F2B;
-  --worktree-sidebar-border: #1B1F2B;
-  --tab-active-foreground: #F2F2F5;
-  --tab-inactive-foreground: #8A8A98;
   --tab-strip-divider: rgba(218, 228, 255, 0.16);
   --primary: #669DF6;
   --primary-foreground: #0B0B0E;
@@ -162,18 +154,17 @@ html[data-orca-prism="1"][data-orca-prism-theme="crystal-light"] {
   --notice-accent-foreground: #0F172A;
   --notice-secondary: #EEF3FA;
   --notice-description: #334155;
-  --sidebar-foreground: #334155;
-  --sidebar-accent-foreground: #0F172A;
-  --worktree-sidebar-foreground: #334155;
-  --worktree-sidebar-accent-foreground: #0F172A;
+  --op-bot-chat-active-bg: rgba(37, 99, 235, 0.14);
+  --op-bot-chat-active-border: rgba(37, 99, 235, 0.28);
+  --op-bot-item-surface: #FFFFFF;
+  --op-bot-item-border: rgba(37, 99, 235, 0.16);
   --border: #D5DFEE;
-  --sidebar-border: #D1DDEC;
-  --worktree-sidebar-border: #D1DDEC;
-  --tab-active-foreground: #0F172A;
-  --tab-inactive-foreground: #4B5B73;
   --tab-strip-divider: rgba(15, 23, 42, 0.14);
   --primary: #2563EB;
   --primary-foreground: #FFFFFF;
+  --op-success: #166534;
+  --op-success-bg: rgba(22, 101, 52, 0.10);
+  --op-success-border: rgba(22, 101, 52, 0.28);
   --op-warning: #B45309;
   --op-warning-text: #92400E;
   --op-warning-bg: rgba(180, 83, 9, 0.11);
@@ -254,15 +245,7 @@ html[data-orca-prism="1"][data-orca-prism-theme="warm-dark"] {
   --notice-accent-foreground: #F2EFE9;
   --notice-secondary: #24221F;
   --notice-description: #D4CEC2;
-  --sidebar-foreground: #CEC8BC;
-  --sidebar-accent-foreground: #F2EFE9;
-  --worktree-sidebar-foreground: #CEC8BC;
-  --worktree-sidebar-accent-foreground: #F2EFE9;
   --border: #2B2723;
-  --sidebar-border: #24211E;
-  --worktree-sidebar-border: #24211E;
-  --tab-active-foreground: #F2EFE9;
-  --tab-inactive-foreground: #A39E93;
   --tab-strip-divider: rgba(245, 240, 230, 0.15);
   --primary: #D97757;
   --primary-foreground: #141413;
@@ -346,18 +329,17 @@ html[data-orca-prism="1"][data-orca-prism-theme="alabaster-light"] {
   --notice-accent-foreground: #1C1814;
   --notice-secondary: #F2ECE0;
   --notice-description: #3F3830;
-  --sidebar-foreground: #3F3830;
-  --sidebar-accent-foreground: #1C1814;
-  --worktree-sidebar-foreground: #3F3830;
-  --worktree-sidebar-accent-foreground: #1C1814;
+  --op-bot-chat-active-bg: rgba(180, 120, 80, 0.15);
+  --op-bot-chat-active-border: rgba(180, 120, 80, 0.30);
+  --op-bot-item-surface: #FDFBF7;
+  --op-bot-item-border: rgba(140, 92, 56, 0.20);
   --border: #DDD5C6;
-  --sidebar-border: #D9D0C0;
-  --worktree-sidebar-border: #D9D0C0;
-  --tab-active-foreground: #1C1814;
-  --tab-inactive-foreground: #574F45;
   --tab-strip-divider: rgba(42, 32, 20, 0.15);
   --primary: #B54D28;
   --primary-foreground: #FFFFFF;
+  --op-success: #166534;
+  --op-success-bg: rgba(22, 101, 52, 0.10);
+  --op-success-border: rgba(22, 101, 52, 0.28);
   --op-warning: #B45309;
   --op-warning-text: #854D0E;
   --op-warning-bg: rgba(180, 83, 9, 0.11);
@@ -457,6 +439,233 @@ html[data-orca-prism="1"][data-orca-prism-bg="lotus-pond"][data-orca-prism-theme
   --op-inline-code: rgba(235, 241, 235, 0.86);
   --op-composer: rgba(255, 255, 255, 0.88);
   --op-hairline: rgba(56, 114, 98, 0.15);
+}
+
+/* ============================================================================
+ * Scoped Non-Security Container Host Tokens (Zero leakage into body/portal .plugin-security-chrome)
+ * Unshadowed Orca host custom properties live strictly on #root & non-security top-level portals
+ * instead of <html>, and are restored to host-native values on #root .plugin-security-chrome below.
+ * ============================================================================ */
+
+html[data-orca-prism="1"] #root,
+html[data-orca-prism="1"] body > [data-radix-popper-content-wrapper]:not(:has(.plugin-security-chrome)),
+html[data-orca-prism="1"] body > :is([role="dialog"], [role="alertdialog"], [role="menu"]):not(.plugin-security-chrome):not(:has(.plugin-security-chrome)),
+html[data-orca-prism="1"][data-orca-prism-theme="obsidian-dark"] #root,
+html[data-orca-prism="1"][data-orca-prism-theme="obsidian-dark"] body > [data-radix-popper-content-wrapper]:not(:has(.plugin-security-chrome)),
+html[data-orca-prism="1"][data-orca-prism-theme="obsidian-dark"] body > :is([role="dialog"], [role="alertdialog"], [role="menu"]):not(.plugin-security-chrome):not(:has(.plugin-security-chrome)) {
+  --sidebar-foreground: #C4C4CE;
+  --sidebar-accent-foreground: #F2F2F5;
+  --worktree-sidebar-foreground: #C4C4CE;
+  --worktree-sidebar-accent-foreground: #F2F2F5;
+  --sidebar-border: #1B1F2B;
+  --worktree-sidebar-border: #1B1F2B;
+  --tab-active-foreground: #F2F2F5;
+  --tab-inactive-foreground: #8A8A98;
+}
+
+html[data-orca-prism="1"][data-orca-prism-theme="warm-dark"] #root,
+html[data-orca-prism="1"][data-orca-prism-theme="warm-dark"] body > [data-radix-popper-content-wrapper]:not(:has(.plugin-security-chrome)),
+html[data-orca-prism="1"][data-orca-prism-theme="warm-dark"] body > :is([role="dialog"], [role="alertdialog"], [role="menu"]):not(.plugin-security-chrome):not(:has(.plugin-security-chrome)) {
+  --sidebar-foreground: #CEC8BC;
+  --sidebar-accent-foreground: #F2EFE9;
+  --worktree-sidebar-foreground: #CEC8BC;
+  --worktree-sidebar-accent-foreground: #F2EFE9;
+  --sidebar-border: #24211E;
+  --worktree-sidebar-border: #24211E;
+  --tab-active-foreground: #F2EFE9;
+  --tab-inactive-foreground: #A39E93;
+}
+
+html[data-orca-prism="1"][data-orca-prism-theme="crystal-light"] #root,
+html[data-orca-prism="1"][data-orca-prism-theme="crystal-light"] body > [data-radix-popper-content-wrapper]:not(:has(.plugin-security-chrome)),
+html[data-orca-prism="1"][data-orca-prism-theme="crystal-light"] body > :is([role="dialog"], [role="alertdialog"], [role="menu"]):not(.plugin-security-chrome):not(:has(.plugin-security-chrome)) {
+  --sidebar: #EFF4FB;
+  --sidebar-foreground: #334155;
+  --sidebar-primary: #2563EB;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #DCE8FA;
+  --sidebar-accent-foreground: #0F172A;
+  --sidebar-border: #D1DDEC;
+  --sidebar-ring: #6B8EC2;
+  --worktree-sidebar: #EBF1FA;
+  --worktree-sidebar-foreground: #334155;
+  --worktree-sidebar-accent: #DCE8FA;
+  --worktree-sidebar-accent-foreground: #0F172A;
+  --worktree-sidebar-border: #D1DDEC;
+  --worktree-sidebar-ring: #6B8EC2;
+  --worktree-sidebar-section-divider: rgba(15, 23, 42, 0.12);
+  --worktree-sidebar-active: rgba(37, 99, 235, 0.11);
+  --worktree-sidebar-active-border: rgba(37, 99, 235, 0.24);
+  --app-canvas: #EEF3FA;
+  --toolbar-field: #E6EEF8;
+  --editor-surface: #FFFFFF;
+  --tab-active: #E1ECFC;
+  --tab-active-foreground: #0F172A;
+  --tab-inactive-foreground: #4B5B73;
+  --tab-contrast-mix: 12%;
+  --pill-hover-mix: 5%;
+  --pill-active-unfocused-mix: 35%;
+  --strip-border: rgba(15, 23, 42, 0.10);
+  --split-divider: #94A3B8;
+  --split-divider-hover: #475569;
+  --split-divider-hover-band-mix: 6%;
+  --split-divider-hover-line-mix: 85%;
+  --orca-terminal-divider-color: #CBD5E1;
+  --theme-accent-foreground: #FFFFFF;
+  --notice-shadow: 0 12px 32px -6px rgba(15, 23, 42, 0.16), 0 3px 8px rgba(15, 23, 42, 0.08);
+  --bot-home-banner-shadow: 0 0 0 1px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(15, 23, 42, 0.06), 0 6px 16px rgba(15, 23, 42, 0.06);
+  --chat-canvas-mix: 0%;
+  --chat-sheet-mix: 0%;
+  --chat-code-base: var(--chat-canvas);
+  --chat-code-mix: 2%;
+  --chat-composer-base: var(--chat-canvas);
+  --chat-composer-mix: 0%;
+  --chat-composer-border-mix: 11%;
+  --chat-inline-code-base: var(--chat-canvas);
+  --chat-inline-code-mix: 4%;
+  --chat-inline-code-border-mix: 9%;
+  --chat-user-mix: 4%;
+  --chat-user-border-mix: 7%;
+  --chat-faint-mix: 100%;
+  --chat-hint-mix: 72%;
+  --chat-selection-mix: 26%;
+  --question-card-border-mix: 14%;
+  --question-option-border-mix: 16%;
+  --callout-note: #1D4ED8;
+  --callout-important: #7C3AED;
+  --agent-question: #C2410C;
+  --agent-question-text: #9A3412;
+  --agent-working-text: #B45309;
+  --ai-action-accent: #6D28D9;
+  --annotation-highlight: #D97706;
+  --activity-bell-dot: #2563EB;
+  --unread: #2563EB;
+  --terminal-pane-locate: #2563EB;
+  --media-note-ring: #1D4ED8;
+  --git-decoration-added: #166534;
+  --git-decoration-copied: #0369A1;
+  --git-decoration-deleted: #B91C1C;
+  --git-decoration-ignored: #64748B;
+  --git-decoration-modified: #A16207;
+  --git-decoration-renamed: #0369A1;
+  --git-decoration-untracked: #166534;
+  --tab-decoration-deleted: #B91C1C;
+  --diff-added-background: rgba(21, 128, 61, 0.12);
+  --diff-added-emphasis: rgba(21, 128, 61, 0.18);
+  --diff-added-gutter: rgba(21, 128, 61, 0.26);
+  --diff-removed-background: rgba(185, 28, 28, 0.11);
+  --diff-removed-emphasis: rgba(185, 28, 28, 0.16);
+  --diff-removed-gutter: rgba(185, 28, 28, 0.24);
+  --git-graph-ref: #1D4ED8;
+  --git-graph-lane-3: #9A3412;
+}
+
+html[data-orca-prism="1"][data-orca-prism-theme="alabaster-light"] #root,
+html[data-orca-prism="1"][data-orca-prism-theme="alabaster-light"] body > [data-radix-popper-content-wrapper]:not(:has(.plugin-security-chrome)),
+html[data-orca-prism="1"][data-orca-prism-theme="alabaster-light"] body > :is([role="dialog"], [role="alertdialog"], [role="menu"]):not(.plugin-security-chrome):not(:has(.plugin-security-chrome)) {
+  --sidebar: #F4EFE6;
+  --sidebar-foreground: #3F3830;
+  --sidebar-primary: #B54D28;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #EAE0D2;
+  --sidebar-accent-foreground: #1C1814;
+  --sidebar-border: #D9D0C0;
+  --sidebar-ring: #A38A72;
+  --worktree-sidebar: #EFEAE0;
+  --worktree-sidebar-foreground: #3F3830;
+  --worktree-sidebar-accent: #E6DCCA;
+  --worktree-sidebar-accent-foreground: #1C1814;
+  --worktree-sidebar-border: #D9D0C0;
+  --worktree-sidebar-ring: #A38A72;
+  --worktree-sidebar-section-divider: rgba(42, 32, 20, 0.13);
+  --worktree-sidebar-active: rgba(181, 77, 40, 0.10);
+  --worktree-sidebar-active-border: rgba(181, 77, 40, 0.24);
+  --app-canvas: #F1ECE2;
+  --toolbar-field: #EAE3D5;
+  --editor-surface: #FDFBF7;
+  --tab-active: #ECE3D4;
+  --tab-active-foreground: #1C1814;
+  --tab-inactive-foreground: #574F45;
+  --tab-contrast-mix: 12%;
+  --pill-hover-mix: 5%;
+  --pill-active-unfocused-mix: 35%;
+  --strip-border: rgba(42, 32, 20, 0.11);
+  --split-divider: #A69B8D;
+  --split-divider-hover: #6E6356;
+  --split-divider-hover-band-mix: 6%;
+  --split-divider-hover-line-mix: 85%;
+  --orca-terminal-divider-color: #D6CEBE;
+  --theme-accent-foreground: #FFFFFF;
+  --notice-shadow: 0 12px 32px -6px rgba(42, 32, 20, 0.16), 0 3px 8px rgba(42, 32, 20, 0.08);
+  --bot-home-banner-shadow: 0 0 0 1px rgba(42, 32, 20, 0.09), 0 2px 6px rgba(42, 32, 20, 0.06), 0 6px 16px rgba(42, 32, 20, 0.06);
+  --chat-canvas-mix: 0%;
+  --chat-sheet-mix: 0%;
+  --chat-code-base: var(--chat-canvas);
+  --chat-code-mix: 2%;
+  --chat-composer-base: var(--chat-canvas);
+  --chat-composer-mix: 0%;
+  --chat-composer-border-mix: 11%;
+  --chat-inline-code-base: var(--chat-canvas);
+  --chat-inline-code-mix: 4%;
+  --chat-inline-code-border-mix: 9%;
+  --chat-user-mix: 4%;
+  --chat-user-border-mix: 7%;
+  --chat-faint-mix: 100%;
+  --chat-hint-mix: 72%;
+  --chat-selection-mix: 26%;
+  --question-card-border-mix: 14%;
+  --question-option-border-mix: 16%;
+  --callout-note: #1D4ED8;
+  --callout-important: #7C3AED;
+  --agent-question: #B54D28;
+  --agent-question-text: #9A3412;
+  --agent-working-text: #A16207;
+  --ai-action-accent: #6D28D9;
+  --annotation-highlight: #B45309;
+  --activity-bell-dot: #B54D28;
+  --unread: #B54D28;
+  --terminal-pane-locate: #B54D28;
+  --media-note-ring: #B54D28;
+  --git-decoration-added: #166534;
+  --git-decoration-copied: #0369A1;
+  --git-decoration-deleted: #B91C1C;
+  --git-decoration-ignored: #6E655A;
+  --git-decoration-modified: #9A5B06;
+  --git-decoration-renamed: #0369A1;
+  --git-decoration-untracked: #166534;
+  --tab-decoration-deleted: #B91C1C;
+  --diff-added-background: rgba(22, 101, 52, 0.11);
+  --diff-added-emphasis: rgba(22, 101, 52, 0.17);
+  --diff-added-gutter: rgba(22, 101, 52, 0.26);
+  --diff-removed-background: rgba(185, 28, 28, 0.11);
+  --diff-removed-emphasis: rgba(185, 28, 28, 0.16);
+  --diff-removed-gutter: rgba(185, 28, 28, 0.24);
+  --git-graph-ref: #1D4ED8;
+  --git-graph-lane-3: #9A3412;
+}
+
+html[data-orca-prism="1"][data-orca-prism-bg="lotus-pond"][data-orca-prism-theme="crystal-light"] #root,
+html[data-orca-prism="1"][data-orca-prism-bg="lotus-pond"][data-orca-prism-theme="crystal-light"] body > [data-radix-popper-content-wrapper]:not(:has(.plugin-security-chrome)),
+html[data-orca-prism="1"][data-orca-prism-bg="lotus-pond"][data-orca-prism-theme="crystal-light"] body > :is([role="dialog"], [role="alertdialog"], [role="menu"]):not(.plugin-security-chrome):not(:has(.plugin-security-chrome)) {
+  --sidebar: #EBF4FD;
+  --sidebar-accent: #D7E8FC;
+  --worktree-sidebar: #E7F1FC;
+  --worktree-sidebar-accent: #D7E8FC;
+  --app-canvas: #E8F2FC;
+  --toolbar-field: #DFEBF9;
+  --tab-active: #D9E9FC;
+}
+
+html[data-orca-prism="1"][data-orca-prism-bg="lotus-pond"][data-orca-prism-theme="alabaster-light"] #root,
+html[data-orca-prism="1"][data-orca-prism-bg="lotus-pond"][data-orca-prism-theme="alabaster-light"] body > [data-radix-popper-content-wrapper]:not(:has(.plugin-security-chrome)),
+html[data-orca-prism="1"][data-orca-prism-bg="lotus-pond"][data-orca-prism-theme="alabaster-light"] body > :is([role="dialog"], [role="alertdialog"], [role="menu"]):not(.plugin-security-chrome):not(:has(.plugin-security-chrome)) {
+  --sidebar: #EFF3EE;
+  --sidebar-accent: #E2ECE4;
+  --worktree-sidebar: #ECF2ED;
+  --worktree-sidebar-accent: #E2ECE4;
+  --app-canvas: #EEF3ED;
+  --toolbar-field: #E5EDE6;
+  --tab-active: #E3EDE5;
 }
 
 /* ============================================================================
@@ -987,4 +1196,553 @@ html[data-orca-prism="1"] [data-radix-popper-content-wrapper] > :is(
   fill: var(--op-tooltip-bg) !important;
   background-color: transparent !important;
   filter: drop-shadow(0 1px 0 var(--op-tooltip-border));
+}
+
+/* ============================================================================
+ * Cross-Host Light Theme Adaptation (crystal-light & alabaster-light over dark host html.dark)
+ * Eliminates every residual dark-host utility, sticky sidebar veil, dark capsule,
+ * invisible white border/hover, pale syntax/status text & dark-mode component shadow
+ * while keeping .plugin-security-chrome 100% host-native and dark themes untouched.
+ * ============================================================================ */
+
+html.dark[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) #root,
+html.dark[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) body > [data-radix-popper-content-wrapper]:not(:has(.plugin-security-chrome)),
+html.dark[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) body > :is([role="dialog"], [role="alertdialog"], [role="menu"]):not(.plugin-security-chrome):not(:has(.plugin-security-chrome)) {
+  color-scheme: light;
+  --lightningcss-light: initial;
+  --lightningcss-dark: ;
+}
+
+/* Restore 100% host-native color-scheme & LightningCSS polarity for any .plugin-security-chrome inside #root on dark host + light theme */
+html.dark[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) #root .plugin-security-chrome {
+  color-scheme: dark;
+  --lightningcss-light: ;
+  --lightningcss-dark: initial;
+}
+
+/* Restore 100% host-native unshadowed tokens for any .plugin-security-chrome mounted inside #root */
+html.dark[data-orca-prism="1"] #root .plugin-security-chrome {
+  --sidebar: #171717;
+  --sidebar-foreground: #f0f0f0;
+  --sidebar-primary: #1447e6;
+  --sidebar-primary-foreground: #f0f0f0;
+  --sidebar-accent: #262626;
+  --sidebar-accent-foreground: #f0f0f0;
+  --sidebar-border: #ffffff12;
+  --sidebar-ring: #525252;
+  --worktree-sidebar: #2a2a2a;
+  --worktree-sidebar-foreground: #f0f0f0;
+  --worktree-sidebar-accent: #353535;
+  --worktree-sidebar-accent-foreground: #f0f0f0;
+  --worktree-sidebar-border: #ffffff12;
+  --worktree-sidebar-ring: #737373;
+  --worktree-sidebar-section-divider: #ffffff24;
+  --worktree-sidebar-active: initial;
+  --worktree-sidebar-active-border: initial;
+  --app-canvas: var(--tab-bar, color-mix(in srgb, var(--sidebar) 46%, var(--background)));
+  --toolbar-field: var(--muted);
+  --editor-surface: #1e1e1e;
+  --tab-active: color-mix(in srgb, var(--foreground) var(--tab-contrast-mix), var(--tab-active-base));
+  --tab-active-foreground: initial;
+  --tab-inactive-foreground: initial;
+  --tab-contrast-mix: 20%;
+  --pill-hover-mix: 6%;
+  --pill-active-unfocused-mix: 30%;
+  --strip-border: color-mix(in srgb, var(--foreground) 6%, transparent);
+  --split-divider: #71717a;
+  --split-divider-hover: #a1a1aa;
+  --split-divider-hover-band-mix: 14%;
+  --split-divider-hover-line-mix: 100%;
+  --orca-terminal-divider-color: #3f3f46;
+  --theme-accent-foreground: #171717;
+  --notice-shadow: 0 18px 48px -8px #000000b3, 0 4px 12px #00000059, inset 0 1px 0 #ffffff14;
+  --bot-home-banner-shadow: 0 0 0 1px #ffffff0f, 0 1px 2px #00000013, 0 4px 14px #00000013;
+  --chat-canvas-mix: 5%;
+  --chat-sheet-mix: 3%;
+  --chat-code-base: transparent;
+  --chat-code-mix: 3.5%;
+  --chat-composer-base: transparent;
+  --chat-composer-mix: 4%;
+  --chat-composer-border-mix: 9%;
+  --chat-inline-code-base: transparent;
+  --chat-inline-code-mix: 6%;
+  --chat-inline-code-border-mix: 8%;
+  --chat-user-mix: 7%;
+  --chat-user-border-mix: 6%;
+  --chat-faint-mix: 83%;
+  --chat-hint-mix: 67%;
+  --chat-selection-mix: 40%;
+  --question-card-border-mix: 16%;
+  --question-option-border-mix: 12%;
+  --callout-note: #4493f8;
+  --callout-important: #ab7df8;
+  --agent-question: var(--color-orange-500);
+  --agent-question-text: var(--color-orange-300);
+  --agent-working-text: var(--color-yellow-400);
+  --ai-action-accent: var(--color-violet-400);
+  --annotation-highlight: #fbbf24;
+  --activity-bell-dot: #7798c5;
+  --unread: var(--color-blue-400);
+  --terminal-pane-locate: var(--color-blue-400);
+  --media-note-ring: #8fb0ff;
+  --git-decoration-added: #81b88b;
+  --git-decoration-copied: #73c991;
+  --git-decoration-deleted: #c74e39;
+  --git-decoration-ignored: gray;
+  --git-decoration-modified: #e2c08d;
+  --git-decoration-renamed: #73c991;
+  --git-decoration-untracked: #73c991;
+  --tab-decoration-deleted: color-mix(in srgb, white 35%, var(--git-decoration-deleted));
+  --diff-added-background: color-mix(in srgb, var(--diff-added) 16%, transparent);
+  --diff-added-emphasis: color-mix(in srgb, var(--diff-added) 20%, transparent);
+  --diff-added-gutter: color-mix(in srgb, var(--diff-added) 30%, transparent);
+  --diff-removed-background: color-mix(in srgb, var(--diff-removed) 18%, transparent);
+  --diff-removed-emphasis: color-mix(in srgb, var(--diff-removed) 20%, transparent);
+  --diff-removed-gutter: color-mix(in srgb, var(--diff-removed) 32%, transparent);
+  --git-graph-ref: #3794ff;
+  --git-graph-lane-3: #ce9178;
+}
+
+html:not(.dark)[data-orca-prism="1"] #root .plugin-security-chrome {
+  --sidebar: #fafafa;
+  --sidebar-foreground: #0a0a0a;
+  --sidebar-primary: #171717;
+  --sidebar-primary-foreground: #fafafa;
+  --sidebar-accent: #f5f5f5;
+  --sidebar-accent-foreground: #171717;
+  --sidebar-border: #e5e5e5;
+  --sidebar-ring: #a1a1a1;
+  --worktree-sidebar: #f5f5f5;
+  --worktree-sidebar-foreground: #0a0a0a;
+  --worktree-sidebar-accent: #eaeaea;
+  --worktree-sidebar-accent-foreground: #171717;
+  --worktree-sidebar-border: #e5e5e5;
+  --worktree-sidebar-ring: #a1a1a1;
+  --worktree-sidebar-section-divider: #d4d4d8;
+  --worktree-sidebar-active: initial;
+  --worktree-sidebar-active-border: initial;
+  --app-canvas: var(--tab-bar, var(--sidebar));
+  --toolbar-field: color-mix(in srgb, black 6%, var(--app-canvas));
+  --editor-surface: #fff;
+  --tab-active: color-mix(in srgb, var(--foreground) var(--tab-contrast-mix), var(--tab-active-base));
+  --tab-active-foreground: initial;
+  --tab-inactive-foreground: initial;
+  --tab-contrast-mix: 14%;
+  --pill-hover-mix: 5%;
+  --pill-active-unfocused-mix: 35%;
+  --strip-border: color-mix(in srgb, var(--foreground) 8%, transparent);
+  --split-divider: #868690;
+  --split-divider-hover: #71717a;
+  --split-divider-hover-band-mix: 6%;
+  --split-divider-hover-line-mix: 85%;
+  --orca-terminal-divider-color: #d4d4d8;
+  --theme-accent-foreground: #fafafa;
+  --notice-shadow: 0 16px 40px -8px #00000047, 0 3px 8px #0000001f;
+  --bot-home-banner-shadow: 0 0 0 1px #0000000a, 0 1px 2px #00000004, 0 4px 14px #00000005;
+  --chat-canvas-mix: 0%;
+  --chat-sheet-mix: 0%;
+  --chat-code-base: var(--chat-canvas);
+  --chat-code-mix: 2%;
+  --chat-composer-base: var(--chat-canvas);
+  --chat-composer-mix: 0%;
+  --chat-composer-border-mix: 11%;
+  --chat-inline-code-base: var(--chat-canvas);
+  --chat-inline-code-mix: 4%;
+  --chat-inline-code-border-mix: 9%;
+  --chat-user-mix: 4%;
+  --chat-user-border-mix: 7%;
+  --chat-faint-mix: 100%;
+  --chat-hint-mix: 72%;
+  --chat-selection-mix: 30%;
+  --question-card-border-mix: 14%;
+  --question-option-border-mix: 16%;
+  --callout-note: #0969da;
+  --callout-important: #8250df;
+  --agent-question: var(--color-orange-600);
+  --agent-question-text: var(--color-orange-700);
+  --agent-working-text: var(--color-amber-700);
+  --ai-action-accent: var(--color-violet-500);
+  --annotation-highlight: #f59e0b;
+  --activity-bell-dot: #5e85ba;
+  --unread: var(--color-blue-500);
+  --terminal-pane-locate: var(--color-blue-600);
+  --media-note-ring: #1d4ed8;
+  --git-decoration-added: #587c0c;
+  --git-decoration-copied: #007acc;
+  --git-decoration-deleted: #ad0707;
+  --git-decoration-ignored: #737373;
+  --git-decoration-modified: #895503;
+  --git-decoration-renamed: #007acc;
+  --git-decoration-untracked: #007100;
+  --tab-decoration-deleted: initial;
+  --diff-added-background: color-mix(in srgb, var(--diff-added) 13%, transparent);
+  --diff-added-emphasis: color-mix(in srgb, var(--diff-added) 15%, transparent);
+  --diff-added-gutter: color-mix(in srgb, var(--diff-added) 26%, transparent);
+  --diff-removed-background: color-mix(in srgb, var(--diff-removed) 11%, transparent);
+  --diff-removed-emphasis: color-mix(in srgb, var(--diff-removed) 15%, transparent);
+  --diff-removed-gutter: color-mix(in srgb, var(--diff-removed) 22%, transparent);
+  --git-graph-ref: #007acc;
+  --git-graph-lane-3: #994f00;
+}
+
+/* Scoped light-mode success utilities via --op-success* (never overriding host success variables on <html>) */
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) :is(
+  .text-status-success,
+  .data-\[tone\=success\]\:text-status-success[data-tone="success"]
+):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: var(--op-success);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) :is(
+  .bg-status-success,
+  .data-\[kind\=enabled\]\:bg-status-success[data-kind="enabled"],
+  .data-\[kind\=restarting\]\:bg-status-success[data-kind="restarting"],
+  .data-\[kind\=running\]\:bg-status-success[data-kind="running"]
+):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  background-color: var(--op-success);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) :is(
+  .bg-status-success-background,
+  .data-\[background\=success\]\:bg-status-success-background[data-background="success"]
+):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  background-color: var(--op-success-bg);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .bg-status-success\/16:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  background-color: color-mix(in oklab, var(--op-success) 16%, transparent);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .border-status-success:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  border-color: var(--op-success);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .border-l-status-success:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  border-left-color: var(--op-success);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) :is(
+  .border-status-success-border,
+  .data-\[border\=success\]\:border-status-success-border[data-border="success"]
+):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  border-color: var(--op-success-border);
+}
+
+/* Titlebar brand logo polarity over light glass titlebar when host carries .dark */
+html.dark[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .titlebar-logo:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  filter: invert();
+}
+
+/* Left sidebar active Bot chat row (replaces leaked #262626 bg-sidebar-accent with refined theme tint) */
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) [data-bot-sidebar-chat]:is([aria-current="true"], .bg-sidebar-accent):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  background-color: var(--op-bot-chat-active-bg) !important;
+  color: var(--op-fg) !important;
+  box-shadow: inset 0 0 0 1px var(--op-bot-chat-active-border);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) [data-bot-sidebar-chat]:is([aria-current="true"], .bg-sidebar-accent):not(.plugin-security-chrome):not(.plugin-security-chrome *) .text-muted-foreground {
+  color: var(--op-muted-fg);
+}
+
+/* Right sidebar top activity strip active pill ("主页 / 连接器 / 聊天 / 文件 / 文献库") */
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .right-sidebar-activity-strip [aria-current="page"]:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  background-color: var(--op-bot-chat-active-bg);
+  color: var(--op-fg);
+  box-shadow: inset 0 0 0 1px var(--op-bot-chat-active-border);
+}
+
+/* Right sidebar Bot Item surfaces, Worker capsules & onboarding cards (neutralizes dark:[--bot-item-surface:rgb(31,31,35)] & dark:bg-[rgb(31,31,35)]) */
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .dark\:\[--bot-item-surface\:rgb\(31\,31\,35\)\]:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  --bot-item-surface: var(--op-bot-item-surface);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .dark\:bg-\[rgb\(31\,31\,35\)\]:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  background-color: var(--op-bot-item-surface);
+  color: var(--op-fg);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) [data-right-sidebar-panel-card] :is(.bg-\[var\(--bot-item-surface\,var\(--sidebar\)\)\], .dark\:bg-\[rgb\(31\,31\,35\)\]):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  background-color: var(--op-bot-item-surface);
+  border-color: var(--op-bot-item-border);
+  color: var(--op-fg);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .dark\:\[--bots-onboarding-card\:color-mix\(in_srgb\,var\(--foreground\)_7\%\,var\(--sidebar\)\)\]:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  --bots-onboarding-card: var(--card);
+}
+
+/* Hardcoded dark-host utility backgrounds (Slack connector, PDF viewer, dark scrims) */
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .dark\:bg-\[\#1a1d21\]:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  background-color: var(--card);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .dark\:bg-\[\#5b5d61\]:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  background-color: var(--secondary);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .dark\:bg-\[rgba\(0\,0\,0\,0\.72\)\]:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  background-color: var(--op-modal-solid);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .dark\:bg-black\/20:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  background-color: color-mix(in srgb, var(--foreground) 5%, transparent);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .dark\:bg-black\/40:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  background-color: color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .dark\:\[--pdf-viewer-bg\:\#18181b\]:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  --pdf-viewer-bg: var(--background);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .dark\:\[--slack-muted\:\#ababad\]:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  --slack-muted: var(--muted-foreground);
+}
+
+/* Left sidebar project monogram icons & GitHub chips: restore native light-mode palette variables */
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .dark\:bg-\(--mark-bg-dark\):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  background-color: var(--mark-bg-light);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .dark\:text-\(--mark-fg-dark\):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: var(--mark-fg-light);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .dark\:bg-\[var\(--github-project-chip-fg-dark\)\]:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  background-color: var(--github-project-chip-fg-light, var(--foreground));
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .dark\:text-\[var\(--github-project-chip-fg-dark\)\]:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: var(--github-project-chip-fg-light, var(--foreground));
+}
+
+/* Monochrome SVG icon polarity (dark:invert & invert dark:invert-0) */
+html.dark[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .dark\:invert:not(.invert):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  --tw-invert: invert(0%);
+}
+
+html.dark[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .invert.dark\:invert-0:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  --tw-invert: invert(100%);
+}
+
+/* Restore crisp light-mode syntax highlighting (Shiki --syntax-light + highlight.js .hljs-*) */
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .dark\:text-\(color\:--syntax-dark\):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: var(--syntax-light);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .dark\:\[font-weight\:var\(--syntax-dark-font-weight\)\]:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  font-weight: var(--syntax-light-font-weight);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .dark\:\[font-style\:var\(--syntax-dark-font-style\)\]:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  font-style: var(--syntax-light-font-style);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .dark\:\[text-decoration-line\:var\(--syntax-dark-decoration\)\]:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  text-decoration-line: var(--syntax-light-decoration);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) :is(.rich-markdown-code-block-wrapper, .markdown-dark):not(.plugin-security-chrome):not(.plugin-security-chrome *) :is(.hljs-keyword, .hljs-operator, .hljs-selector-tag, .hljs-template-tag) {
+  color: #CF222E;
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) :is(.rich-markdown-code-block-wrapper, .markdown-dark):not(.plugin-security-chrome):not(.plugin-security-chrome *) :is(.hljs-string, .hljs-regexp, .hljs-doctag) {
+  color: #0A3069;
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) :is(.rich-markdown-code-block-wrapper, .markdown-dark):not(.plugin-security-chrome):not(.plugin-security-chrome *) :is(.hljs-number, .hljs-literal, .hljs-built_in, .hljs-type, .hljs-attr, .hljs-attribute, .hljs-property, .hljs-selector-class, .hljs-selector-id, .hljs-symbol, .hljs-bullet) {
+  color: #0550AE;
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) :is(.rich-markdown-code-block-wrapper, .markdown-dark):not(.plugin-security-chrome):not(.plugin-security-chrome *) :is(.hljs-comment, .hljs-quote, .hljs-meta) {
+  color: #57606A;
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) :is(.rich-markdown-code-block-wrapper, .markdown-dark):not(.plugin-security-chrome):not(.plugin-security-chrome *) :is(.hljs-function, .hljs-title, .hljs-section) {
+  color: #8250DF;
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) :is(.rich-markdown-code-block-wrapper, .markdown-dark):not(.plugin-security-chrome):not(.plugin-security-chrome *) :is(.hljs-variable, .hljs-template-variable, .hljs-params) {
+  color: #953800;
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) :is(.rich-markdown-code-block-wrapper, .markdown-dark):not(.plugin-security-chrome):not(.plugin-security-chrome *) :is(.hljs-tag, .hljs-name) {
+  color: #116329;
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .rich-markdown-editor:not(.plugin-security-chrome):not(.plugin-security-chrome *) :is(a, .rich-markdown-html-superscript-link, .rich-markdown-doc-link, .rich-markdown-doc-link-preview) {
+  color: var(--text-link, var(--callout-note));
+}
+
+/* Invisible dark:bg-white/*, dark:border-white/*, dark:outline-white/*, dark:ring-white/* on light surfaces */
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) :is(
+  .dark\:bg-white\/14,
+  .dark\:bg-white\/16,
+  .dark\:hover\:bg-white\/14:hover,
+  .dark\:focus\:bg-white\/14:focus,
+  .dark\:data-\[selected\=true\]\:bg-white\/14[data-selected="true"],
+  .dark\:data-\[state\=open\]\:bg-white\/14[data-state="open"],
+  .dark\:data-\[search-default\]\:bg-white\/14[data-search-default],
+  .dark\:data-\[context-menu-open\]\:bg-white\/14[data-context-menu-open]
+):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  background-color: color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) :is(
+  .dark\:border-white\/14,
+  .dark\:border-white\/15,
+  .dark\:border-white\/18,
+  .dark\:border-white\/20,
+  .dark\:border-\[rgba\(255\,255\,255\,0\.22\)\]
+):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  border-color: var(--op-hairline);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) :is(
+  .dark\:outline-white\/10,
+  .dark\:outline-white\/12,
+  .dark\:outline-white\/14
+):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  outline-color: var(--op-hairline);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .dark\:ring-white\/10:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  --tw-ring-color: var(--op-hairline);
+}
+
+/* Washed-out dark-mode pastel text utilities -> WCAG AA/AAA deep light-mode inks */
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) :is(
+  .dark\:text-\[\#d1d2d3\],
+  .dark\:text-slate-300,
+  .dark\:text-zinc-300
+):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: var(--op-muted-fg);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) :is(
+  .dark\:hover\:text-white:hover,
+  .dark\:focus-visible\:text-white:focus-visible
+):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: var(--op-fg);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) :is(
+  .dark\:text-amber-100,
+  .dark\:text-amber-200,
+  .dark\:text-amber-300,
+  .dark\:text-amber-300\/90,
+  .dark\:text-amber-400,
+  .dark\:text-amber-400\/80,
+  .dark\:text-amber-500\/85,
+  .dark\:text-yellow-300,
+  .dark\:text-yellow-500
+):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: #92400E;
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .dark\:text-amber-400\/60:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: rgba(146, 64, 14, 0.78);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) :is(
+  .dark\:text-emerald-200,
+  .dark\:text-emerald-300,
+  .dark\:text-emerald-300\/80,
+  .dark\:text-emerald-400,
+  .dark\:text-emerald-500\/80,
+  .dark\:text-green-500
+):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: #166534;
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) :is(
+  .dark\:text-blue-300,
+  .dark\:text-sky-200,
+  .dark\:text-sky-300,
+  .dark\:text-\[\#1d9bd1\]
+):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: #1D4ED8;
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) :is(
+  .dark\:text-purple-300,
+  .dark\:text-purple-400\/70,
+  .dark\:text-purple-400\/80,
+  .dark\:text-violet-300,
+  .dark\:text-violet-400
+):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: #6D28D9;
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) :is(
+  .dark\:text-red-200,
+  .dark\:text-red-300,
+  .dark\:text-red-400,
+  .dark\:text-rose-200,
+  .dark\:text-rose-300,
+  .dark\:text-rose-400\/90
+):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: #B91C1C;
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) :is(
+  .dark\:bg-amber-400\/16,
+  .dark\:bg-amber-500\/15
+):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  background-color: var(--op-warning-bg);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) :is(
+  .dark\:border-amber-400\/25,
+  .dark\:border-amber-400\/30,
+  .dark\:border-amber-500\/35
+):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  border-color: var(--op-warning-border);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .dark\:bg-red-400\/16:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  background-color: var(--op-danger-bg);
+}
+
+/* Diff comment cards, tour panels, worktree notice cards & scroll-to-bottom jump pill */
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) :is(
+  .orca-diff-comment-card,
+  .orca-diff-comment-actions-pill,
+  .orca-diff-comment-popover,
+  .orca-diff-comment-popover-textarea
+):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  background: var(--editor-surface);
+  border-color: var(--border);
+  box-shadow: var(--op-card-shadow);
+  color: var(--op-fg);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .orca-contextual-tour-panel:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  --contextual-tour-panel-surface: var(--popover);
+  --contextual-tour-panel-border: var(--floating-border);
+  box-shadow: var(--op-tooltip-shadow);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .worktree-sidebar-notice-card:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  background: var(--card);
+  border-color: var(--border);
+  box-shadow: var(--op-card-shadow);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .worktree-sidebar-notice-card--to-section-title:not(.plugin-security-chrome):not(.plugin-security-chrome *)::before {
+  background: var(--card);
+  border-left-color: var(--border);
+  border-top-color: var(--border);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) [data-native-chat-jump-latest]:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  background-color: var(--op-modal-solid);
+  color: var(--op-fg);
+  border-color: var(--op-tooltip-border);
+  box-shadow: var(--op-card-shadow);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) [data-native-chat-jump-latest]:not(.plugin-security-chrome):not(.plugin-security-chrome *):hover {
+  background-color: var(--accent);
 }
