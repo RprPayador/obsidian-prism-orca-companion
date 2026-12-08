@@ -1,13 +1,15 @@
-// Obsidian Prism — "Lotus Pond" Flowing Water Background Engine (Stage 2 Refined Edition)
+// Obsidian Prism — "Lotus Pond" Flowing Water Background Engine (Stage 4: Pass 5.3/6 Deep Kernel Bitstream Buses)
 // Pure zero-dependency WebGL2 / WebGL1 single-pass GLSL shader + graceful Canvas2D fallback.
-// Optical layers:
+// Optical Z-Stacking Order (bottom -> top):
 //   1) Oblique-perspective elliptical deep-water pool gradient with restful negative-space corners
-//   2) Balanced multi-zone C1 Snell-refracted diagonal monospace floor text with caustic-stroke sparkles
-//   3) Deep-water diffused + refracted curved fish silhouettes beneath caustics (swerve & trail wake micro-ripples)
-//   4) Strictly single-layer smooth Voronoi (F1 - Smooth F1) rounded pebble caustic web with vein-only meniscus union
-//   5) Organically swell-warped, broken-arc hairline concentric ripples with tapered ink-wash endpoints
-//   6) Tight silky liquid-ribbon wave-slope specular sheen (zero fuzzy oval fog blobs)
-//   7) Sculpted translucent floating lotus petals, breathing water motes, and a peripheral gossamer dragonfly
+//   2) 2-Layer Deep Submerged Kernel Bitstream Buses (Layer B abyssal micro-matrix + Layer A counter-angled
+//      0/1 & 0x...: buses, hardware bus rails, asynchronous gliding ice-cyan comet packets, liquid current corridors)
+//   3) Mid-water C1 Snell-refracted diagonal monospace BSOD floor text with caustic-stroke sparkles
+//   4) Deep-water diffused + refracted curved fish silhouettes beneath caustics (swerve & trail wake micro-ripples)
+//   5) Strictly single-layer smooth Voronoi (F1 - Smooth F1) rounded pebble caustic web with vein-only meniscus union
+//   6) Organically swell-warped, broken-arc hairline concentric ripples with tapered ink-wash endpoints
+//   7) Tight silky liquid-ribbon wave-slope specular sheen (zero fuzzy oval fog blobs)
+//   8) Sculpted translucent floating lotus petals, breathing water motes, and a peripheral gossamer dragonfly
 // Zero innerHTML writes. 100% clean GL/DOM/timer resource disposal with zero leaks.
 (function (root) {
   'use strict';
@@ -70,6 +72,13 @@
       petalBase: [0.995, 0.950, 0.968],
       mote: [0.720, 0.915, 1.000],
       dragonfly: [0.780, 0.855, 1.000],
+      binBaseB: [0.058, 0.178, 0.845],
+      binCometB: [0.148, 0.385, 0.990],
+      binBaseA: [0.072, 0.245, 0.895],
+      binCometA: [0.355, 0.810, 1.000],
+      binGainB: 0.31,
+      binGainA: 0.50,
+      binCometGlow: 0.24,
       causticGain: 0.58,
       textGain: 0.30,
       rippleGain: 0.34,
@@ -96,6 +105,13 @@
       petalBase: [0.990, 0.945, 0.900],
       mote: [0.995, 0.865, 0.590],
       dragonfly: [0.925, 0.870, 0.775],
+      binBaseB: [0.108, 0.155, 0.315],
+      binCometB: [0.225, 0.325, 0.505],
+      binBaseA: [0.225, 0.335, 0.505],
+      binCometA: [0.705, 0.855, 0.935],
+      binGainB: 0.26,
+      binGainA: 0.42,
+      binCometGlow: 0.15,
       causticGain: 0.56,
       textGain: 0.28,
       rippleGain: 0.32,
@@ -122,6 +138,13 @@
       petalBase: [1.000, 0.965, 0.978],
       mote: [1.000, 0.990, 0.945],
       dragonfly: [0.420, 0.535, 0.910],
+      binBaseB: [0.495, 0.675, 0.915],
+      binCometB: [0.320, 0.580, 0.905],
+      binBaseA: [0.240, 0.515, 0.875],
+      binCometA: [0.055, 0.610, 0.855],
+      binGainB: 0.17,
+      binGainA: 0.32,
+      binCometGlow: 0.15,
       causticGain: 0.92,
       textGain: 0.28,
       rippleGain: 0.38,
@@ -148,6 +171,13 @@
       petalBase: [0.998, 0.968, 0.948],
       mote: [0.998, 0.940, 0.760],
       dragonfly: [0.330, 0.560, 0.535],
+      binBaseB: [0.545, 0.680, 0.648],
+      binCometB: [0.365, 0.575, 0.540],
+      binBaseA: [0.275, 0.520, 0.480],
+      binCometA: [0.105, 0.585, 0.555],
+      binGainB: 0.16,
+      binGainA: 0.30,
+      binCometGlow: 0.14,
       causticGain: 0.90,
       textGain: 0.27,
       rippleGain: 0.37,
@@ -194,6 +224,249 @@
       s = (s * 1664525 + 1013904223) >>> 0;
       return s / 4294967296;
     };
+  }
+
+  const BINARY_HEX_PREFIXES = Object.freeze([
+    '0xF8A0:', '0x00C4:', '0x7FFE:', '0xBFE6:',
+    '0xFD30:', '0x0050:', '0x804D:', '0xC000:',
+  ]);
+
+  const BINARY_BUS_LANES = 32;
+
+  // Deterministic 32-lane kernel bitstream bus layout (4 asymmetric bus groups separated by blank corridors)
+  function buildBinaryBusLayout() {
+    const rand = seededRand(20260503);
+    const blankSet = new Set([7, 14, 23, 31]);
+    const groupStartSet = new Set([0, 8, 15, 24]);
+    const groupEndSet = new Set([6, 13, 22, 30]);
+    const dashedMidSet = new Set([4, 11, 19, 28]);
+    const prefixLaneMap = {
+      0: 0, 4: 1, 8: 2, 11: 3, 15: 4, 19: 5, 24: 6, 28: 7,
+    };
+
+    const lanes = [];
+    for (let i = 0; i < BINARY_BUS_LANES; i += 1) {
+      // Golden-ratio + seeded byte phase IDs (16..240) so adjacent lanes have distinct asynchronous comets
+      const rawPhase = ((i * 0.61803398875 + rand() * 0.37) % 1 + 1) % 1;
+      const phaseByte = clamp(round(16 + rawPhase * 224), 16, 240);
+      const isBlank = blankSet.has(i);
+      let text = '';
+      let indentChars = 0;
+      let maxChars = 76;
+
+      if (!isBlank) {
+        const hasPrefix = Object.prototype.hasOwnProperty.call(prefixLaneMap, i);
+        const parts = [];
+        if (hasPrefix) {
+          parts.push(BINARY_HEX_PREFIXES[prefixLaneMap[i]]);
+        } else if (rand() < 0.24) {
+          indentChars = 6 + floor(rand() * 18);
+        }
+        if (!hasPrefix && rand() < 0.20) {
+          maxChars = 44 + floor(rand() * 18);
+        }
+        let len = indentChars + (parts.length ? parts[0].length + 1 : 0);
+        const wordLengths = [8, 12, 16, 16, 8, 12];
+        while (len < maxChars) {
+          const wLen = wordLengths[floor(rand() * wordLengths.length)];
+          if (len + wLen > maxChars + 2) break;
+          let word = '';
+          for (let b = 0; b < wLen; b += 1) {
+            word += rand() < 0.51 ? '1' : '0';
+          }
+          parts.push(word);
+          len += wLen + 1;
+        }
+        text = parts.join(' ');
+      }
+
+      lanes.push({
+        index: i,
+        phaseByte,
+        isBlank,
+        topRail: groupStartSet.has(i),
+        bottomRail: groupEndSet.has(i),
+        dashedRail: dashedMidSet.has(i),
+        indentChars,
+        text,
+      });
+    }
+    return lanes;
+  }
+
+  // Build procedural 3-channel Power-Of-Two (1024x1024) kernel bitstream bus atlas:
+  //   R = crisp 0/1 & 0x...: monospace bitstream typography
+  //   G = delicate horizontal hardware bus-channel border rails & dashed mid-lane dividers
+  //   B = flat per-lane deterministic phase ID across the entire lane height (strict >=3px R=0,G=0 vertical gutter!)
+  function createBinaryBusAtlas(doc, size = 1024) {
+    const out = doc.createElement('canvas');
+    out.width = size;
+    out.height = size;
+    const outCtx = safeTry(() => out.getContext('2d'));
+    if (!outCtx) return out;
+
+    const lanes = buildBinaryBusLayout();
+    const laneH = size / BINARY_BUS_LANES;
+    const scale = size / 1024;
+    const fontPx = max(11, round(19 * scale));
+    const charW = fontPx * 0.602;
+    const padX = round(10 * scale);
+    const railInset = max(4, round(4 * scale)); // >= 4px away from lane edges so LINEAR never bleeds B phase!
+
+    const drawTextLayer = (ctx, color) => {
+      ctx.clearRect(0, 0, size, size);
+      ctx.font = `600 ${fontPx}px "Consolas", "Cascadia Mono", "Courier New", Courier, monospace`;
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
+      ctx.fillStyle = color;
+      for (let i = 0; i < lanes.length; i += 1) {
+        const ln = lanes[i];
+        if (ln.isBlank || !ln.text) continue;
+        const cy = round((i + 0.52) * laneH);
+        const x = round(padX + ln.indentChars * charW);
+        ctx.fillText(ln.text, x, cy, max(32, size - x - padX));
+      }
+    };
+
+    const drawRailLayer = (ctx, solidColor, dashedColor) => {
+      ctx.clearRect(0, 0, size, size);
+      ctx.lineWidth = max(1.3, 1.85 * scale);
+      for (let i = 0; i < lanes.length; i += 1) {
+        const ln = lanes[i];
+        const yTop = round(i * laneH) + railInset + 0.5;
+        const yBot = round((i + 1) * laneH) - railInset - 0.5;
+        if (ln.topRail) {
+          if (isFn(ctx.setLineDash)) ctx.setLineDash([]);
+          ctx.strokeStyle = solidColor;
+          ctx.beginPath();
+          ctx.moveTo(0, yTop);
+          ctx.lineTo(size, yTop);
+          ctx.stroke();
+        }
+        if (ln.bottomRail) {
+          if (isFn(ctx.setLineDash)) ctx.setLineDash([]);
+          ctx.strokeStyle = solidColor;
+          ctx.beginPath();
+          ctx.moveTo(0, yBot);
+          ctx.lineTo(size, yBot);
+          ctx.stroke();
+        }
+        if (ln.dashedRail) {
+          if (isFn(ctx.setLineDash)) ctx.setLineDash([round(14 * scale), round(12 * scale)]);
+          ctx.strokeStyle = dashedColor;
+          ctx.beginPath();
+          ctx.moveTo(0, yTop);
+          ctx.lineTo(size, yTop);
+          ctx.stroke();
+          if (isFn(ctx.setLineDash)) ctx.setLineDash([]);
+        }
+      }
+    };
+
+    const rCanvas = doc.createElement('canvas');
+    rCanvas.width = size;
+    rCanvas.height = size;
+    const rCtx = safeTry(() => rCanvas.getContext('2d'));
+
+    const gCanvas = doc.createElement('canvas');
+    gCanvas.width = size;
+    gCanvas.height = size;
+    const gCtx = safeTry(() => gCanvas.getContext('2d'));
+
+    if (
+      rCtx && gCtx &&
+      isFn(rCtx.getImageData) && isFn(gCtx.getImageData) &&
+      isFn(outCtx.createImageData) && isFn(outCtx.putImageData)
+    ) {
+      drawTextLayer(rCtx, '#FFFFFF');
+      drawRailLayer(gCtx, 'rgba(255,255,255,0.95)', 'rgba(255,255,255,0.52)');
+      const rPx = rCtx.getImageData(0, 0, size, size).data;
+      const gPx = gCtx.getImageData(0, 0, size, size).data;
+      const packed = outCtx.createImageData(size, size);
+      const dst = packed.data;
+
+      for (let y = 0; y < size; y += 1) {
+        const laneIdx = min(BINARY_BUS_LANES - 1, floor(y / laneH));
+        const bVal = lanes[laneIdx].phaseByte;
+        const rowOff = y * size * 4;
+        for (let x = 0; x < size; x += 1) {
+          const o = rowOff + x * 4;
+          dst[o] = rPx[o + 3];       // R: crisp binary glyphs
+          dst[o + 1] = gPx[o + 3];   // G: hardware bus rails
+          dst[o + 2] = bVal;         // B: flat per-lane phase ID
+          dst[o + 3] = 255;          // A: opaque
+        }
+      }
+      outCtx.putImageData(packed, 0, 0);
+      safeTry(() => { rCanvas.width = 0; rCanvas.height = 0; });
+      safeTry(() => { gCanvas.width = 0; gCanvas.height = 0; });
+      return out;
+    }
+
+    // Lightweight fallback for minimal mock 2D contexts without ImageData
+    for (let i = 0; i < lanes.length; i += 1) {
+      outCtx.fillStyle = `rgb(0,0,${lanes[i].phaseByte})`;
+      outCtx.fillRect(0, round(i * laneH), size, ceil(laneH));
+    }
+    drawRailLayer(outCtx, '#00FF80', 'rgba(0,180,128,0.55)');
+    drawTextLayer(outCtx, '#FF0080');
+    safeTry(() => { rCanvas.width = 0; rCanvas.height = 0; });
+    safeTry(() => { gCanvas.width = 0; gCanvas.height = 0; });
+    return out;
+  }
+
+  // Render a themed 2D binary bus tile for Canvas2D fallback (zero external assets, cached per theme)
+  function createBinaryBus2DTile(doc, textCss, railCss, dashedCss, size = 512) {
+    const canvas = doc.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = safeTry(() => canvas.getContext('2d'));
+    if (!ctx) return canvas;
+    ctx.clearRect(0, 0, size, size);
+    const lanes = buildBinaryBusLayout();
+    const laneH = size / BINARY_BUS_LANES;
+    const scale = size / 1024;
+    const fontPx = max(9, round(19 * scale));
+    const charW = fontPx * 0.602;
+    const padX = round(10 * scale);
+    const railInset = max(2, round(4 * scale));
+
+    ctx.lineWidth = max(0.8, 1.3 * scale);
+    for (let i = 0; i < lanes.length; i += 1) {
+      const ln = lanes[i];
+      const yTop = round(i * laneH) + railInset + 0.5;
+      const yBot = round((i + 1) * laneH) - railInset - 0.5;
+      if (ln.topRail || ln.bottomRail) {
+        if (isFn(ctx.setLineDash)) ctx.setLineDash([]);
+        ctx.strokeStyle = railCss;
+        ctx.beginPath();
+        if (ln.topRail) { ctx.moveTo(0, yTop); ctx.lineTo(size, yTop); }
+        if (ln.bottomRail) { ctx.moveTo(0, yBot); ctx.lineTo(size, yBot); }
+        ctx.stroke();
+      }
+      if (ln.dashedRail) {
+        if (isFn(ctx.setLineDash)) ctx.setLineDash([round(14 * scale), round(12 * scale)]);
+        ctx.strokeStyle = dashedCss;
+        ctx.beginPath();
+        ctx.moveTo(0, yTop);
+        ctx.lineTo(size, yTop);
+        ctx.stroke();
+        if (isFn(ctx.setLineDash)) ctx.setLineDash([]);
+      }
+    }
+
+    ctx.font = `600 ${fontPx}px "Consolas", "Cascadia Mono", "Courier New", Courier, monospace`;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = textCss;
+    for (let i = 0; i < lanes.length; i += 1) {
+      const ln = lanes[i];
+      if (ln.isBlank || !ln.text) continue;
+      const cy = round((i + 0.52) * laneH);
+      const x = round(padX + ln.indentChars * charW);
+      ctx.fillText(ln.text, x, cy, max(24, size - x - padX));
+    }
+    return canvas;
   }
 
   // Generate power-of-two offscreen Courier monospace floor atlas once (crisp oblique readability, airy breathing gaps)
@@ -276,11 +549,17 @@ uniform vec3 u_colPetalTip;
 uniform vec3 u_colPetalBase;
 uniform vec3 u_colMote;
 uniform vec3 u_colDragonfly;
-uniform vec4 u_gains;      // x: causticGain, y: textGain, z: rippleGain, w: fishAlpha
-uniform vec4 u_ecoParams;  // x: petalAlpha, y: moteGain, z: fishCount, w: petalCount
+uniform vec3 u_colBinBaseB;
+uniform vec3 u_colBinCometB;
+uniform vec3 u_colBinBaseA;
+uniform vec3 u_colBinCometA;
+uniform vec4 u_binParams;    // x: layerAGain, y: layerBGain, z: cometGlowGain, w: reserved
+uniform vec4 u_gains;        // x: causticGain, y: textGain, z: rippleGain, w: fishAlpha
+uniform vec4 u_ecoParams;    // x: petalAlpha, y: moteGain, z: fishCount, w: petalCount
 uniform float u_moteCount;
 
 uniform sampler2D u_textTex;
+uniform sampler2D u_binaryTex;
 uniform vec4 u_ripples[${MAX_RIPPLES}]; // xy: pond world center, z: age sec, w: strength (>0 active)
 uniform vec4 u_fish[${MAX_FISH}];       // xy: pond world center, z: heading rad, w: swim phase
 uniform vec4 u_fishMeta[${MAX_FISH}];   // x: scale, y: toneMix (0..1), z: turnBend, w: alphaMul
@@ -491,6 +770,52 @@ vec2 evalDragonfly(vec2 p, vec4 df, vec4 meta) {
   return vec2(bodyMask, clamp(max(wingMem, wingVein), 0.0, 1.0));
 }
 
+// Smooth asymmetric comet data-packet pulse gliding forward (+U) along each independent bus lane
+float evalCometPulse(float busU, float lanePhase, float tSec, float freq, float speed, float phMult, float tailPow) {
+  float p = fract(busU * freq - tSec * speed + lanePhase * phMult);
+  float tailBase = clamp((p - 0.10) / 0.78, 0.0, 1.0);
+  float tail = pow(max(1e-4, tailBase), tailPow) * smoothstep(0.10, 0.125, p);
+  float head = smoothstep(0.99, 0.88, p);
+  return tail * head;
+}
+
+// Evaluate one deep submerged kernel bitstream bus layer: returns vec2(combinedMask, packetCrest)
+vec2 evalKernelBusLayer(
+  vec2 pWorld,
+  vec2 waveWarp,
+  float tSec,
+  float parallaxScale,
+  vec2 rotCS,
+  float uvScale,
+  vec2 flowVel,
+  float pkt1Freq,
+  float pkt1Speed,
+  float pkt2Freq,
+  float pkt2Speed,
+  float steadyFloor,
+  float railGain
+) {
+  vec2 pDeep = pWorld * (1.0 + parallaxScale) + vec2(0.0, -parallaxScale * 0.28);
+  vec2 busRot = vec2(
+    pDeep.x * rotCS.x + pDeep.y * rotCS.y,
+    pDeep.x * rotCS.y - pDeep.y * rotCS.x
+  ) * uvScale;
+
+  vec2 uvSample = busRot + flowVel * tSec + waveWarp;
+  vec3 busTex = texture2D(u_binaryTex, uvSample).rgb;
+  float glyph = smoothstep(0.08, 0.86, busTex.r);
+  float rail = busTex.g;
+  float lanePh = busTex.b;
+
+  float p1 = evalCometPulse(busRot.x, lanePh, tSec, pkt1Freq, pkt1Speed, 5.37, 2.3);
+  float p2 = evalCometPulse(busRot.x, lanePh, tSec, pkt2Freq, pkt2Speed, 11.13, 3.1);
+  float pkt = clamp(p1 + 0.45 * p2, 0.0, 1.0);
+
+  float glyphLum = glyph * mix(steadyFloor, 1.0, pkt);
+  float railLum = rail * mix(0.32 * railGain, 0.78 * railGain, pkt);
+  return vec2(clamp(glyphLum + railLum, 0.0, 1.0), pkt);
+}
+
 void main() {
   vec2 uv = gl_FragCoord.xy / max(u_resolution, vec2(1.0));
   float aspect = u_resolution.x / max(u_resolution.y, 1.0);
@@ -648,6 +973,48 @@ void main() {
   col = mix(col, u_colSpot, spotFalloff * u_spotStrength);
   float seaVarMask = fadeRamp * spotFalloff * 0.18 * u_spotStrength;
   col = mix(col, u_colSpot * (u_isLight > 0.5 ? 0.96 : 1.12), seaVarMask);
+
+  // -------------------------------------------------------------------------
+  // 5B. 2-Layer Deep Submerged Kernel Bitstream Buses + Traveling Ice-Cyan Comets
+  //     Strictly BELOW diagonal BSOD text, underwater fish, and Voronoi caustics!
+  // -------------------------------------------------------------------------
+  float binCorridorN = fbm2(pw * 0.42 + vec2(-0.072 * u_time, 0.030 * u_time));
+  float binCorridor = mix(0.36, 1.00, smoothstep(0.28, 0.74, binCorridorN));
+  float binOuterVig = mix(0.16, 1.00, smoothstep(1.48, 0.50, length(vigP)));
+  float binSpatial = binCorridor * binOuterVig * u_ambient;
+
+  // Subtle liquid wave-refraction warp keeping micro 0/1 & 0x...: prefixes razor crisp
+  vec2 binWarpA = swellGrad * 0.13 + warpVec * 0.020 + ringTxtRefract * 0.52;
+  vec2 binWarpB = swellGrad * 0.18 + warpVec * 0.028 + ringTxtRefract * 0.38;
+
+  // Layer B: Abyssal Deep Core Micro-Matrix (~2.7x deeper parallax, +13 deg, 1.7x denser, 0.52x slower)
+  vec2 busB = evalKernelBusLayer(
+    pw, binWarpB, u_time,
+    0.22, vec2(0.974370, 0.224951), 0.80, vec2(-0.048, 0.003),
+    1.05, 0.18, 1.95, 0.30,
+    0.30, 0.46
+  );
+  vec3 colBinB = mix(u_colBinBaseB, u_colBinCometB, busB.y);
+  col = mix(col, colBinB, clamp(busB.x * binSpatial * u_binParams.y, 0.0, 0.65));
+
+  // Layer A: Mid-Deep Parallel Kernel Bitstream Buses (+22 deg counter-angled vs -30 deg BSOD text!)
+  vec2 busA = evalKernelBusLayer(
+    pw, binWarpA, u_time,
+    0.08, vec2(0.927184, 0.374607), 0.47, vec2(-0.092, 0.005),
+    1.25, 0.34, 2.35, 0.54,
+    0.29, 0.74
+  );
+  vec3 colBinA = mix(u_colBinBaseA, u_colBinCometA, busA.y);
+  float facA = clamp(busA.x * binSpatial * u_binParams.x, 0.0, 0.78);
+  col = mix(col, colBinA, facA);
+  // Soft luminous ice-cyan / translucent aqua surge right on traveling comet crests
+  float cometCrest = busA.x * busA.y * busA.y * binSpatial * u_binParams.z;
+  if (u_isLight < 0.5) {
+    col += u_colBinCometA * cometCrest;
+  } else {
+    col = mix(col, u_colBinCometA, clamp(cometCrest * 0.85, 0.0, 0.32));
+    col = mix(col, u_colSpark, clamp(cometCrest * 0.35, 0.0, 0.18));
+  }
 
   // -------------------------------------------------------------------------
   // 6. C1-Continuous Snell-Refracted Submerged Diagonal Monospace Text
@@ -1196,9 +1563,13 @@ void main() {
     let prog = null;
     let quadBuf = null;
     let textTex = null;
+    let binaryTex = null;
     let textAtlasCanvas = null;
+    let binaryAtlasCanvas = null;
     let tintedTextAtlasCanvas = null;
     let tintedTextAtlasKey = '';
+    let binary2DCanvas = null;
+    let binary2DKey = '';
     let uLoc = null;
     let aPosLoc = -1;
 
@@ -1216,6 +1587,7 @@ void main() {
       if (!gl) return;
       safeTry(() => {
         if (textTex) gl.deleteTexture(textTex);
+        if (binaryTex) gl.deleteTexture(binaryTex);
         if (quadBuf) gl.deleteBuffer(quadBuf);
         if (prog) gl.deleteProgram(prog);
         if (loseContext && !gl.isContextLost?.()) {
@@ -1224,6 +1596,7 @@ void main() {
         }
       });
       textTex = null;
+      binaryTex = null;
       quadBuf = null;
       prog = null;
       uLoc = null;
@@ -1266,6 +1639,23 @@ void main() {
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]));
       }
 
+      // 3-channel POT binary bitstream bus atlas (strictly LINEAR without mipmaps to preserve flat B lane phase IDs!)
+      if (!binaryAtlasCanvas && doc) {
+        binaryAtlasCanvas = createBinaryBusAtlas(doc, 1024);
+      }
+      binaryTex = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, binaryTex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      if (binaryAtlasCanvas) {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, binaryAtlasCanvas);
+      } else {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 128, 255]));
+      }
+
       const loc = (n) => gl.getUniformLocation(prog, n);
       uLoc = {
         resolution: loc('u_resolution'),
@@ -1288,10 +1678,16 @@ void main() {
         colPetalBase: loc('u_colPetalBase'),
         colMote: loc('u_colMote'),
         colDragonfly: loc('u_colDragonfly'),
+        colBinBaseB: loc('u_colBinBaseB'),
+        colBinCometB: loc('u_colBinCometB'),
+        colBinBaseA: loc('u_colBinBaseA'),
+        colBinCometA: loc('u_colBinCometA'),
+        binParams: loc('u_binParams'),
         gains: loc('u_gains'),
         ecoParams: loc('u_ecoParams'),
         moteCount: loc('u_moteCount'),
         textTex: loc('u_textTex'),
+        binaryTex: loc('u_binaryTex'),
         ripples: loc('u_ripples[0]') || loc('u_ripples'),
         fish: loc('u_fish[0]') || loc('u_fish'),
         fishMeta: loc('u_fishMeta[0]') || loc('u_fishMeta'),
@@ -1398,6 +1794,75 @@ void main() {
       ctx2d.fillRect(0, 0, w, h);
 
       if (amb > 0.001) {
+        // Layer B + Layer A deep submerged binary bitstream buses + gliding comet bands (strictly beneath BSOD text & caustics!)
+        if (doc && isFn(ctx2d.drawImage)) {
+          const binKey = `${lastThemeKey}|2d`;
+          if (!binary2DCanvas || binary2DKey !== binKey) {
+            if (binary2DCanvas) {
+              safeTry(() => {
+                binary2DCanvas.width = 0;
+                binary2DCanvas.height = 0;
+              });
+            }
+            binary2DCanvas = createBinaryBus2DTile(
+              doc,
+              rgbCss(pal.binBaseA, 0.92),
+              rgbCss(pal.binCometA, 0.56),
+              rgbCss(pal.binBaseA, 0.34),
+              512
+            );
+            binary2DKey = binKey;
+          }
+          if (binary2DCanvas) {
+            const tileSpan = max(w, h) * 0.82;
+            // Layer B: Abyssal slower counter-angled (+13 deg) deep matrix
+            ctx2d.save();
+            ctx2d.globalAlpha = pal.binGainB * amb * 0.72;
+            ctx2d.translate(w * 0.5, h * 0.5);
+            ctx2d.rotate(-0.2269); // +13 deg upward slope in Canvas Y-down
+            const offB = ((tSec * 24) % tileSpan + tileSpan) % tileSpan;
+            for (let gx = -2; gx <= 1; gx += 1) {
+              for (let gy = -1; gy <= 1; gy += 1) {
+                ctx2d.drawImage(binary2DCanvas, gx * tileSpan + offB, gy * tileSpan, tileSpan * 0.78, tileSpan * 0.78);
+              }
+            }
+            ctx2d.restore();
+
+            // Layer A: Mid-deep counter-angled (+22 deg) kernel bitstream buses + gliding comet streaks
+            ctx2d.save();
+            ctx2d.globalAlpha = pal.binGainA * amb * 0.85;
+            ctx2d.translate(w * 0.5, h * 0.5);
+            ctx2d.rotate(-0.3840); // +22 deg upward slope crossing -30 deg BSOD text
+            const offA = ((tSec * 48) % tileSpan + tileSpan) % tileSpan;
+            for (let gx = -2; gx <= 1; gx += 1) {
+              for (let gy = -1; gy <= 1; gy += 1) {
+                ctx2d.drawImage(binary2DCanvas, gx * tileSpan + offA, gy * tileSpan, tileSpan, tileSpan);
+              }
+            }
+            // Gliding asymmetric comet packet streaks along the +22 deg bus lanes
+            const streakSpan = tileSpan * 1.8;
+            for (let c = 0; c < 3; c += 1) {
+              const frac = ((tSec * (0.24 + c * 0.07) + c * 0.37) % 1 + 1) % 1;
+              const cx = (frac - 0.5) * streakSpan;
+              const cy = (c - 1) * (h * 0.24) + sin(ph + c * 2.1) * 14;
+              const bandW = tileSpan * 0.42;
+              const bandH = max(14, h * 0.045);
+              if (isFn(ctx2d.createLinearGradient)) {
+                const lg = ctx2d.createLinearGradient(cx - bandW, cy, cx + bandW * 0.18, cy);
+                lg.addColorStop(0, rgbCss(pal.binCometA, 0));
+                lg.addColorStop(0.75, rgbCss(pal.binCometA, 0.36 * amb));
+                lg.addColorStop(0.92, rgbCss(pal.binCometA, 0.62 * amb));
+                lg.addColorStop(1, rgbCss(pal.binCometA, 0));
+                ctx2d.fillStyle = lg;
+              } else {
+                ctx2d.fillStyle = rgbCss(pal.binCometA, 0.26 * amb);
+              }
+              ctx2d.fillRect(cx - bandW, cy - bandH * 0.5, bandW * 1.18, bandH);
+            }
+            ctx2d.restore();
+          }
+        }
+
         let atlasFor2D = textAtlasCanvas;
         if (doc && pal.isLight > 0.5) {
           const tintKey = `${lastThemeKey}|light`;
@@ -1603,6 +2068,11 @@ void main() {
         gl.uniform3f(uLoc.colPetalBase, pal.petalBase[0], pal.petalBase[1], pal.petalBase[2]);
         gl.uniform3f(uLoc.colMote, pal.mote[0], pal.mote[1], pal.mote[2]);
         gl.uniform3f(uLoc.colDragonfly, pal.dragonfly[0], pal.dragonfly[1], pal.dragonfly[2]);
+        gl.uniform3f(uLoc.colBinBaseB, pal.binBaseB[0], pal.binBaseB[1], pal.binBaseB[2]);
+        gl.uniform3f(uLoc.colBinCometB, pal.binCometB[0], pal.binCometB[1], pal.binCometB[2]);
+        gl.uniform3f(uLoc.colBinBaseA, pal.binBaseA[0], pal.binBaseA[1], pal.binBaseA[2]);
+        gl.uniform3f(uLoc.colBinCometA, pal.binCometA[0], pal.binCometA[1], pal.binCometA[2]);
+        gl.uniform4f(uLoc.binParams, pal.binGainA, pal.binGainB, pal.binCometGlow, 1.0);
         gl.uniform4f(uLoc.gains, pal.causticGain, pal.textGain, pal.rippleGain, pal.fishAlpha);
         gl.uniform4f(uLoc.ecoParams, pal.petalAlpha, pal.moteGain, counts.fish, counts.petals);
         gl.uniform1f(uLoc.moteCount, counts.motes);
@@ -1658,6 +2128,10 @@ void main() {
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, textTex);
         gl.uniform1i(uLoc.textTex, 0);
+
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, binaryTex);
+        gl.uniform1i(uLoc.binaryTex, 1);
 
         gl.drawArrays(gl.TRIANGLES, 0, 6);
       } else if (ctx2d) {
@@ -1720,6 +2194,13 @@ void main() {
         });
         textAtlasCanvas = null;
       }
+      if (binaryAtlasCanvas) {
+        safeTry(() => {
+          binaryAtlasCanvas.width = 0;
+          binaryAtlasCanvas.height = 0;
+        });
+        binaryAtlasCanvas = null;
+      }
       if (tintedTextAtlasCanvas) {
         safeTry(() => {
           tintedTextAtlasCanvas.width = 0;
@@ -1727,6 +2208,14 @@ void main() {
         });
         tintedTextAtlasCanvas = null;
         tintedTextAtlasKey = '';
+      }
+      if (binary2DCanvas) {
+        safeTry(() => {
+          binary2DCanvas.width = 0;
+          binary2DCanvas.height = 0;
+        });
+        binary2DCanvas = null;
+        binary2DKey = '';
       }
       safeTry(() => {
         canvas.width = 0;
@@ -1763,6 +2252,8 @@ void main() {
         height: cssH,
         backingWidth: canvas.width || 0,
         backingHeight: canvas.height || 0,
+        binaryAtlasSize: binaryAtlasCanvas ? binaryAtlasCanvas.width : (binary2DCanvas ? binary2DCanvas.width : 0),
+        hasBinaryTex: Boolean(binaryTex || binary2DCanvas),
         dpr,
         theme: lastThemeKey,
       }),
@@ -1783,6 +2274,7 @@ void main() {
     resolvePalette,
     evalWaterWave,
     createMonospaceTextAtlas,
+    createBinaryBusAtlas,
     createLotusPondRenderer,
   };
 

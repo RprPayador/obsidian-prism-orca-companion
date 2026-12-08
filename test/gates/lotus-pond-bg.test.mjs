@@ -407,6 +407,8 @@ test('Gate 21.2: Security, performance, privacy & 5/5 frozen-file SHA-256 redlin
     assert.ok(call.includes('max(1e-4,'), `Every GLSL pow() base must be clamped via max(1e-4, ...): ${call}`);
   }
   assert.ok(/textAtlasCanvas\.width\s*=\s*0;\s*textAtlasCanvas\.height\s*=\s*0;/.test(lotusSrc), 'dispose() must zero out textAtlasCanvas dimensions before nulling');
+  assert.ok(/binaryAtlasCanvas\.width\s*=\s*0;\s*binaryAtlasCanvas\.height\s*=\s*0;/.test(lotusSrc), 'dispose() must zero out binaryAtlasCanvas dimensions before nulling');
+  assert.ok(/uniform\s+sampler2D\s+u_binaryTex\s*;/.test(lotusSrc), 'Shader must declare u_binaryTex sampler');
 
   // Verify 0 --orca-security-* across entire src/
   const walk = (dir) => {
@@ -462,6 +464,8 @@ test('Gate 21.3: Bundle integration, 20x code<->lotus-pond zero-leak GL soak, no
   assert.equal(html.getAttribute('data-orca-prism-bg'), 'lotus-pond');
   assert.equal(bg.getStats().bgStyle, 'lotus-pond');
   assert.equal(bg.getStats().lotusMode, 'webgl2');
+  assert.equal(bg.getStats().lotusStats.hasBinaryTex, true, 'WebGL renderer must bind u_binaryTex');
+  assert.equal(bg.getStats().lotusStats.binaryAtlasSize, 1024, 'Binary bitstream bus atlas must be POT 1024x1024');
   assert.equal(bg.getStats().fieldMode, 'none', 'Inactive code wavefield must not hold a WebGL context in lotus-pond mode');
   assert.ok(bg.getStats().drawCalls >= 1);
 
@@ -739,7 +743,76 @@ test('Gate 21.4: Real headless Edge rendering (WebGL + Canvas2D fallback), dynam
         popRippleSw?.click();
         await wait(80);
 
-        // 3. Verify Canvas2D fallback explicitly (prefer2D: true)
+        // 3. Verify 3-channel POT binary bitstream bus atlas (R glyphs, G rails, flat B per-lane phase + >=3px boundary gutter)
+        const binAtlas = window.__orcaPrismLotusPondBg.createBinaryBusAtlas(document, 1024);
+        const bctx = binAtlas.getContext('2d');
+        const bd = bctx.getImageData(0, 0, 1024, 1024).data;
+        let rLit = 0, gLit = 0, gutterViolations = 0;
+        const lanePhases = new Set();
+        const laneUniformViolations = [];
+        for (let lane = 0; lane < 32; lane += 1) {
+          const y0 = lane * 32;
+          const bRef = bd[(y0 * 1024 + 16) * 4 + 2];
+          lanePhases.add(bRef);
+          // Sample 3 rows inside lane for flat B phase uniformity
+          for (const dy of [0, 15, 31]) {
+            const idx = ((y0 + dy) * 1024 + 512) * 4;
+            if (bd[idx + 2] !== bRef) laneUniformViolations.push({ lane, dy, got: bd[idx + 2], exp: bRef });
+          }
+          // Check strict R=0, G=0 vertical gutter along the top 2px & bottom 2px boundary rows of every lane
+          for (const dy of [0, 1, 30, 31]) {
+            for (let x = 0; x < 1024; x += 8) {
+              const idx = ((y0 + dy) * 1024 + x) * 4;
+              if (bd[idx] !== 0 || bd[idx + 1] !== 0) gutterViolations += 1;
+            }
+          }
+        }
+        for (let i = 0; i < bd.length; i += 16) {
+          if (bd[i] > 180) rLit += 1;
+          if (bd[i + 1] > 100) gLit += 1;
+        }
+        const binaryAtlasCheck = {
+          width: binAtlas.width,
+          height: binAtlas.height,
+          rLit,
+          gLit,
+          distinctLanePhases: lanePhases.size,
+          laneUniformViolations: laneUniformViolations.length,
+          gutterViolations,
+        };
+        binAtlas.width = 0;
+        binAtlas.height = 0;
+
+        // 3b. Verify WebGL1 (GLSL ES 1.00) explicit compatibility with u_binaryTex!
+        const origGetCtx = HTMLCanvasElement.prototype.getContext;
+        let webgl1Check = null;
+        try {
+          HTMLCanvasElement.prototype.getContext = function (type, attrs) {
+            if (type === 'webgl2') return null;
+            return origGetCtx.call(this, type, attrs);
+          };
+          const cGl1 = document.createElement('canvas');
+          cGl1.style.cssText = 'position:fixed;left:0;top:0;width:320px;height:200px;pointer-events:none;';
+          document.body.appendChild(cGl1);
+          const rGl1 = window.__orcaPrismLotusPondBg.createLotusPondRenderer(cGl1, {
+            width: 320, height: 200, dpr: 1, theme: 'obsidian-dark', prefer2D: false,
+          });
+          rGl1.draw(500, { theme: 'obsidian-dark', perfMode: 'balanced', ambientIntensity: 1, homeGlow: true }, false);
+          const gl1Px = sampleCanvasPixels(cGl1);
+          const gl1Stats = rGl1.getStats();
+          rGl1.dispose();
+          cGl1.remove();
+          webgl1Check = {
+            mode: gl1Stats.mode,
+            hasBinaryTex: gl1Stats.hasBinaryTex,
+            binaryAtlasSize: gl1Stats.binaryAtlasSize,
+            px: gl1Px,
+          };
+        } finally {
+          HTMLCanvasElement.prototype.getContext = origGetCtx;
+        }
+
+        // 3c. Verify Canvas2D fallback explicitly (prefer2D: true) including deep binary bus parity
         const c2d = document.createElement('canvas');
         c2d.style.cssText = 'position:fixed;left:0;top:0;width:640px;height:400px;pointer-events:none;';
         document.body.appendChild(c2d);
@@ -756,6 +829,7 @@ test('Gate 21.4: Real headless Edge rendering (WebGL + Canvas2D fallback), dynam
         r2d.draw(950, { theme: 'obsidian-dark', perfMode: 'balanced', ambientIntensity: 1, homeGlow: true }, false);
         const p2d2 = sampleCanvasPixels(c2d);
         const c2dFrameDiff = diffSamples(p2d1.sample, p2d2.sample);
+        const c2dStats = r2d.getStats();
         const c2dMode = r2d.mode;
         r2d.dispose();
         c2d.remove();
@@ -776,7 +850,10 @@ test('Gate 21.4: Real headless Edge rendering (WebGL + Canvas2D fallback), dynam
           afterCardCode,
           afterPopLotus,
           afterOff,
+          binaryAtlasCheck,
+          webgl1Check,
           c2dMode,
+          c2dHasBinaryTex: c2dStats.hasBinaryTex,
           p2d1,
           c2dFrameDiff,
           remainingManaged,
@@ -833,8 +910,23 @@ test('Gate 21.4: Real headless Edge rendering (WebGL + Canvas2D fallback), dynam
     assert.equal(r.afterOff.homeRipple, false);
     assert.equal(r.afterOff.lotusMode, 'none');
 
+    // Stage 4: 3-channel POT binary bus atlas + WebGL1 GLSL ES 1.00 + Canvas2D binary bus parity
+    assert.equal(r.binaryAtlasCheck.width, 1024);
+    assert.equal(r.binaryAtlasCheck.height, 1024);
+    assert.ok(r.binaryAtlasCheck.rLit > 4000, `Binary atlas R channel must contain crisp 0/1 glyphs, got ${r.binaryAtlasCheck.rLit}`);
+    assert.ok(r.binaryAtlasCheck.gLit > 200, `Binary atlas G channel must contain hardware bus rails, got ${r.binaryAtlasCheck.gLit}`);
+    assert.ok(r.binaryAtlasCheck.distinctLanePhases >= 16, `Binary atlas B channel must encode distinct per-lane phase IDs, got ${r.binaryAtlasCheck.distinctLanePhases}`);
+    assert.equal(r.binaryAtlasCheck.laneUniformViolations, 0, 'Every horizontal lane must carry flat uniform B phase ID');
+    assert.equal(r.binaryAtlasCheck.gutterViolations, 0, 'Lane boundary gutters must have strict R=0, G=0 so LINEAR never bleeds phase IDs');
+
+    assert.equal(r.webgl1Check.mode, 'webgl', `Expected WebGL1 fallback mode when webgl2 unavailable, got ${r.webgl1Check.mode}`);
+    assert.equal(r.webgl1Check.hasBinaryTex, true);
+    assert.equal(r.webgl1Check.binaryAtlasSize, 1024);
+    assert.ok(r.webgl1Check.px.nonZeroRatio > 0.95 && r.webgl1Check.px.meanB > r.webgl1Check.px.meanR * 1.8, 'WebGL1 must render deep cobalt pond with binary bitstreams');
+
     // Canvas2D fallback verification
     assert.equal(r.c2dMode, '2d');
+    assert.equal(r.c2dHasBinaryTex, true, 'Canvas2D fallback must build and render deep binary bus tile');
     assert.ok(r.p2d1.nonZeroRatio > 0.95 && r.p2d1.meanB > r.p2d1.meanR * 1.8, 'Canvas2D fallback must paint real cobalt water');
     assert.ok(r.c2dFrameDiff > 0, `Canvas2D fallback must animate smoothly, got diff=${r.c2dFrameDiff}`);
 
@@ -1008,6 +1100,8 @@ test('Gate 21.5 (Stage 3B): Real headless Edge/Blink P1-1 static snapshot under 
           reducedMotion: st1.reducedMotion,
           sleeping: st1.sleeping,
           lotusMode: st1.lotusMode,
+          hasBinaryTex: Boolean(st1.lotusStats?.hasBinaryTex),
+          binaryAtlasSize: st1.lotusStats?.binaryAtlasSize || 0,
           fallbackBg,
           draws0,
           draws1: st1.lotusStats?.drawCalls || 0,
@@ -1020,6 +1114,8 @@ test('Gate 21.5 (Stage 3B): Real headless Edge/Blink P1-1 static snapshot under 
     const pxReducedBoot = await sampleCompositedScreen();
     assert.equal(rBoot.reducedMotion, true);
     assert.equal(rBoot.sleeping, true);
+    assert.equal(rBoot.hasBinaryTex, true, 'Reduced-motion static snapshot must include deep binary bitstream texture');
+    assert.equal(rBoot.binaryAtlasSize, 1024);
     assert.ok(rBoot.draws0 >= 1, `P1-1 reduced-motion direct boot must render >=1 static snapshot, got ${rBoot.draws0}`);
     assert.equal(rBoot.draws1, rBoot.draws0, '0 extra draws while sleeping under reduced-motion');
     assert.equal(rBoot.rafDelta, 0, 'Strictly 0 rAF while sleeping under reduced-motion');
