@@ -420,6 +420,10 @@ test('Gate 21.2: Security, performance, privacy & 5/5 frozen-file SHA-256 redlin
   assert.ok(/\bcompose3dCdPad\b/.test(lotusSrc), 'Shader must composite 3D-projected CD-ROM lily pads');
   assert.ok(/\bcompose3dOrigamiBoat\b/.test(lotusSrc), 'Shader must composite 3D-projected 15-station folded origami paper boat');
   assert.ok(/\bevalTwilightStardust\b/.test(lotusSrc), 'Shader must render peripheral twilight stardust pinpoints');
+  // Stage 6C (v5.1): Binary bitstream orientation Jacobian must keep +v pointing top->bottom (Canvas2D y=0 -> WebGL v=0, right-side-up!)
+  assert.ok(/vec2\s+dirV\s*=\s*vec2\(\s*dirU\.y\s*,\s*-dirU\.x\s*\)\s*;/.test(fragBlock), 'evalKernelBusLayer must use right-handed canvas-down dirV = vec2(dirU.y, -dirU.x) so binary glyphs are never upside-down');
+  assert.equal(/vec2\s+dirV\s*=\s*vec2\(\s*-dirU\.y\s*,\s*dirU\.x\s*\)\s*;/.test(fragBlock), false, 'Inverted dirV = vec2(-dirU.y, dirU.x) would render binary bitstreams upside-down');
+  assert.ok(lotusPondMod.BINARY_BUS_LANES >= 20 && lotusPondMod.BINARY_BUS_LANES <= 24, `Binary bus lanes must be 20..24 for crisp legible 11-14px screen glyphs, got ${lotusPondMod.BINARY_BUS_LANES}`);
 
   // Verify 0 --orca-security-* across entire src/
   const walk = (dir) => {
@@ -861,38 +865,48 @@ test('Gate 21.4: Real headless Edge rendering (WebGL + Canvas2D fallback), dynam
         motifAtlas.width = 0;
         motifAtlas.height = 0;
 
-        // 3a. Verify continuous edge-to-edge 3-channel POT binary bitstream bus atlas (ALL 32 lanes lit left & right, flat B phase + >=4px gutter)
+        // 3a. Verify continuous edge-to-edge 3-channel POT binary bitstream bus atlas (ALL lanes lit left & right, flat B phase, >=5px gutter, crisp enlarged glyph height!)
+        const binLanes = window.__orcaPrismLotusPondBg.BINARY_BUS_LANES || 22;
         const binAtlas = window.__orcaPrismLotusPondBg.createBinaryBusAtlas(document, 1024);
         const bctx = binAtlas.getContext('2d');
         const bd = bctx.getImageData(0, 0, 1024, 1024).data;
-        let rLit = 0, gLit = 0, gutterViolations = 0, continuousLanes = 0;
+        let rLit = 0, gLit = 0, gutterViolations = 0, continuousLanes = 0, maxGlyphInkSpan = 0;
         const lanePhases = new Set();
         const laneUniformViolations = [];
-        for (let lane = 0; lane < 32; lane += 1) {
-          const y0 = lane * 32;
+        for (let lane = 0; lane < binLanes; lane += 1) {
+          const y0 = Math.floor((lane * 1024) / binLanes);
+          const y1 = Math.floor(((lane + 1) * 1024) / binLanes);
+          const laneH = y1 - y0;
           const bRef = bd[(y0 * 1024 + 16) * 4 + 2];
           lanePhases.add(bRef);
-          for (const dy of [0, 15, 31]) {
+          for (const dy of [0, Math.floor(laneH * 0.5), laneH - 1]) {
             const idx = ((y0 + dy) * 1024 + 512) * 4;
             if (bd[idx + 2] !== bRef) laneUniformViolations.push({ lane, dy, got: bd[idx + 2], exp: bRef });
           }
-          for (const dy of [0, 1, 30, 31]) {
+          for (const dy of [0, 1, 2, 3, laneH - 4, laneH - 3, laneH - 2, laneH - 1]) {
             for (let x = 0; x < 1024; x += 8) {
               const idx = ((y0 + dy) * 1024 + x) * 4;
               if (bd[idx] !== 0 || bd[idx + 1] !== 0) gutterViolations += 1;
             }
           }
-          let leftLit = 0, rightLit = 0;
-          for (let dy = 6; dy < 26; dy += 2) {
+          let leftLit = 0, rightLit = 0, minInkY = laneH, maxInkY = -1;
+          for (let dy = 5; dy < laneH - 5; dy += 1) {
+            let rowHit = false;
             for (let x = 0; x < 1024; x += 4) {
               const rVal = bd[((y0 + dy) * 1024 + x) * 4];
               if (rVal > 120) {
+                rowHit = true;
                 if (x < 512) leftLit += 1;
                 else rightLit += 1;
               }
             }
+            if (rowHit) {
+              if (dy < minInkY) minInkY = dy;
+              if (dy > maxInkY) maxInkY = dy;
+            }
           }
-          if (leftLit > 20 && rightLit > 20) continuousLanes += 1;
+          if (maxInkY >= minInkY) maxGlyphInkSpan = Math.max(maxGlyphInkSpan, maxInkY - minInkY + 1);
+          if (leftLit > 40 && rightLit > 40) continuousLanes += 1;
         }
         for (let i = 0; i < bd.length; i += 16) {
           if (bd[i] > 180) rLit += 1;
@@ -901,8 +915,10 @@ test('Gate 21.4: Real headless Edge rendering (WebGL + Canvas2D fallback), dynam
         const binaryAtlasCheck = {
           width: binAtlas.width,
           height: binAtlas.height,
+          lanes: binLanes,
           rLit,
           gLit,
+          maxGlyphInkSpan,
           continuousLanes,
           distinctLanePhases: lanePhases.size,
           laneUniformViolations: laneUniformViolations.length,
@@ -910,6 +926,143 @@ test('Gate 21.4: Real headless Edge rendering (WebGL + Canvas2D fallback), dynam
         };
         binAtlas.width = 0;
         binAtlas.height = 0;
+
+        // 3a-bis. Stage 6C (v5.1): Automated Orientation Regression Proof in BOTH real WebGL2 AND Canvas2D!
+        // Uses zero-noise differential asymmetric-band probes through the REAL production shader & Canvas2D renderer
+        // to prove rendered binary glyphs are strictly RIGHT-SIDE-UP (dV/dScreenY > 0) and LEFT-TO-RIGHT (dU/dScreenX > 0)!
+        const runBinaryOrientationProbe = (prefer2D) => {
+          const PW = 640, PH = 800;
+          const renderProbe = (probeMode) => {
+            const probeDoc = {
+              createElement(tag) {
+                const el = document.createElement(tag);
+                if (String(tag).toLowerCase() === 'canvas') {
+                  const origGet = el.getContext.bind(el);
+                  el.getContext = function (type, attrs) {
+                    const ctx = origGet(type, attrs);
+                    if (type === '2d' && ctx && !ctx.__orientHooked) {
+                      ctx.__orientHooked = true;
+                      const origFillText = ctx.fillText.bind(ctx);
+                      const origStrokeText = ctx.strokeText ? ctx.strokeText.bind(ctx) : null;
+                      const origFillRect = ctx.fillRect.bind(ctx);
+                      ctx.fillText = function (text, x, y, maxW) {
+                        if (String(this.font || '').includes('Consolas') && this.canvas && this.canvas.width === 1024) {
+                          if (probeMode === 'blank') return;
+                          if (probeMode === 'top') { origFillRect(0, y - 12, 1024, 6); return; }
+                          if (probeMode === 'bot') { origFillRect(0, y - 2, 1024, 6); return; }
+                          if (probeMode === 'left') { origFillRect(110, y - 8, 65, 16); return; }
+                          if (probeMode === 'right') { origFillRect(230, y - 8, 65, 16); return; }
+                        }
+                        return origFillText(text, x, y, maxW);
+                      };
+                      if (origStrokeText) {
+                        ctx.strokeText = function (text, x, y, maxW) {
+                          if (String(this.font || '').includes('Consolas') && this.canvas && this.canvas.width === 1024) return;
+                          return origStrokeText(text, x, y, maxW);
+                        };
+                      }
+                    }
+                    return ctx;
+                  };
+                }
+                return el;
+              },
+            };
+            const cv = document.createElement('canvas');
+            cv.style.cssText = 'position:fixed;left:0;top:0;width:640px;height:800px;pointer-events:none;';
+            document.body.appendChild(cv);
+            const r = window.__orcaPrismLotusPondBg.createLotusPondRenderer(cv, {
+              document: probeDoc, width: PW, height: PH, dpr: 1, theme: 'obsidian-dark', prefer2D,
+            });
+            r.draw(0, { theme: 'obsidian-dark', perfMode: 'balanced', ambientIntensity: 1, homeGlow: true }, true);
+            const rd = document.createElement('canvas');
+            rd.width = PW; rd.height = PH;
+            const rctx = rd.getContext('2d');
+            rctx.drawImage(cv, 0, 0, PW, PH);
+            const px = rctx.getImageData(0, 0, PW, PH).data;
+            const mode = r.mode;
+            r.dispose();
+            cv.remove();
+            rd.width = 0; rd.height = 0;
+            return { px, mode };
+          };
+
+          const blank = renderProbe('blank');
+          const topR = renderProbe('top');
+          const botR = renderProbe('bot');
+          const leftR = renderProbe('left');
+          const rightR = renderProbe('right');
+
+          const toDiff = (buf) => {
+            const out = new Float32Array(PW * PH);
+            for (let i = 0, p = 0; i < buf.length; i += 4, p += 1) {
+              out[p] = Math.abs(buf[i] - blank.px[i]) + Math.abs(buf[i + 1] - blank.px[i + 1]) + Math.abs(buf[i + 2] - blank.px[i + 2]);
+            }
+            return out;
+          };
+          const dTop = toDiff(topR.px);
+          const dBot = toDiff(botR.px);
+          const dLeft = toDiff(leftR.px);
+          const dRight = toDiff(rightR.px);
+
+          // 1) Vertical orientation check: 'bot' stripe (larger atlas y) MUST sit BELOW 'top' stripe (+dy > 0 on screen!)
+          let bestPosY = 0, bestPosDy = 0, bestNegY = 0, bestNegDy = 0;
+          for (let dy = 2; dy <= 9; dy += 1) {
+            let sPos = 0, sNeg = 0;
+            for (let y = 140; y < PH - 140; y += 3) {
+              const row = y * PW;
+              const rowPos = (y + dy) * PW;
+              const rowNeg = (y - dy) * PW;
+              for (let x = 120; x < PW - 120; x += 3) {
+                const tv = dTop[row + x];
+                if (tv > 1) {
+                  sPos += tv * dBot[rowPos + x];
+                  sNeg += tv * dBot[rowNeg + x];
+                }
+              }
+            }
+            if (sPos > bestPosY) { bestPosY = sPos; bestPosDy = dy; }
+            if (sNeg > bestNegY) { bestNegY = sNeg; bestNegDy = -dy; }
+          }
+
+          // 2) Horizontal orientation check along +22 deg lane tangent (cos 22, -sin 22): 'right' block MUST sit RIGHT of 'left' (+s > 0!)
+          let bestPosX = 0, bestPosS = 0, bestNegX = 0, bestNegS = 0;
+          for (let s = 32; s <= 104; s += 4) {
+            const dx = Math.round(s * 0.927184);
+            const dy = Math.round(-s * 0.374607);
+            let sPos = 0, sNeg = 0;
+            for (let y = 140; y < PH - 140; y += 3) {
+              const row = y * PW;
+              const rowP = (y + dy) * PW;
+              const rowN = (y - dy) * PW;
+              for (let x = 140; x < PW - 140; x += 3) {
+                const lv = dLeft[row + x];
+                if (lv > 1) {
+                  sPos += lv * dRight[rowP + x + dx];
+                  sNeg += lv * dRight[rowN + x - dx];
+                }
+              }
+            }
+            if (sPos > bestPosX) { bestPosX = sPos; bestPosS = s; }
+            if (sNeg > bestNegX) { bestNegX = sNeg; bestNegS = -s; }
+          }
+
+          return {
+            mode: blank.mode,
+            bestPosY: Math.round(bestPosY),
+            bestPosDy,
+            bestNegY: Math.round(bestNegY),
+            bestNegDy,
+            verticalRatio: +(bestPosY / Math.max(1, bestNegY)).toFixed(2),
+            bestPosX: Math.round(bestPosX),
+            bestPosS,
+            bestNegX: Math.round(bestNegX),
+            bestNegS,
+            horizontalRatio: +(bestPosX / Math.max(1, bestNegX)).toFixed(2),
+          };
+        };
+        const orientationWebGL = runBinaryOrientationProbe(false);
+        const orientationCanvas2D = runBinaryOrientationProbe(true);
 
         // 3b. Verify WebGL1 (GLSL ES 1.00) explicit compatibility with u_binaryTex!
         const origGetCtx = HTMLCanvasElement.prototype.getContext;
@@ -982,6 +1135,8 @@ test('Gate 21.4: Real headless Edge rendering (WebGL + Canvas2D fallback), dynam
           bsod2dHaloCheck,
           motif3dCheck,
           binaryAtlasCheck,
+          orientationWebGL,
+          orientationCanvas2D,
           webgl1Check,
           c2dMode,
           c2dStats: {
@@ -1076,15 +1231,29 @@ test('Gate 21.4: Real headless Edge rendering (WebGL + Canvas2D fallback), dynam
     assert.ok(r.motif3dCheck.cdCompanionQ3.opaque > 12000 && r.motif3dCheck.cdCompanionQ3.lumBuckets >= 24,
       `3D Companion CD pad Q3 must render cleanly, got ${JSON.stringify(r.motif3dCheck.cdCompanionQ3)}`);
 
-    // Stage 6 (v5): Continuous edge-to-edge 3-channel POT binary bus atlas + WebGL1 GLSL ES 1.00 + Canvas2D 3D parity
+    // Stage 6C (v5.1): Continuous edge-to-edge 3-channel POT binary bus atlas (enlarged crisp 20-24 lanes) + Orientation Proof + WebGL1 + Canvas2D parity
     assert.equal(r.binaryAtlasCheck.width, 1024);
     assert.equal(r.binaryAtlasCheck.height, 1024);
-    assert.ok(r.binaryAtlasCheck.continuousLanes >= 30, `Binary bus atlas must continuously populate >=30/32 lanes edge-to-edge with zero blank gaps, got ${r.binaryAtlasCheck.continuousLanes}/32`);
+    assert.ok(r.binaryAtlasCheck.lanes >= 20 && r.binaryAtlasCheck.lanes <= 24, `Expected 20..24 crisp binary lanes, got ${r.binaryAtlasCheck.lanes}`);
+    assert.ok(r.binaryAtlasCheck.continuousLanes >= r.binaryAtlasCheck.lanes - 1, `Binary bus atlas must continuously populate >=${r.binaryAtlasCheck.lanes - 1}/${r.binaryAtlasCheck.lanes} lanes edge-to-edge with zero blank gaps, got ${r.binaryAtlasCheck.continuousLanes}/${r.binaryAtlasCheck.lanes}`);
+    assert.ok(r.binaryAtlasCheck.maxGlyphInkSpan >= 14, `Enlarged binary atlas glyph vertical ink span must be >=14px (crisp legible 0/1 & hex), got ${r.binaryAtlasCheck.maxGlyphInkSpan}px`);
     assert.ok(r.binaryAtlasCheck.rLit > 6000, `Binary atlas R channel must contain dense continuous 0/1 glyphs, got ${r.binaryAtlasCheck.rLit}`);
     assert.ok(r.binaryAtlasCheck.gLit > 200, `Binary atlas G channel must contain hardware bus rails, got ${r.binaryAtlasCheck.gLit}`);
     assert.ok(r.binaryAtlasCheck.distinctLanePhases >= 16, `Binary atlas B channel must encode distinct per-lane phase IDs, got ${r.binaryAtlasCheck.distinctLanePhases}`);
     assert.equal(r.binaryAtlasCheck.laneUniformViolations, 0, 'Every horizontal lane must carry flat uniform B phase ID');
-    assert.equal(r.binaryAtlasCheck.gutterViolations, 0, 'Lane boundary gutters must have strict R=0, G=0 so LINEAR never bleeds phase IDs');
+    assert.equal(r.binaryAtlasCheck.gutterViolations, 0, 'Lane boundary gutters (>=4px) must have strict R=0, G=0 so LINEAR never bleeds phase IDs');
+
+    // Stage 6C (v5.1) Automated Orientation Regression Assertions: BOTH WebGL2 AND Canvas2D MUST be strictly right-side-up & left-to-right!
+    assert.ok(r.orientationWebGL.mode === 'webgl2' || r.orientationWebGL.mode === 'webgl', `Expected WebGL orientation probe mode, got ${r.orientationWebGL.mode}`);
+    assert.ok(r.orientationWebGL.bestPosY > 1000 && r.orientationWebGL.verticalRatio >= 2.5,
+      `WebGL binary bitstream MUST render strictly RIGHT-SIDE-UP (dV/dScreenY > 0), got ${JSON.stringify(r.orientationWebGL)}`);
+    assert.ok(r.orientationWebGL.bestPosX > 1000 && r.orientationWebGL.horizontalRatio >= 2.5,
+      `WebGL binary bitstream MUST render strictly LEFT-TO-RIGHT (dU/dScreenX > 0), got ${JSON.stringify(r.orientationWebGL)}`);
+    assert.equal(r.orientationCanvas2D.mode, '2d');
+    assert.ok(r.orientationCanvas2D.bestPosY > 1000 && r.orientationCanvas2D.verticalRatio >= 2.5,
+      `Canvas2D binary bitstream MUST render strictly RIGHT-SIDE-UP (dV/dScreenY > 0), got ${JSON.stringify(r.orientationCanvas2D)}`);
+    assert.ok(r.orientationCanvas2D.bestPosX > 1000 && r.orientationCanvas2D.horizontalRatio >= 2.5,
+      `Canvas2D binary bitstream MUST render strictly LEFT-TO-RIGHT (dU/dScreenX > 0), got ${JSON.stringify(r.orientationCanvas2D)}`);
 
     assert.equal(r.webgl1Check.mode, 'webgl', `Expected WebGL1 fallback mode when webgl2 unavailable, got ${r.webgl1Check.mode}`);
     assert.equal(r.webgl1Check.hasBinaryTex, true);

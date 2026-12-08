@@ -81,9 +81,9 @@
       binCometB: [0.135, 0.365, 0.975],
       binBaseA: [0.088, 0.295, 0.935],
       binCometA: [0.380, 0.855, 1.000],
-      binGainB: 0.13,
-      binGainA: 0.33,
-      binCometGlow: 0.16,
+      binGainB: 0.12,
+      binGainA: 0.29,
+      binCometGlow: 0.15,
       causticGain: 0.56,
       textGain: 0.42,
       rippleGain: 0.34,
@@ -113,9 +113,9 @@
       binCometB: [0.235, 0.325, 0.495],
       binBaseA: [0.235, 0.345, 0.520],
       binCometA: [0.745, 0.875, 0.950],
-      binGainB: 0.11,
-      binGainA: 0.29,
-      binCometGlow: 0.13,
+      binGainB: 0.10,
+      binGainA: 0.25,
+      binCometGlow: 0.12,
       causticGain: 0.54,
       textGain: 0.40,
       rippleGain: 0.32,
@@ -145,9 +145,9 @@
       binCometB: [0.345, 0.605, 0.910],
       binBaseA: [0.305, 0.575, 0.885],
       binCometA: [0.065, 0.640, 0.875],
-      binGainB: 0.08,
-      binGainA: 0.19,
-      binCometGlow: 0.10,
+      binGainB: 0.075,
+      binGainA: 0.175,
+      binCometGlow: 0.09,
       causticGain: 0.90,
       textGain: 0.36,
       rippleGain: 0.38,
@@ -177,9 +177,9 @@
       binCometB: [0.395, 0.605, 0.565],
       binBaseA: [0.335, 0.575, 0.530],
       binCometA: [0.105, 0.615, 0.575],
-      binGainB: 0.08,
-      binGainA: 0.18,
-      binCometGlow: 0.09,
+      binGainB: 0.075,
+      binGainA: 0.165,
+      binCometGlow: 0.085,
       causticGain: 0.88,
       textGain: 0.35,
       rippleGain: 0.37,
@@ -233,25 +233,26 @@
 
   // ============================================================================
   // Continuous Edge-to-Edge 3-Channel POT 1024x1024 Kernel Bitstream Bus Atlas
-  //   R = crisp 0/1 binary words + periodic hex address prefixes (0..1024 continuous!)
+  //   R = crisp 0/1 binary words + authentic kernel hex prefixes (0..1024 continuous!)
   //   G = delicate 1px hardware bus divider rails (kept strictly inside safe interior)
-  //   B = flat per-lane phase ID (constant across every 32px lane; >=4px strict R=0,G=0 gutter!)
+  //   B = flat per-lane phase ID (constant across every lane; >=5px strict R=0,G=0 gutter!)
   // ============================================================================
   const BINARY_HEX_PREFIXES = Object.freeze([
     '0xF8A0:', '0x00C4:', '0x7FFE:', '0xBFE6:',
     '0xFD30:', '0x0050:', '0x804D:', '0x0040:',
   ]);
-  const BINARY_BUS_LANES = 32;
+  const BINARY_BUS_LANES = 22;
 
   function buildBinaryBusLayout() {
     const rand = seededRand(20261208);
     const lanes = [];
     for (let lane = 0; lane < BINARY_BUS_LANES; lane += 1) {
       // Every single lane is continuously populated edge-to-edge (zero empty skipped rows!)
-      const hasDividerRail = lane % 8 === 0;
-      const hasDashedRail = lane % 4 === 2;
-      const hasHexPrefix = lane % 4 === 0 || (lane % 5 === 1);
-      const phaseByte = clamp(round((((lane * 11 + 5) % BINARY_BUS_LANES) + 0.5) * (255 / BINARY_BUS_LANES)), 8, 248);
+      const hasDividerRail = lane % 6 === 0;
+      const hasDashedRail = lane % 3 === 1;
+      const hasHexPrefix = lane % 3 === 0 || (lane % 5 === 1);
+      const hasMidHex = lane % 2 === 1;
+      const phaseByte = clamp(round((((lane * 9 + 3) % BINARY_BUS_LANES) + 0.5) * (255 / BINARY_BUS_LANES)), 8, 248);
 
       const words = [];
       let totalChars = 0;
@@ -260,9 +261,17 @@
         words.push(prefix);
         totalChars += prefix.length + 1;
       }
-      // Guarantee continuous fill past 1024px (~106 monospace characters per 1024px row)
-      while (totalChars < 118) {
-        const bits = rand() < 0.45 ? 8 : (rand() < 0.72 ? 12 : 16);
+      // Guarantee continuous fill past 1024px (~72 monospace chars at 26px Consolas)
+      let injectedMidHex = false;
+      while (totalChars < 86) {
+        if (hasMidHex && !injectedMidHex && totalChars >= 30) {
+          const midPrefix = BINARY_HEX_PREFIXES[(lane * 3 + 2 + floor(rand() * BINARY_HEX_PREFIXES.length)) % BINARY_HEX_PREFIXES.length];
+          words.push(midPrefix);
+          totalChars += midPrefix.length + 1;
+          injectedMidHex = true;
+          continue;
+        }
+        const bits = rand() < 0.42 ? 8 : (rand() < 0.78 ? 10 : 12);
         let word = '';
         for (let b = 0; b < bits; b += 1) {
           word += rand() < 0.50 ? '1' : '0';
@@ -275,6 +284,7 @@
         hasDividerRail,
         hasDashedRail,
         phaseByte,
+        words,
         text: words.join(' '),
       });
     }
@@ -287,6 +297,29 @@
     return cachedBinaryBusLayout;
   }
 
+  function fitLaneLineText(ctx, info, maxW) {
+    if (!isFn(ctx.measureText) || !Array.isArray(info.words) || info.words.length === 0) {
+      return info.text;
+    }
+    let line = '';
+    for (let w = 0; w < info.words.length; w += 1) {
+      const word = info.words[w];
+      const next = line ? `${line} ${word}` : word;
+      if (ctx.measureText(next).width <= maxW) {
+        line = next;
+      } else {
+        // Fill remaining space near tile edge cleanly with a short 4-bit nibble if it fits
+        const rem = maxW - ctx.measureText(line).width;
+        const nib = (info.lane % 2 === 0) ? '1010' : '0110';
+        if (rem >= ctx.measureText(` ${nib}`).width) {
+          line = `${line} ${nib}`;
+        }
+        break;
+      }
+    }
+    return line || info.text;
+  }
+
   // Generate POT 1024x1024 3-channel binary bitstream bus atlas (seamless x=0..1024, zero gaps!)
   function createBinaryBusAtlas(doc, size = 1024) {
     const out = doc.createElement('canvas');
@@ -296,10 +329,11 @@
     if (!outCtx) return out;
 
     const lanes = getBinaryBusLayout();
-    const laneH = size / BINARY_BUS_LANES; // 32px at 1024
     const scale = size / 1024;
-    const gutter = max(4, round(4 * scale)); // Strict >=4px R=0,G=0 boundary gutter per lane
-    const fontPx = max(10, round(15 * scale));
+    const gutter = max(5, round(5 * scale)); // Strict >=5px R=0,G=0 boundary gutter per lane
+    const fontPx = max(12, round(26 * scale));
+    const xPad = round(6 * scale);
+    const maxLineW = size - xPad * 2;
 
     const rCanvas = doc.createElement('canvas');
     rCanvas.width = size;
@@ -317,23 +351,24 @@
       rCtx.textBaseline = 'middle';
       rCtx.textAlign = 'left';
       rCtx.fillStyle = '#FFFFFF';
-      rCtx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
-      rCtx.lineWidth = max(0.35, 0.55 * scale);
+      rCtx.strokeStyle = 'rgba(255, 255, 255, 0.36)';
+      rCtx.lineWidth = max(0.4, 0.65 * scale);
       for (let i = 0; i < lanes.length; i += 1) {
         const info = lanes[i];
-        const y0 = round(i * laneH);
+        const y0 = floor((i * size) / BINARY_BUS_LANES);
+        const y1 = floor(((i + 1) * size) / BINARY_BUS_LANES);
+        const laneH = y1 - y0;
         const yMid = round(y0 + laneH * 0.52);
-        // Clip strictly inside [y0 + gutter, y0 + laneH - gutter] so boundary gutters stay 100% R=0, G=0!
+        const lineText = fitLaneLineText(rCtx, info, maxLineW);
+        // Clip strictly inside [y0 + gutter, y1 - gutter] so boundary gutters stay 100% R=0, G=0!
         rCtx.save();
         if (isFn(rCtx.beginPath) && isFn(rCtx.rect) && isFn(rCtx.clip)) {
           rCtx.beginPath();
-          rCtx.rect(0, y0 + gutter, size, max(1, round(laneH) - gutter * 2));
+          rCtx.rect(0, y0 + gutter, size, max(1, laneH - gutter * 2));
           rCtx.clip();
         }
-        // Start slightly left (-2px) and run continuously past size so horizontal REPEAT wraps seamlessly!
-        const xStart = round(-2 * scale);
-        rCtx.fillText(info.text, xStart, yMid);
-        if (isFn(rCtx.strokeText)) rCtx.strokeText(info.text, xStart, yMid);
+        rCtx.fillText(lineText, xPad, yMid);
+        if (isFn(rCtx.strokeText)) rCtx.strokeText(lineText, xPad, yMid);
         rCtx.restore();
       }
     }
@@ -342,17 +377,18 @@
       gCtx.clearRect(0, 0, size, size);
       for (let i = 0; i < lanes.length; i += 1) {
         const info = lanes[i];
-        const y0 = round(i * laneH);
-        // Keep rails strictly inside safe interior [y0 + gutter + 1, y0 + laneH - gutter - 2]
+        const y0 = floor((i * size) / BINARY_BUS_LANES);
+        const y1 = floor(((i + 1) * size) / BINARY_BUS_LANES);
+        // Keep rails strictly inside safe interior [y0 + gutter + 1, y1 - gutter - 2]
         if (info.hasDividerRail) {
           const ry = y0 + gutter + 1;
-          gCtx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+          gCtx.fillStyle = 'rgba(255, 255, 255, 0.72)';
           gCtx.fillRect(0, ry, size, max(1, round(1 * scale)));
         } else if (info.hasDashedRail) {
-          const ry = y0 + round(laneH) - gutter - max(2, round(2 * scale));
-          gCtx.fillStyle = 'rgba(255, 255, 255, 0.42)';
-          const segW = max(14, round(26 * scale));
-          const gapW = max(10, round(18 * scale));
+          const ry = y1 - gutter - max(2, round(2 * scale));
+          gCtx.fillStyle = 'rgba(255, 255, 255, 0.38)';
+          const segW = max(16, round(30 * scale));
+          const gapW = max(12, round(22 * scale));
           for (let dx = 0; dx < size; dx += segW + gapW) {
             gCtx.fillRect(dx, ry, segW, max(1, round(1 * scale)));
           }
@@ -370,19 +406,20 @@
       const packed = outCtx.createImageData(size, size);
       const dst = packed.data;
 
-      for (let y = 0; y < size; y += 1) {
-        const laneIdx = min(BINARY_BUS_LANES - 1, floor((y * BINARY_BUS_LANES) / size));
+      for (let laneIdx = 0; laneIdx < BINARY_BUS_LANES; laneIdx += 1) {
         const laneTop = floor((laneIdx * size) / BINARY_BUS_LANES);
         const laneBot = floor(((laneIdx + 1) * size) / BINARY_BUS_LANES);
-        const inGutter = (y - laneTop) < gutter || (laneBot - 1 - y) < gutter;
         const phaseByte = lanes[laneIdx].phaseByte;
-        const rowOff = y * size * 4;
-        for (let x = 0; x < size; x += 1) {
-          const o = rowOff + x * 4;
-          dst[o] = inGutter ? 0 : rPx[o + 3];
-          dst[o + 1] = inGutter ? 0 : gPx[o + 3];
-          dst[o + 2] = phaseByte;
-          dst[o + 3] = 255;
+        for (let y = laneTop; y < laneBot; y += 1) {
+          const inGutter = (y - laneTop) < gutter || (laneBot - 1 - y) < gutter;
+          const rowOff = y * size * 4;
+          for (let x = 0; x < size; x += 1) {
+            const o = rowOff + x * 4;
+            dst[o] = inGutter ? 0 : rPx[o + 3];
+            dst[o + 1] = inGutter ? 0 : gPx[o + 3];
+            dst[o + 2] = phaseByte;
+            dst[o + 3] = 255;
+          }
         }
       }
       outCtx.putImageData(packed, 0, 0);
@@ -402,7 +439,7 @@
     return out;
   }
 
-  function createBinaryBus2DTile(doc, textCss, railCss, dashedCss, size = 512) {
+  function createBinaryBus2DTile(doc, textCss, railCss, dashedCss, size = 1024) {
     const tile = doc.createElement('canvas');
     tile.width = size;
     tile.height = size;
@@ -410,9 +447,11 @@
     if (!ctx) return tile;
 
     const lanes = getBinaryBusLayout();
-    const laneH = size / BINARY_BUS_LANES;
     const scale = size / 1024;
-    const fontPx = max(7, round(15 * scale));
+    const gutter = max(5, round(5 * scale));
+    const fontPx = max(12, round(26 * scale));
+    const xPad = round(6 * scale);
+    const maxLineW = size - xPad * 2;
 
     ctx.clearRect(0, 0, size, size);
     ctx.font = `600 ${fontPx}px Consolas, "Cascadia Mono", "Courier New", monospace`;
@@ -421,19 +460,24 @@
 
     for (let i = 0; i < lanes.length; i += 1) {
       const info = lanes[i];
-      const y0 = round(i * laneH);
+      const y0 = floor((i * size) / BINARY_BUS_LANES);
+      const y1 = floor(((i + 1) * size) / BINARY_BUS_LANES);
+      const laneH = y1 - y0;
       const yMid = round(y0 + laneH * 0.52);
+      const lineText = fitLaneLineText(ctx, info, maxLineW);
       if (info.hasDividerRail) {
         ctx.fillStyle = railCss;
-        ctx.fillRect(0, y0 + 2, size, 1);
+        ctx.fillRect(0, y0 + gutter + 1, size, max(1, round(1 * scale)));
       } else if (info.hasDashedRail) {
         ctx.fillStyle = dashedCss;
-        for (let dx = 0; dx < size; dx += 22) {
-          ctx.fillRect(dx, y0 + round(laneH) - 3, 13, 1);
+        const segW = max(16, round(30 * scale));
+        const gapW = max(12, round(22 * scale));
+        for (let dx = 0; dx < size; dx += segW + gapW) {
+          ctx.fillRect(dx, y1 - gutter - max(2, round(2 * scale)), segW, max(1, round(1 * scale)));
         }
       }
       ctx.fillStyle = textCss;
-      ctx.fillText(info.text, -1, yMid);
+      ctx.fillText(lineText, xPad, yMid);
     }
     return tile;
   }
@@ -1763,7 +1807,9 @@ vec2 evalKernelBusLayer(
   float pulseFreq, float laneJitter, float cometSpeed, float tailPow,
   float steadyFloor, float railGain
 ) {
-  vec2 dirV = vec2(-dirU.y, dirU.x);
+  // Canvas2D y=0 (top of glyph) uploads to WebGL v=0 (UNPACK_FLIP_Y_WEBGL=false).
+  // In +y-up world space, +v (top->bottom of glyph) is 90 deg CW from +u (left->right): vec2(dirU.y, -dirU.x)!
+  vec2 dirV = vec2(dirU.y, -dirU.x);
   vec2 deepPos = pw * (1.0 + depthPar) + binWarp;
   vec2 buv = vec2(dot(deepPos, dirU), dot(deepPos, dirV)) * uvScale + flowVel * tSec;
   vec3 s = texture2D(u_binaryTex, buv).rgb;
@@ -2101,22 +2147,22 @@ void main() {
   vec2 binWarpA = swellGrad * 0.12 + warpVec * 0.018 + ringTxtRefract * 0.48;
   vec2 binWarpB = swellGrad * 0.16 + warpVec * 0.024 + ringTxtRefract * 0.34;
 
-  // Layer B: Abyssal Deep Core Micro-Matrix (+13 deg, denser, 0.48x slower)
+  // Layer B: Abyssal Deep Core Bitstream Matrix (+13 deg, deeper parallax, 0.5x smaller & slower)
   vec2 busB = evalKernelBusLayer(
     pw, binWarpB, u_time,
-    0.22, vec2(0.974370, 0.224951), 1.18, vec2(-0.042, 0.003),
-    1.05, 0.18, 1.95, 0.30,
-    0.44, 0.46
+    0.22, vec2(0.974370, 0.224951), 0.82, vec2(-0.030, -0.001),
+    1.20, 0.18, 1.95, 0.30,
+    0.46, 0.44
   );
   vec3 colBinB = mix(u_colBinBaseB, u_colBinCometB, busB.y);
-  col = mix(col, colBinB, clamp(busB.x * binSpatial * u_binParams.y, 0.0, 0.26));
+  col = mix(col, colBinB, clamp(busB.x * binSpatial * u_binParams.y, 0.0, 0.24));
 
-  // Layer A: Continuous Mid-Deep Parallel Kernel Bitstream Buses (+22 deg counter-angled vs -30 deg BSOD!)
+  // Layer A: Continuous Mid-Deep Parallel Kernel Bitstream Buses (+22 deg counter-angled vs -30 deg BSOD, ~12-13px crisp right-side-up!)
   vec2 busA = evalKernelBusLayer(
     pw, binWarpA, u_time,
-    0.08, vec2(0.927184, 0.374607), 0.72, vec2(-0.084, 0.005),
-    1.25, 0.34, 2.35, 0.54,
-    0.50, 0.76
+    0.08, vec2(0.927184, 0.374607), 0.48, vec2(-0.056, -0.002),
+    1.45, 0.34, 2.35, 0.54,
+    0.54, 0.72
   );
   vec3 colBinA = mix(u_colBinBaseA, u_colBinCometA, busA.y);
   float facA = clamp(busA.x * binSpatial * u_binParams.x, 0.0, 0.58);
@@ -2818,20 +2864,22 @@ void main() {
               rgbCss(pal.binBaseA, 0.90),
               rgbCss(pal.binCometA, 0.52),
               rgbCss(pal.binBaseA, 0.30),
-              512
+              1024
             );
             binary2DKey = binKey;
           }
           if (binary2DCanvas) {
-            const tileSpan = max(w, h) * 0.45;
+            // Exact screen-scale & orientation parity with WebGL Layer B (+13 deg) & Layer A (+22 deg)
+            const tileSpanA = max(360, h * 0.72);
+            const tileSpanB = max(210, h * 0.40);
             ctx2d.save();
             ctx2d.globalAlpha = pal.binGainB * amb * 0.90;
             ctx2d.translate(w * 0.5, h * 0.5);
             ctx2d.rotate(-0.2269);
-            const offB = ((tSec * 20) % tileSpan + tileSpan) % tileSpan;
-            for (let gx = -2; gx <= 2; gx += 1) {
-              for (let gy = -2; gy <= 2; gy += 1) {
-                ctx2d.drawImage(binary2DCanvas, gx * tileSpan + offB, gy * tileSpan, tileSpan * 0.72, tileSpan * 0.72);
+            const offB = ((tSec * 22) % tileSpanB + tileSpanB) % tileSpanB;
+            for (let gx = -4; gx <= 4; gx += 1) {
+              for (let gy = -4; gy <= 4; gy += 1) {
+                ctx2d.drawImage(binary2DCanvas, gx * tileSpanB + offB, gy * tileSpanB, tileSpanB, tileSpanB);
               }
             }
             ctx2d.restore();
@@ -2840,10 +2888,10 @@ void main() {
             ctx2d.globalAlpha = pal.binGainA * amb * 0.85;
             ctx2d.translate(w * 0.5, h * 0.5);
             ctx2d.rotate(-0.3840);
-            const offA = ((tSec * 40) % tileSpan + tileSpan) % tileSpan;
-            for (let gx = -2; gx <= 2; gx += 1) {
-              for (let gy = -2; gy <= 2; gy += 1) {
-                ctx2d.drawImage(binary2DCanvas, gx * tileSpan + offA, gy * tileSpan, tileSpan, tileSpan);
+            const offA = ((tSec * 42) % tileSpanA + tileSpanA) % tileSpanA;
+            for (let gx = -3; gx <= 3; gx += 1) {
+              for (let gy = -3; gy <= 3; gy += 1) {
+                ctx2d.drawImage(binary2DCanvas, gx * tileSpanA + offA, gy * tileSpanA, tileSpanA, tileSpanA);
               }
             }
             const streakSpan = max(w, h) * 1.4;
@@ -2851,7 +2899,7 @@ void main() {
               const frac = ((tSec * (0.24 + c * 0.07) + c * 0.37) % 1 + 1) % 1;
               const cx = (frac - 0.5) * streakSpan;
               const cy = (c - 1) * (h * 0.24) + sin(ph + c * 2.1) * 12;
-              const bandW = tileSpan * 0.65;
+              const bandW = tileSpanA * 0.65;
               const bandH = max(12, h * 0.038);
               if (isFn(ctx2d.createLinearGradient)) {
                 const lg = ctx2d.createLinearGradient(cx - bandW, cy, cx + bandW * 0.16, cy);
@@ -3280,6 +3328,7 @@ void main() {
     MAX_CD_PADS,
     MAX_PETALS,
     STARDUST_COUNT,
+    BINARY_BUS_LANES,
     WAVE_LOOP_SEC,
     PERSPECTIVE_Y,
     WAVE_SWELLS,
