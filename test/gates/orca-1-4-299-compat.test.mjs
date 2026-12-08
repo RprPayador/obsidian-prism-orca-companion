@@ -382,7 +382,11 @@ function createDomTree(vw = 1600, vh = 1000) {
     innerHeight: vh,
     devicePixelRatio: 1,
     location: { href: 'file:///C:/orca/app/out/renderer/index.html' },
-    getComputedStyle: () => ({ display: 'block', visibility: 'visible', opacity: '1' }),
+    getComputedStyle: (el) => ({
+      display: el?.style?.display || 'block',
+      visibility: el?.style?.visibility || 'visible',
+      opacity: el?.style?.opacity !== undefined && el?.style?.opacity !== '' ? String(el.style.opacity) : '1',
+    }),
     addEventListener() {},
     removeEventListener() {},
   };
@@ -509,11 +513,14 @@ test('Gate 23.2: orca-glass.css upholds all security/performance redlines, v1.4.
     '[data-shell-card] [data-sidebar-content-shell][data-sidebar-tinted]',
     '[data-floating-terminal-panel] [data-tab-group-strip-id]',
     '[data-floating-terminal-panel] .terminal-tab-strip > [data-active-tab-dock]',
-    '.bg-chat-canvas:not(.native-chat-question-card-surface):not([data-worker-dock-pill]):not([data-native-chat-worker-dock] *)',
+    '.bg-chat-canvas:not(.native-chat-question-card-surface):not([data-worker-dock-pill]):not([data-native-chat-worker-dock] *):where(:not([data-worker-dock-chip]):not([data-worker-dock-panel]))',
     '.native-chat-question-card-surface:not(.plugin-security-chrome):not(.plugin-security-chrome *)',
-    '[data-worker-dock-pill]',
+    '[data-worker-dock-chip]',
+    '[data-worker-dock-panel]',
+    '[data-worker-dock-pill].bg-chat-canvas:not(:hover):not([aria-expanded="true"]):not(.bg-accent)',
     '.text-destructive:not(.plugin-security-chrome):not(.plugin-security-chrome *)',
     '.bg-destructive:not(.plugin-security-chrome):not(.plugin-security-chrome *)',
+    '.text-destructive-foreground:not(.plugin-security-chrome):not(.plugin-security-chrome *)',
     '.dark\\:text-agent-question:not(.plugin-security-chrome):not(.plugin-security-chrome *)',
     '[data-floating-terminal-panel]:not(.plugin-security-chrome):not(.plugin-security-chrome *)',
   ]) {
@@ -579,6 +586,7 @@ test('Gate 23.3: Real Blink CSS engine verifies v1.4.296-v1.4.299 surfaces acros
   --tab-active: color-mix(in srgb, var(--foreground) var(--tab-contrast-mix), var(--tab-active-base));
   --strip-bg-unfocused-group: color-mix(in srgb, black 4%, var(--tab-active-base));
   --destructive: #e40014;
+  --destructive-foreground: #ffffff;
   --status-success: #147638;
   --status-warning: #ca8a04;
   --agent-question: #ea580c;
@@ -629,6 +637,7 @@ test('Gate 23.3: Real Blink CSS engine verifies v1.4.296-v1.4.299 surfaces acros
   --chat-composer-surface: rgba(240, 240, 240, 0.04);
   --tab-contrast-mix: 20%;
   --destructive: #ff6568;
+  --destructive-foreground: #450a0a;
   --status-success: #86efac;
   --status-warning: #eab308;
   --agent-question: #fb923c;
@@ -668,11 +677,13 @@ test('Gate 23.3: Real Blink CSS engine verifies v1.4.296-v1.4.299 surfaces acros
 .bg-chat-canvas { background-color: var(--chat-canvas); }
 .q-grad { background-image: linear-gradient(var(--chat-composer-surface), var(--chat-composer-surface)); }
 .bg-card { background-color: var(--card); }
+.bg-accent { background-color: var(--accent); }
 .bg-sidebar { background-color: var(--sidebar); }
 .bg-foreground { background-color: var(--foreground); }
 .text-background { color: var(--background); }
 .text-destructive { color: var(--destructive); }
 .bg-destructive { background-color: var(--destructive); }
+.text-destructive-foreground { color: var(--destructive-foreground); }
 .text-agent-question-text { color: var(--agent-question-text); }
 .dark\\:text-agent-question:is(.dark *) { color: var(--agent-question); }
 .dark\\:text-emerald-500\\/80:is(.dark *) { color: rgba(16, 185, 129, 0.8); }
@@ -687,6 +698,7 @@ test('Gate 23.3: Real Blink CSS engine verifies v1.4.296-v1.4.299 surfaces acros
   const makeSec = (id) => `
     <div id="${id}" role="dialog" class="plugin-security-chrome">
       <span id="${id}-danger" class="text-destructive">Host Security Warning</span>
+      <span id="${id}-bg-danger" class="bg-destructive text-destructive-foreground">Host Revoke</span>
       <div id="${id}-sidebar" class="bg-sidebar">Sidebar</div>
       <span id="${id}-ld" class="ld-probe">Polarity</span>
     </div>`;
@@ -706,11 +718,15 @@ test('Gate 23.3: Real Blink CSS engine verifies v1.4.296-v1.4.299 surfaces acros
           <div id="chat-outer-canvas" class="native-chat-pane-shell bg-chat-canvas">
             <div id="q-card" class="native-chat-question-card-surface bg-chat-canvas q-grad">Question Card</div>
             <div data-native-chat-worker-dock="">
-              <button id="worker-pill" data-worker-dock-pill="" class="bg-chat-canvas q-grad">
-                <span id="worker-dot" class="bg-destructive"></span>3 running
-              </button>
-              <div id="worker-panel" class="bg-chat-canvas q-grad">Worker Roster</div>
+              <div id="worker-chip" data-worker-dock-chip="" class="bg-chat-canvas q-grad">
+                <button id="worker-pill-collapsed" data-worker-dock-pill="" aria-expanded="false">3 running</button>
+                <button id="worker-pill-expanded" data-worker-dock-pill="" aria-expanded="true" class="bg-accent">
+                  <span id="worker-dot" class="bg-destructive"></span>3 running
+                </button>
+              </div>
+              <div id="worker-panel" data-worker-dock-panel="" class="bg-chat-canvas q-grad">Worker Roster</div>
             </div>
+            <span id="destructive-btn" class="bg-destructive text-destructive-foreground">Revoke</span>
             <div data-bot-needs-you="">
               <span id="needs-you-tag" class="text-agent-question-text dark:text-agent-question">Needs you</span>
             </div>
@@ -831,6 +847,8 @@ test('Gate 23.3: Real Blink CSS engine verifies v1.4.296-v1.4.299 surfaces acros
             const sec = (id) => ({
               bg: getComputedStyle(document.getElementById(id)).backgroundColor,
               danger: getComputedStyle(document.getElementById(id + '-danger')).color,
+              bgDanger: getComputedStyle(document.getElementById(id + '-bg-danger')).backgroundColor,
+              fgDanger: getComputedStyle(document.getElementById(id + '-bg-danger')).color,
               sidebar: getComputedStyle(document.getElementById(id + '-sidebar')).backgroundColor,
               ld: getComputedStyle(document.getElementById(id + '-ld')).color,
             });
@@ -840,9 +858,12 @@ test('Gate 23.3: Real Blink CSS engine verifies v1.4.296-v1.4.299 surfaces acros
               wsSettingsBefore: s('ws-settings', '::before'),
               chatOuterCanvas: s('chat-outer-canvas'),
               qCard: s('q-card'),
-              workerPill: s('worker-pill'),
+              workerChip: s('worker-chip'),
+              workerPillCollapsed: s('worker-pill-collapsed'),
+              workerPillExpanded: s('worker-pill-expanded'),
               workerDot: s('worker-dot'),
               workerPanel: s('worker-panel'),
+              destructiveBtn: s('destructive-btn'),
               needsYouTag: s('needs-you-tag'),
               taskFailedIcon: s('task-failed-icon'),
               prPass: s('pr-pass'),
@@ -891,21 +912,30 @@ test('Gate 23.3: Real Blink CSS engine verifies v1.4.296-v1.4.299 surfaces acros
         const qCardComp = compositeOver(parseCssColor(r.qCard.bg), baseBg);
         assert.ok(wcagContrast(r.qCard.color, qCardComp) >= 10, `[${tag}] Question card contrast must be >= 10:1`);
 
-        assert.equal(r.workerPill.bgImg, 'none', `[${tag}] Worker dock pill must clear conflicting linear-gradient`);
-        assert.equal(parseCssColor(r.workerPill.bg)[3], 1, `[${tag}] Worker dock pill must remain 100% opaque over transcript, got ${r.workerPill.bg}`);
+        assert.equal(r.workerChip.bgImg, 'none', `[${tag}] Worker dock chip must clear conflicting linear-gradient`);
+        assert.equal(parseCssColor(r.workerChip.bg)[3], 1, `[${tag}] Worker dock chip must remain 100% opaque over transcript, got ${r.workerChip.bg}`);
         assert.equal(parseCssColor(r.workerPanel.bg)[3], 1, `[${tag}] Worker dock panel must remain 100% opaque over transcript, got ${r.workerPanel.bg}`);
-        assert.ok(wcagContrast(r.workerPill.color, r.workerPill.bg) >= 12, `[${tag}] Worker dock pill contrast must be >= 12:1`);
+        assert.ok(wcagContrast(r.workerChip.color, r.workerChip.bg) >= 12, `[${tag}] Worker dock chip contrast must be >= 12:1`);
+        // Real v1.4.299 WorkerDockPill expanded bg-accent MUST resolve theme --accent (NOT locked to --op-modal-solid!)
+        const expectedAccent = parseCssColor(tv['--accent']);
+        const actualExpandedBg = parseCssColor(r.workerPillExpanded.bg);
+        assert.deepEqual(actualExpandedBg, expectedAccent, `[${tag}] Expanded [data-worker-dock-pill].bg-accent must resolve --accent (${tv['--accent']}), got ${r.workerPillExpanded.bg}`);
+        assert.notEqual(r.workerPillExpanded.bg, r.workerChip.bg, `[${tag}] Expanded worker pill bg-accent must stay visually distinct from --op-modal-solid chip`);
 
-        // 4. #58809 Failed Tasks icon, #59122 Bot Needs-you tag & #54754 Source Control PR CI icons on light-on-dark
+        // 4. #58809 Failed Tasks icon, #59122 Bot Needs-you tag, #54754 Source Control PR CI icons & destructive-foreground hygiene on light-on-dark
         if (isLightTheme) {
           assert.ok(wcagContrast(r.taskFailedIcon.color, baseBg) >= 4.5, `[${tag}] Failed Tasks icon .text-destructive must be >= 4.5:1`);
-          assert.ok(wcagContrast(r.workerDot.bg, r.workerPill.bg) >= 4.5, `[${tag}] Worker dock danger dot must be >= 4.5:1`);
+          assert.ok(wcagContrast(r.workerDot.bg, r.workerChip.bg) >= 4.5, `[${tag}] Worker dock danger dot must be >= 4.5:1`);
+          assert.equal(r.destructiveBtn.color, 'rgb(255, 255, 255)', `[${tag}] .text-destructive-foreground must resolve pure white on light themes`);
+          assert.ok(wcagContrast(r.destructiveBtn.color, r.destructiveBtn.bg) >= 5.7, `[${tag}] .bg-destructive + .text-destructive-foreground must clear >= 5.7:1 AA`);
           assert.ok(wcagContrast(r.needsYouTag.color, baseBg) >= 6.0, `[${tag}] Needs-you tag .dark:text-agent-question must be >= 6.0:1, got ${r.needsYouTag.color}`);
           assert.ok(wcagContrast(r.prPass.color, baseBg) >= 4.5, `[${tag}] PR CI pass icon must be >= 4.5:1, got ${r.prPass.color}`);
           assert.ok(wcagContrast(r.prPend.color, baseBg) >= 4.5, `[${tag}] PR CI pending icon must be >= 4.5:1, got ${r.prPend.color}`);
           assert.ok(wcagContrast(r.prMerged.color, baseBg) >= 4.5, `[${tag}] PR CI merged icon must be >= 4.5:1, got ${r.prMerged.color}`);
           assert.ok(wcagContrast(r.prFail.color, baseBg) >= 4.5, `[${tag}] PR CI failed icon must be >= 4.5:1, got ${r.prFail.color}`);
-          assert.ok(wcagContrast(r.agentSpinner.borderTopColor, baseBg) >= 4.5, `[${tag}] AgentWorkingSpinner must be >= 4.5:1`);
+          assert.ok(wcagContrast(r.agentSpinner.borderTopColor, baseBg) >= 5.8, `[${tag}] AgentWorkingSpinner must be >= 5.8:1 on base`);
+          const sidebarRefBg = theme === 'crystal-light' ? parseCssColor('#E7F1FC') : parseCssColor('#EFEAE0');
+          assert.ok(wcagContrast(r.agentSpinner.borderTopColor, sidebarRefBg) >= 5.8, `[${tag}] AgentWorkingSpinner must be >= 5.8:1 on sidebar surface`);
         }
 
         // 5. #60051 Agent Picker listbox no double-box + Tooltip specificity preserved
@@ -917,6 +947,7 @@ test('Gate 23.3: Real Blink CSS engine verifies v1.4.296-v1.4.299 surfaces acros
         // 6. 32/32 .plugin-security-chrome 100% host-native isolation across all 4 mounts x 8 combos!
         const expSecBg = hostDark ? 'rgb(23, 23, 23)' : 'rgb(255, 255, 255)';
         const expSecDanger = hostDark ? 'rgb(255, 101, 104)' : 'rgb(228, 0, 20)';
+        const expSecFgDanger = hostDark ? 'rgb(69, 10, 10)' : 'rgb(255, 255, 255)';
         const expSecSidebar = hostDark ? 'rgb(23, 23, 23)' : 'rgb(250, 250, 250)';
         const expSecLd = hostDark ? 'rgb(222, 233, 244)' : 'rgb(11, 22, 33)';
         for (const [mName, sec] of [
@@ -927,6 +958,8 @@ test('Gate 23.3: Real Blink CSS engine verifies v1.4.296-v1.4.299 surfaces acros
         ]) {
           assert.equal(sec.bg, expSecBg, `[${tag} @ ${mName}] security chrome bg must stay strictly host-native`);
           assert.equal(sec.danger, expSecDanger, `[${tag} @ ${mName}] security chrome .text-destructive must stay strictly host-native (ZERO --op-danger leak!)`);
+          assert.equal(sec.bgDanger, expSecDanger, `[${tag} @ ${mName}] security chrome .bg-destructive must stay strictly host-native`);
+          assert.equal(sec.fgDanger, expSecFgDanger, `[${tag} @ ${mName}] security chrome .text-destructive-foreground must stay strictly host-native`);
           assert.equal(sec.sidebar, expSecSidebar, `[${tag} @ ${mName}] security chrome .bg-sidebar must stay strictly host-native`);
           assert.equal(sec.ld, expSecLd, `[${tag} @ ${mName}] security chrome LightningCSS polarity must stay strictly host-native`);
         }
@@ -1032,6 +1065,74 @@ test('Gate 23.4: Floating workspace terrain/bridge isolation (#57500) & manifest
   assert.equal(floatModalExclOpen.length, 1, 'Open [data-floating-terminal-panel] must emit 1 modal exclusion');
   assert.equal(tOpen.floors.filter((f) => f.role === 'composer').length, 1, 'Open floating panel composer must not hijack main workspace composer ledges');
   assert.equal(tOpen.floors.find((f) => f.id === 'floor:tab-bar')?.y1, 36, 'Open floating panel strip must not hijack main floor:tab-bar');
+
+  // 5. Phase 1B P2-1 negative regressions: 0x0 <style>-only node, visibility:hidden / opacity:0 overlays, and full-viewport overlays must NEVER shadow real PetOverlay or emit full-viewport exclusions!
+  const decoys = createDomTree(1600, 1000);
+  const zeroStyleOverlay = decoys.mkEl('div', makeRect(0, 0, 0, 0), { id: 'empty-hidden-overlay', 'aria-hidden': 'true' }, 'pointer-events-none fixed z-40');
+  zeroStyleOverlay.appendChild(decoys.mkEl('style'));
+
+  const hiddenOverlay = decoys.mkEl('div', makeRect(1420, 860, 72, 72), { id: 'vis-hidden-pet', 'aria-hidden': 'true' }, 'pointer-events-none fixed z-40');
+  hiddenOverlay.style.visibility = 'hidden';
+  hiddenOverlay.appendChild(decoys.mkEl('canvas', makeRect(1420, 860, 72, 72)));
+
+  const opacityZeroOverlay = decoys.mkEl('div', makeRect(1430, 860, 72, 72), { id: 'opacity-zero-pet', 'aria-hidden': 'true' }, 'pointer-events-none fixed z-40');
+  opacityZeroOverlay.style.opacity = '0';
+  opacityZeroOverlay.appendChild(decoys.mkEl('div', makeRect(1430, 860, 72, 72), { style: 'background-image: url(blob:pet-sheet);' }));
+
+  const fullVpStyleOverlay = decoys.mkEl('div', makeRect(0, 0, 1600, 1000), { id: 'full-vp-style-overlay', 'aria-hidden': 'true' }, 'pointer-events-none fixed z-40 inset-0');
+  fullVpStyleOverlay.appendChild(decoys.mkEl('style'));
+
+  const fullVpCanvasOverlay = decoys.mkEl('div', makeRect(0, 0, 1600, 1000), { id: 'full-vp-canvas-overlay', 'aria-hidden': 'true' }, 'pointer-events-none fixed z-40 inset-0');
+  fullVpCanvasOverlay.appendChild(decoys.mkEl('canvas', makeRect(0, 0, 1600, 1000)));
+
+  decoys.body.appendChild(zeroStyleOverlay);
+  decoys.body.appendChild(hiddenOverlay);
+  decoys.body.appendChild(opacityZeroOverlay);
+  decoys.body.appendChild(fullVpStyleOverlay);
+  decoys.body.appendChild(fullVpCanvasOverlay);
+
+  // Without a real bounded visible PetOverlay, ALL 5 decoys must be ignored!
+  assert.equal(mascotDockMod.findOrcaPetOverlay(decoys.doc), null, 'P2-1: 0x0, hidden, opacity:0, and full-viewport overlays must NEVER be detected as PetOverlay');
+  const tDecoyOnly = terrainMod.extractOrcaTerrain(decoys.doc, { width: 1600, height: 1000, dpr: 1 });
+  assert.equal(tDecoyOnly.exclusions.filter((e) => e.kind === 'modal').length, 0, 'P2-1: 0x0, hidden, opacity:0, and full-viewport overlays must emit 0 modal exclusions');
+
+  // Adding a real bounded visible PetOverlay AFTER all 5 decoys must still resolve the real PetOverlay (never shadowed by decoys!)
+  const realPetAfterDecoys = decoys.mkEl('div', makeRect(1480, 880, 72, 72), { id: 'real-pet', 'aria-hidden': 'true' }, 'pointer-events-none fixed z-40');
+  realPetAfterDecoys.appendChild(decoys.mkEl('div', makeRect(1480, 880, 72, 72), { style: 'background-image: url(blob:real-pet);' }));
+  decoys.body.appendChild(realPetAfterDecoys);
+  assert.equal(mascotDockMod.findOrcaPetOverlay(decoys.doc), realPetAfterDecoys, 'P2-1: decoys before real PetOverlay must NOT shadow real PetOverlay');
+  const tDecoyPlusReal = terrainMod.extractOrcaTerrain(decoys.doc, { width: 1600, height: 1000, dpr: 1 });
+  const realPetExcls = tDecoyPlusReal.exclusions.filter((e) => e.kind === 'modal');
+  assert.equal(realPetExcls.length, 1, 'P2-1: only the single bounded visible PetOverlay should emit a modal exclusion');
+  assert.equal(realPetExcls[0].rect.width, 72);
+
+  // 6. Phase 1B P2-4 regression: when main tabBarEl is null (e.g. Settings/empty workspace) & leftSidebarCollapsed is true,
+  //    tabs inside a closed inert floating workspace near the top must NEVER leak into terrain.tabPortals or terrain.portals!
+  const noTabEnv = createDomTree(1600, 1000);
+  const noTabRoot = noTabEnv.mkEl('div', makeRect(0, 0, 1600, 1000), { id: 'root' });
+  const closedTopFloat = noTabEnv.mkEl('div', makeRect(200, 16, 800, 500), {
+    'data-floating-terminal-panel': '',
+    'aria-hidden': 'true',
+    inert: '',
+  });
+  const closedFloatStrip = noTabEnv.mkEl('div', makeRect(200, 16, 800, 36), {
+    'data-tab-group-strip-id': 'grp-float-top',
+    'data-worktree-id': '__floating_terminal__',
+  });
+  const secretFloatTab = noTabEnv.mkEl('div', makeRect(210, 20, 160, 28), {
+    'data-testid': 'sortable-tab',
+    'data-tab-id': 'floating-tab-secret',
+  });
+  secretFloatTab.textContent = 'Floating Secret';
+  closedFloatStrip.appendChild(secretFloatTab);
+  closedTopFloat.appendChild(closedFloatStrip);
+  noTabRoot.appendChild(closedTopFloat);
+  noTabEnv.body.appendChild(noTabRoot);
+
+  const tNoMainTabBar = terrainMod.extractOrcaTerrain(noTabEnv.doc, { width: 1600, height: 1000, dpr: 1 });
+  assert.equal(tNoMainTabBar.tabPortals.length, 0, 'P2-4: closed/inert floating tabs must NEVER leak into terrain.tabPortals when tabBarEl is null');
+  assert.equal(tNoMainTabBar.portals.has('floating-tab-secret'), false, 'P2-4: closed/inert floating tabs must NEVER leak into terrain.portals');
+  assert.notEqual(tNoMainTabBar.defaultPortal?.projectKey, 'floating-tab-secret', 'P2-4: closed/inert floating tab must NEVER become defaultPortal');
 });
 
 test('Gate 23.5: Bridge, Store & Model/Species parity for v1.4.296-v1.4.299 (update_steps, Pi keepalive, WSL multi-repo folders, Idle workers, ACP titles)', () => {
@@ -1180,7 +1281,10 @@ test('Gate 23.6: Settings UI tab guard covers all v1.4.296-v1.4.299 EN/ZH tabs (
       'Plugins', '插件',
       'Mobile Emulator', '手机模拟器',
       'macOS Permissions', 'macOS 权限',
-      'Dev Tools', '开发工具',
+      'Dev Tools', 'Dev ToolsDev', '开发工具', '开发工具开发', '开发工具Dev',
+      'MCP', 'MCP servers', 'MCP 服务器',
+      'SSH', 'SSH Hosts', 'SSH 主机',
+      'Workspace Cleanup', 'Workspace Cleanup 3/10', '工作区清理', '工作区清理 3/10',
       'Scripts (WSL)', '脚本（远程主机）',
     ];
     for (const tabLabel of nonAppearanceTabs) {

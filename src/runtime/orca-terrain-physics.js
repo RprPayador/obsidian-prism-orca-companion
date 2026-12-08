@@ -1106,6 +1106,7 @@
     const tabs = safeQsa(tabContainer, TAB_ITEM_SEL);
     for (let i = 0; i < tabs.length; i += 1) {
       const tab = tabs[i];
+      if (isInsideFloatingPanel(tab) || isInertOrHiddenFloating(tab)) continue;
       // v1.4.294 puts data-worktree-id on the tab-strip & tab-body containers themselves; never treat a container as a tab item
       if (
         tab === tabBarEl ||
@@ -1166,14 +1167,50 @@
       }
     }
 
-    // Built-in Orca PetOverlay exclusion (avoid colliding with Orca's native pet if user enabled both — supports DetectedSpriteFrame <canvas>, <img>, <svg>, and manifest SpriteFrame background-image div)
+    // Built-in Orca PetOverlay exclusion (avoid colliding with Orca's native pet if user enabled both — supports DetectedSpriteFrame <canvas>, <img>, <svg>, and manifest SpriteFrame background-image div; skips hidden/0x0/full-viewport overlays)
+    const petWin = doc?.defaultView || (typeof window !== 'undefined' ? window : null);
+    const isPetElHidden = (node) => {
+      if (!node) return true;
+      try {
+        const inline = node.style;
+        if (inline) {
+          if (inline.display === 'none' || inline.visibility === 'hidden') return true;
+          const iop = parseFloat(inline.opacity);
+          if (isFin(iop) && iop <= 0.05) return true;
+        }
+        if (petWin && isFn(petWin.getComputedStyle)) {
+          const cs = petWin.getComputedStyle(node);
+          if (cs) {
+            if (cs.display === 'none' || cs.visibility === 'hidden') return true;
+            const cop = parseFloat(cs.opacity);
+            if (isFin(cop) && cop <= 0.05) return true;
+          }
+        }
+      } catch {}
+      return false;
+    };
     for (const el of safeQsa(doc, 'div[aria-hidden="true"].fixed.z-40.pointer-events-none')) {
       if (!el || el.id === 'orca-prism-mascot-host' || el.id === 'orca-prism-bg-root') continue;
-      if (safeQs(el, 'canvas, img, svg, [style*="background-image"], style')) {
-        const r = readRect(el, vw, vh);
-        if (r && r.width >= 16 && r.height >= 16) {
-          exclusions.push({ kind: 'modal', rect: { x: r.left, y: r.top, width: r.width, height: r.height } });
+      if (isPetElHidden(el)) continue;
+      const r = readRect(el, vw, vh);
+      if (!r || r.width < 16 || r.height < 16 || r.width > vw * 0.45 || r.height > vh * 0.45) continue;
+      const visualChildren = safeQsa(el, 'canvas, img, svg, [style*="background-image"]');
+      let hasVisibleVisualChild = false;
+      for (const ch of visualChildren) {
+        if (!ch || isPetElHidden(ch)) continue;
+        if (isFn(ch.getBoundingClientRect)) {
+          const cr = readRect(ch, vw, vh);
+          if (cr && cr.width > 0 && cr.height > 0) {
+            hasVisibleVisualChild = true;
+            break;
+          }
+        } else {
+          hasVisibleVisualChild = true;
+          break;
         }
+      }
+      if (hasVisibleVisualChild) {
+        exclusions.push({ kind: 'modal', rect: { x: r.left, y: r.top, width: r.width, height: r.height } });
       }
     }
 

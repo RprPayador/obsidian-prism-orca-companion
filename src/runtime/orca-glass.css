@@ -535,7 +535,7 @@ html[data-orca-prism="1"][data-orca-prism-theme="crystal-light"] body > :is([rol
   --callout-important: #7C3AED;
   --agent-question: #C2410C;
   --agent-question-text: #9A3412;
-  --agent-working-text: #B45309;
+  --agent-working-text: #92400E;
   --ai-action-accent: #6D28D9;
   --annotation-highlight: #D97706;
   --activity-bell-dot: #2563EB;
@@ -761,7 +761,7 @@ html[data-orca-prism="1"] #root {
 html[data-orca-prism="1"] .native-chat-pane-shell,
 html[data-orca-prism="1"] .native-chat-pane-shell.bg-chat-canvas,
 html[data-orca-prism="1"] [data-terminal-chat-pane] .native-chat-pane-shell,
-html[data-orca-prism="1"] [data-native-chat-root] .bg-chat-canvas:not(.native-chat-question-card-surface):not([data-worker-dock-pill]):not([data-native-chat-worker-dock] *),
+html[data-orca-prism="1"] [data-native-chat-root] .bg-chat-canvas:not(.native-chat-question-card-surface):not([data-worker-dock-pill]):not([data-native-chat-worker-dock] *):where(:not([data-worker-dock-chip]):not([data-worker-dock-panel])),
 html[data-orca-prism="1"] [data-native-chat-root] .bg-chat-pane,
 html[data-orca-prism="1"] [data-native-chat-root] [data-composer-field] {
   background-color: transparent !important;
@@ -1066,11 +1066,14 @@ html[data-orca-prism="1"] [data-native-chat-root] .native-chat-question-card-sur
   text-shadow: none;
 }
 
-/* Orca v1.4.296-v1.4.299 (#59397) worker dock pill & floating roster sit above the scrolling transcript:
- * keep strictly opaque (--op-modal-solid) so transcript lines never bleed through in any theme or host mode. */
+/* Orca v1.4.296-v1.4.299 (#59397) worker dock chip & floating roster sit above the scrolling transcript:
+ * keep backing surfaces strictly opaque (--op-modal-solid) so transcript lines never bleed through,
+ * while preserving native hover:bg-accent and expanded bg-accent feedback on <button data-worker-dock-pill>. */
 html[data-orca-prism="1"] [data-native-chat-root] :is(
-  [data-worker-dock-pill],
-  [data-native-chat-worker-dock] .bg-chat-canvas
+  [data-worker-dock-chip],
+  [data-worker-dock-panel],
+  [data-native-chat-worker-dock] .bg-chat-canvas:not([data-worker-dock-pill]),
+  [data-worker-dock-pill].bg-chat-canvas:not(:hover):not([aria-expanded="true"]):not(.bg-accent)
 ):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
   background-color: var(--op-modal-solid) !important;
   background-image: none !important;
@@ -1469,6 +1472,10 @@ html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca
 
 html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .bg-destructive:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
   background-color: var(--op-danger);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .text-destructive-foreground:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: #FFFFFF;
 }
 
 html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .dark\:text-agent-question:not(.plugin-security-chrome):not(.plugin-security-chrome *) {

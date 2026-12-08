@@ -37,7 +37,7 @@
 ## Highlights
 
 - **Native HiDPI WebGL2 Flowing Code & Prism Aurora** — Driven by an isolated `OffscreenCanvas` worker (`src/runtime/ripple-worker.js`, with automatic main-thread fallback), rendering flowing alphanumeric code fields and a gentle horizon prism aurora with **zero `backdrop-filter` GPU tax**.
-- **4 Curated Optical Themes + Auto** — Switch live between `obsidian-dark`, `crystal-light`, `warm-dark`, `alabaster-light`, and `auto` (system-synced), tuned for high-contrast readability and full dual-version support across Orca `v1.4.287 – v1.4.294` (including rounded pill tabs, auto-hide rail, and multi-repo sidebars).
+- **4 Curated Optical Themes + Auto** — Switch live between `obsidian-dark`, `crystal-light`, `warm-dark`, `alabaster-light`, and `auto` (system-synced), tuned for high-contrast readability and full dual-version support across Orca `v1.4.287 – v1.4.299` (including rounded pill tabs, auto-hide rail, floating workspaces, and multi-repo sidebars).
 - **Adaptive Zero-Waste Performance** — Includes `balanced`, `eco`, and `quality` profiles, scroll-wheel instant freeze, typing-yield throttling, automatic **0 FPS** sleep on window blur/minimize, and hidden-window VRAM release.
 - **Autonomous 5-Mascot Pixel Ecosystem** — Live-bound to active Orca AI sessions with **12 mainstream model-family micro-crystal insignia**, crystal-emitted falling-sand trails, privacy-redacted comic bubbles, drag/toss 4-tier stacking, zero-teleport passing, 10 social encounters, and 2-branch 3-line worker hover tethers.
 - **Native-Feel Controls & Zero-Autostart Lifecycle** — Embeds directly into Orca's **Settings → Appearance** page and bottom status bar (`△ 棱镜`), starts automatically with Orca via a pure Node.js `.lnk` launcher (`conhost.exe --headless`), exits the moment Orca closes, and rolls back byte-for-byte on uninstall.
@@ -260,7 +260,7 @@ src/runtime/    WebGL2 background host, glass CSS, model insignia, terrain physi
 src/utils/      Symlink-safe atomic file I/O helpers
 vendor/         Upstream WebGL2 flowing code engine & faithful 32px pixel mascot rigs
 scripts/        Offline mascot HTML inspector builder, compatibility probe & visual harnesses
-test/gates/     Complete 148-test automated verification suite
+test/gates/     Complete 154-test automated verification suite
 docs/media/     Visual showcase GIFs, animated pixel mascots & theme/UI screenshots
 ```
 

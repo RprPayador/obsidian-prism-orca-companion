@@ -37,7 +37,7 @@
 ## 核心亮点
 
 - **原生高清 WebGL2 流动代码场与地平线棱镜极光** — 由独立 `OffscreenCanvas` Worker（`src/runtime/ripple-worker.js`，支持自动回退主线程）渲染流动字符波场与柔和折射极光，**零 `backdrop-filter` 显卡性能税**。
-- **4 套光学主题 + 跟随系统（Auto）** — 内置 `obsidian-dark`、`crystal-light`、`warm-dark`、`alabaster-light` 与 `auto`，兼顾深浅双色高对比度可读性，完整适配 Orca `v1.4.287 – v1.4.294`（含圆角胶囊标签页、自动隐藏侧栏与多仓视图）。
+- **4 套光学主题 + 跟随系统（Auto）** — 内置 `obsidian-dark`、`crystal-light`、`warm-dark`、`alabaster-light` 与 `auto`，兼顾深浅双色高对比度可读性，完整适配 Orca `v1.4.287 – v1.4.299`（含圆角胶囊标签页、自动隐藏侧栏、浮动工作区与多仓视图）。
 - **自适应零浪费性能调度** — 提供 `balanced` / `eco` / `quality` 三档性能模式，支持滚轮滚动瞬时冻结、打字输入法让步、窗口失焦或最小化自动 **0 FPS** 休眠及隐藏释放显存。
 - **五物种像素桌宠自治生态舞台** — 与 Orca 活跃 AI 会话实时联动，内置 **12 大主流模型家族微晶徽记**、微晶落沙尾迹、隐私脱敏漫画气泡、四层拖拽抛投叠叠乐、零瞬移错身通行、10 种同伴社交互动与双分支三线悬浮牵引。
 - **原生控制体验与零自启随行架构** — 直接融入 Orca **设置 → 外观** 与底部状态栏（`△ 棱镜`），仅经由纯 Node.js `.lnk` 快捷方式启动器（`conhost.exe --headless`）随 Orca 自动启停，卸载按字节精确回滚。
@@ -260,7 +260,7 @@ src/runtime/    WebGL2 流动代码宿主、通透玻璃样式、模型微晶、
 src/utils/      拒绝符号链接的安全原子文件读写工具
 vendor/         上游 WebGL2 流动代码引擎与高保真 32px 像素桌宠骨骼资源
 scripts/        离线桌宠检视台构建脚本、兼容性探测与视觉验证工具
-test/gates/     完整的 148 项自动化验证测试套件
+test/gates/     完整的 154 项自动化验证测试套件
 docs/media/     动态演示 GIF、五物种像素桌宠动图与深浅主题 / 原生 UI 实机截图
 ```
 

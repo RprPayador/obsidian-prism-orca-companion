@@ -170,16 +170,86 @@
     return 'idle';
   }
 
+  const PET_VISUAL_CHILD_SEL = 'canvas, img, svg, [style*="background-image"]';
+
+  function isElementHiddenForPetOverlay(el, win) {
+    if (!el) return true;
+    try {
+      const inline = el.style;
+      if (inline) {
+        if (inline.display === 'none' || inline.visibility === 'hidden') return true;
+        const iop = parseFloat(inline.opacity);
+        if (Number.isFinite(iop) && iop <= 0.05) return true;
+      }
+      if (win && isFn(win.getComputedStyle)) {
+        const cs = win.getComputedStyle(el);
+        if (cs) {
+          if (cs.display === 'none' || cs.visibility === 'hidden') return true;
+          const cop = parseFloat(cs.opacity);
+          if (Number.isFinite(cop) && cop <= 0.05) return true;
+        }
+      }
+    } catch {}
+    return false;
+  }
+
+  function hasBoundedPetRect(el, vw, vh) {
+    if (!el || !isFn(el.getBoundingClientRect)) return false;
+    try {
+      const r = el.getBoundingClientRect();
+      if (!r || !Number.isFinite(r.width) || !Number.isFinite(r.height)) return false;
+      return r.width >= 16 && r.height >= 16 && r.width <= vw * 0.45 && r.height <= vh * 0.45;
+    } catch {
+      return false;
+    }
+  }
+
+  function hasVisiblePetVisualChild(el, win) {
+    if (!el) return false;
+    let children = [];
+    try {
+      if (isFn(el.querySelectorAll)) {
+        children = Array.from(el.querySelectorAll(PET_VISUAL_CHILD_SEL) || []);
+      } else if (isFn(el.querySelector)) {
+        const first = el.querySelector(PET_VISUAL_CHILD_SEL);
+        if (first) children = [first];
+      }
+    } catch {}
+    for (const ch of children) {
+      if (!ch || isElementHiddenForPetOverlay(ch, win)) continue;
+      if (isFn(ch.getBoundingClientRect)) {
+        try {
+          const cr = ch.getBoundingClientRect();
+          if (cr && Number.isFinite(cr.width) && Number.isFinite(cr.height) && cr.width > 0 && cr.height > 0) {
+            return true;
+          }
+        } catch {}
+      } else {
+        return true;
+      }
+    }
+    return false;
+  }
+
   // Detect real Orca v1.4.287-v1.4.299 PetOverlay (<div aria-hidden="true" class="pointer-events-none fixed z-40"> containing SpriteFrame background-image div, DetectedSpriteFrame canvas, img, or svg) (P2-2)
   function findOrcaPetOverlay(doc) {
     if (!doc || !isFn(doc.querySelectorAll)) return null;
+    const win = doc.defaultView || (typeof window !== 'undefined' ? window : null);
+    const vw = Number(win?.innerWidth || doc?.documentElement?.clientWidth || 1600) || 1600;
+    const vh = Number(win?.innerHeight || doc?.documentElement?.clientHeight || 1000) || 1000;
     const explicit = doc.querySelector('[data-orca-pet-overlay], .orca-pet-overlay, [data-pet-overlay]');
-    if (explicit) return explicit;
+    if (explicit && !isElementHiddenForPetOverlay(explicit, win)) {
+      if (!isFn(explicit.getBoundingClientRect) || hasBoundedPetRect(explicit, vw, vh)) {
+        return explicit;
+      }
+    }
     try {
       const candidates = doc.querySelectorAll('div[aria-hidden="true"].fixed.z-40.pointer-events-none');
       for (const el of candidates) {
         if (!el || el.id === HOST_ID || el.id === 'orca-prism-bg-root') continue;
-        if (el.querySelector && el.querySelector('canvas, img, svg, [style*="background-image"], style')) return el;
+        if (isElementHiddenForPetOverlay(el, win)) continue;
+        if (!hasBoundedPetRect(el, vw, vh)) continue;
+        if (hasVisiblePetVisualChild(el, win)) return el;
       }
     } catch {}
     return null;
@@ -426,7 +496,15 @@
         const petOverlay = findOrcaPetOverlay(doc);
         if (petOverlay && isFn(petOverlay.getBoundingClientRect)) {
           const pr = petOverlay.getBoundingClientRect();
-          if (pr && pr.width > 10 && pr.height > 10 && pr.right > vw - 260 && pr.bottom > vh - 140) {
+          if (
+            pr &&
+            pr.width >= 16 &&
+            pr.height >= 16 &&
+            pr.width <= vw * 0.45 &&
+            pr.height <= vh * 0.45 &&
+            pr.right > vw - 260 &&
+            pr.bottom > vh - 140
+          ) {
             rightOffset = M.max(rightOffset, M.round(vw - pr.left + 12));
           }
         }
