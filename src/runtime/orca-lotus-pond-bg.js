@@ -493,7 +493,7 @@
 
   // Generate POT 1024x1024 2-channel BSOD display text atlas:
   //   R = crisp sparse display BSOD glyphs (3.5-4.0x larger than deep binary!)
-  //   G = wide soft optical anti-clash exclusion zone halo (ducks deep binary to 14% strictly beneath BSOD zones!)
+  //   G = wide soft optical anti-clash exclusion zone halo (ducks deep binary to 1.5% strictly beneath BSOD zones!)
   // Pass opts.packed2Channel = false to render a transparent-background tinted glyph canvas for Canvas2D fallback.
   function createMonospaceTextAtlas(doc, size = 1024, fillColor = '#FFFFFF', strokeColor = 'rgba(255, 255, 255, 0.72)', opts = {}) {
     const packed2Channel = opts.packed2Channel !== false;
@@ -507,8 +507,8 @@
     const fontPx = max(16, round(30 * scale));
     const charW = fontPx * 0.604;
 
-    const paintGlyphs = (ctx, fill, stroke) => {
-      ctx.clearRect(0, 0, size, size);
+    const paintGlyphs = (ctx, fill, stroke, clearFirst = false) => {
+      if (clearFirst) ctx.clearRect(0, 0, size, size);
       ctx.font = `500 ${fontPx}px "Courier New", Courier, Consolas, "Cascadia Mono", monospace`;
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'left';
@@ -580,7 +580,7 @@
       isFn(rCtx.getImageData) && isFn(gCtx.getImageData) &&
       isFn(outCtx.createImageData) && isFn(outCtx.putImageData)
     ) {
-      paintGlyphs(rCtx, '#FFFFFF', 'rgba(255, 255, 255, 0.72)');
+      paintGlyphs(rCtx, '#FFFFFF', 'rgba(255, 255, 255, 0.72)', true);
       paintExclusionHalo(gCtx, '#FFFFFF');
       const rPx = rCtx.getImageData(0, 0, size, size).data;
       const gPx = gCtx.getImageData(0, 0, size, size).data;

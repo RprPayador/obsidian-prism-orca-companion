@@ -769,6 +769,47 @@ test('Gate 21.4: Real headless Edge rendering (WebGL + Canvas2D fallback), dynam
         bsodAtlas.width = 0;
         bsodAtlas.height = 0;
 
+        // 3.1 Stage 5D regression: Canvas2D packed2Channel=false MUST preserve haloFillCss anti-clash cushion beneath glyphs
+        const bsod2dHalo = window.__orcaPrismLotusPondBg.createBsodTextAtlas(
+          document,
+          1024,
+          'rgba(218, 238, 255, 0.94)',
+          'rgba(170, 210, 255, 0.62)',
+          { packed2Channel: false, haloFillCss: 'rgba(8, 29, 126, 0.94)' }
+        );
+        const bsod2dPlain = window.__orcaPrismLotusPondBg.createBsodTextAtlas(
+          document,
+          1024,
+          'rgba(218, 238, 255, 0.94)',
+          'rgba(170, 210, 255, 0.62)',
+          { packed2Channel: false }
+        );
+        const hdHalo = bsod2dHalo.getContext('2d').getImageData(0, 0, 1024, 1024).data;
+        const hdPlain = bsod2dPlain.getContext('2d').getImageData(0, 0, 1024, 1024).data;
+        let c2dDiffPx = 0, c2dHaloOnlyPx = 0, c2dGlyphPx = 0, c2dHaloBluePx = 0;
+        for (let i = 0; i < hdHalo.length; i += 4) {
+          const aH = hdHalo[i + 3];
+          const aP = hdPlain[i + 3];
+          if (aH !== aP || hdHalo[i] !== hdPlain[i] || hdHalo[i + 1] !== hdPlain[i + 1] || hdHalo[i + 2] !== hdPlain[i + 2]) {
+            c2dDiffPx += 1;
+          }
+          if (aH > 20 && aP === 0) {
+            c2dHaloOnlyPx += 1;
+            if (hdHalo[i + 2] > hdHalo[i] + 40) c2dHaloBluePx += 1;
+          }
+          if (aP > 120 && hdHalo[i] > 140) c2dGlyphPx += 1;
+        }
+        const bsod2dHaloCheck = {
+          diffPixels: c2dDiffPx,
+          haloOnlyPixels: c2dHaloOnlyPx,
+          haloBlueCushionPixels: c2dHaloBluePx,
+          glyphPixels: c2dGlyphPx,
+        };
+        bsod2dHalo.width = 0;
+        bsod2dHalo.height = 0;
+        bsod2dPlain.width = 0;
+        bsod2dPlain.height = 0;
+
         // 3a. Verify 3-channel POT binary bitstream bus atlas (R glyphs, G rails, flat B per-lane phase + >=4px boundary gutter)
         const binAtlas = window.__orcaPrismLotusPondBg.createBinaryBusAtlas(document, 1024);
         const bctx = binAtlas.getContext('2d');
@@ -877,6 +918,7 @@ test('Gate 21.4: Real headless Edge rendering (WebGL + Canvas2D fallback), dynam
           afterPopLotus,
           afterOff,
           bsodAtlasCheck,
+          bsod2dHaloCheck,
           binaryAtlasCheck,
           webgl1Check,
           c2dMode,
@@ -951,6 +993,12 @@ test('Gate 21.4: Real headless Edge rendering (WebGL + Canvas2D fallback), dynam
     assert.ok(r.bsodAtlasCheck.rLit > 600, `BSOD atlas R channel must render crisp display glyphs, got ${r.bsodAtlasCheck.rLit}`);
     assert.ok(r.bsodAtlasCheck.gLit > r.bsodAtlasCheck.rLit * 2, `BSOD atlas G channel must encode wide soft exclusion halo (G=${r.bsodAtlasCheck.gLit} vs R=${r.bsodAtlasCheck.rLit})`);
     assert.ok(r.bsodAtlasCheck.openWaterRatio >= 0.55, `Sparse BSOD layout must preserve >=55% open breathing water, got ${r.bsodAtlasCheck.openWaterRatio}`);
+
+    // Stage 5D (P2-1): Canvas2D non-packed BSOD atlas MUST preserve haloFillCss anti-clash cushion surrounding glyphs
+    assert.ok(r.bsod2dHaloCheck.diffPixels > 100000, `Canvas2D haloFillCss must materially differ from no-halo atlas, got diffPixels=${r.bsod2dHaloCheck.diffPixels}`);
+    assert.ok(r.bsod2dHaloCheck.haloOnlyPixels > 50000, `Canvas2D haloFillCss must preserve >50k surrounding anti-clash cushion pixels (never wiped by paintGlyphs), got ${r.bsod2dHaloCheck.haloOnlyPixels}`);
+    assert.ok(r.bsod2dHaloCheck.haloBlueCushionPixels > 50000, `Canvas2D halo cushion pixels must carry haloFillCss pool tint, got ${r.bsod2dHaloCheck.haloBlueCushionPixels}`);
+    assert.ok(r.bsod2dHaloCheck.glyphPixels > 8000, `Canvas2D BSOD glyphs must remain crisp on top of preserved halo, got ${r.bsod2dHaloCheck.glyphPixels}`);
 
     // Stage 4/5: 3-channel POT binary bus atlas + WebGL1 GLSL ES 1.00 + Canvas2D Stage 5 motif parity
     assert.equal(r.binaryAtlasCheck.width, 1024);
