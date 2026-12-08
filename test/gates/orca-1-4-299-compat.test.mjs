@@ -798,9 +798,11 @@ test('Gate 23.3: Real Blink CSS engine verifies v1.4.296-v1.4.299 surfaces acros
   let cdp = null;
   try {
     let wsUrl = null;
-    for (let i = 0; i < 50; i += 1) {
+    for (let i = 0; i < 60; i += 1) {
       try {
-        const res = await fetch(`http://127.0.0.1:${cdpPort}/json/list`);
+        const res = await fetch(`http://127.0.0.1:${cdpPort}/json/list`, {
+          signal: AbortSignal.timeout(1500),
+        });
         const list = await res.json();
         const page = list.find((item) => item.type === 'page' && item.webSocketDebuggerUrl);
         if (page) { wsUrl = page.webSocketDebuggerUrl; break; }
@@ -812,7 +814,19 @@ test('Gate 23.3: Real Blink CSS engine verifies v1.4.296-v1.4.299 surfaces acros
     cdp = await orcaCdp.CdpSession.connect(wsUrl);
     await cdp.send('Page.enable');
     await cdp.send('Page.navigate', { url: `http://127.0.0.1:${httpPort}/` });
-    await sleep(250);
+    let domReady = false;
+    for (let i = 0; i < 40; i += 1) {
+      const readyRes = await cdp.send('Runtime.evaluate', {
+        returnByValue: true,
+        expression: `document.readyState === 'complete' && Boolean(document.getElementById('left-titlebar-tinted') && document.getElementById('probe-tooltip-token') && document.getElementById('sec-dialog-bg-danger'))`,
+      }).catch(() => null);
+      if (readyRes && !readyRes.exceptionDetails && readyRes.result?.value === true) {
+        domReady = true;
+        break;
+      }
+      await sleep(100);
+    }
+    assert.equal(domReady, true, 'Gate 23.3 DOM harness failed to load in time');
 
     const themeVarsById = Object.fromEntries(ALL_THEMES.map((id) => [id, extractThemeBlockVars(glassCss, id)]));
 
@@ -886,7 +900,13 @@ test('Gate 23.3: Real Blink CSS engine verifies v1.4.296-v1.4.299 surfaces acros
             };
           })()`,
         });
+        assert.equal(
+          evalRes.exceptionDetails,
+          undefined,
+          `[${tag}] Runtime.evaluate threw: ${evalRes.exceptionDetails?.exception?.description || evalRes.exceptionDetails?.text || 'unknown error'}`
+        );
         const r = evalRes.result.value;
+        assert.ok(r && typeof r === 'object', `[${tag}] Runtime.evaluate must return a computed-style snapshot object`);
         const tv = themeVarsById[theme];
         const baseBg = parseCssColor(tv['--op-base-bg']);
 
