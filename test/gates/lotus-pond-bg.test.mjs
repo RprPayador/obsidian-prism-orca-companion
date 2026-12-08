@@ -408,18 +408,22 @@ test('Gate 21.2: Security, performance, privacy & 5/5 frozen-file SHA-256 redlin
   }
   assert.ok(/textAtlasCanvas\.width\s*=\s*0;\s*textAtlasCanvas\.height\s*=\s*0;/.test(lotusSrc), 'dispose() must zero out textAtlasCanvas dimensions before nulling');
   assert.ok(/binaryAtlasCanvas\.width\s*=\s*0;\s*binaryAtlasCanvas\.height\s*=\s*0;/.test(lotusSrc), 'dispose() must zero out binaryAtlasCanvas dimensions before nulling');
-  assert.ok(/motifAtlasCanvas\.width\s*=\s*0;\s*motifAtlasCanvas\.height\s*=\s*0;/.test(lotusSrc), 'dispose() must zero out motifAtlasCanvas dimensions before nulling');
   assert.ok(/uniform\s+sampler2D\s+u_binaryTex\s*;/.test(lotusSrc), 'Shader must declare u_binaryTex sampler');
-  assert.ok(/uniform\s+sampler2D\s+u_motifTex\s*;/.test(lotusSrc), 'Shader must declare u_motifTex sampler for studio 3D sprites');
 
-  // Stage 6 (v5): Zero dragonfly/fish artifacts, continuous unbroken binary (no wide moat!), 3D Blender-port CD/lotus/origami boat & stardust
-  assert.equal(/\b(?:evalFishSubmerged|evalDragonfly|u_fish|u_dragonfly|stepDragonfly)\b/.test(lotusSrc), false, 'All legacy dragonfly and fish code must be completely removed');
+  // Stage 7 (v6): Pure Optical Water — 100% zero 3D plastic objects (CD pads, lotus sculptures, paper boat) & zero fish/dragonfly!
+  assert.equal(
+    /\b(?:evalFishSubmerged|evalDragonfly|u_fish|u_dragonfly|stepDragonfly|createMotif3DAtlas|compose3dCdPad|compose3dOrigamiBoat|bakeCdLotusPadToTarget|bakeLotusFlowerToTarget|bakeOrigamiBoatToTarget|u_motifTex|u_cdPads|u_cdMeta|u_boat|u_boatMeta|MAX_CD_PADS)\b/.test(lotusSrc),
+    false,
+    'All legacy fish, dragonfly, and 3D CD/lotus/origami-boat dead code must be completely removed'
+  );
+  assert.equal(typeof lotusPondMod.createMotif3DAtlas, 'undefined', 'createMotif3DAtlas must be removed from exported API');
+  assert.equal(typeof lotusPondMod.MAX_CD_PADS, 'undefined', 'MAX_CD_PADS must be removed from exported API');
+  assert.ok(/float\s+k\s*=\s*11\.4\s*;/.test(fragBlock) && /log\(max\(1\.0,\s*sumExp\)\)\s*\/\s*k/.test(fragBlock), 'voronoiCausticDiff must use numerically stable k=11.4 rounded-pebble log-sum-exp formulation (never collapsed k=15.0)');
+  assert.equal(/const\s+float\s+k\s*=\s*15\.0\s*;/.test(fragBlock), false, 'Collapsed k=15.0 caustic bug must never return');
   assert.ok(/\bbinaryMicroDuck\b/.test(lotusSrc), 'Shader must use subtle hairline micro-duck without carving wide holes in binary rivers');
   assert.ok(/mix\(0\.68,\s*1\.00/.test(lotusSrc), 'Binary liquid current floor must remain continuous (>= 0.68) with zero bald gaps');
-  assert.ok(/\bcreateMotif3DAtlas\b/.test(lotusSrc), 'Engine must bake 3D-projected Blender-grade CD/lotus/origami boat sprites');
-  assert.ok(/\bcompose3dCdPad\b/.test(lotusSrc), 'Shader must composite 3D-projected CD-ROM lily pads');
-  assert.ok(/\bcompose3dOrigamiBoat\b/.test(lotusSrc), 'Shader must composite 3D-projected 15-station folded origami paper boat');
-  assert.ok(/\bevalTwilightStardust\b/.test(lotusSrc), 'Shader must render peripheral twilight stardust pinpoints');
+  assert.ok(/\bcomposeOpticalPetal\b/.test(lotusSrc), 'Shader must render sheer backlit translucent optical petals with zero dark drop shadows');
+  assert.ok(/\bevalWaterStardust\b/.test(lotusSrc), 'Shader must render caustic-coupled water stardust motes');
   // Stage 6C (v5.1): Binary bitstream orientation Jacobian must keep +v pointing top->bottom (Canvas2D y=0 -> WebGL v=0, right-side-up!)
   assert.ok(/vec2\s+dirV\s*=\s*vec2\(\s*dirU\.y\s*,\s*-dirU\.x\s*\)\s*;/.test(fragBlock), 'evalKernelBusLayer must use right-handed canvas-down dirV = vec2(dirU.y, -dirU.x) so binary glyphs are never upside-down');
   assert.equal(/vec2\s+dirV\s*=\s*vec2\(\s*-dirU\.y\s*,\s*dirU\.x\s*\)\s*;/.test(fragBlock), false, 'Inverted dirV = vec2(-dirU.y, dirU.x) would render binary bitstreams upside-down');
@@ -491,7 +495,7 @@ test('Gate 21.3: Bundle integration, 20x code<->lotus-pond zero-leak GL soak, no
   clock.advance(250, 16);
   assert.ok(bg.getStats().drawCalls > drawsBeforeWheel, 'Lotus pond must keep flowing during scroll');
 
-  // Mascot disturbPx & pointerdown near upper-left origami boat trigger ripples & gentle boat wake micro-ripples
+  // Mascot disturbPx & pointerdown trigger interactive ripples cleanly
   const beforeRipples = bg.getStats().lotusStats.totalRipplesSpawned;
   bg.disturbPx(500, 620);
   win.dispatchEvent('pointerdown', { button: 0, clientX: 380, clientY: 260, target: doc.body });
@@ -500,14 +504,17 @@ test('Gate 21.3: Bundle integration, 20x code<->lotus-pond zero-leak GL soak, no
   assert.ok(afterStats.totalRipplesSpawned >= beforeRipples + 2);
   assert.ok(afterStats.mascotRipples >= 1);
   assert.ok(afterStats.clickRipples >= 1);
-  assert.ok(afterStats.boatWakeRipples >= 1, `Disturbed origami paper boat must emit subtle wake micro-ripple, got ${afterStats.boatWakeRipples}`);
 
-  // Stage 5 authentic motifs active; zero dragonfly & zero fish everywhere
+  // Stage 7 (v6): Pure Optical Water — 0 plastic motifs (CD/lotus/boat/fish/dragonfly), sheer petals & stardust active
   assert.equal(afterStats.fishCount, 0, 'Fish silhouettes must be completely removed');
   assert.equal(afterStats.dragonflyActive, false, 'Dragonfly must be completely removed');
-  assert.equal(afterStats.cdPadCount, 3, 'Expected 3 peripheral optical CD-ROM lily pads');
-  assert.equal(afterStats.origamiBoatActive, true, 'Expected lone minimalist origami paper boat');
-  assert.ok(afterStats.stardustCount >= 24, `Expected >= 24 twilight stardust pinpoints, got ${afterStats.stardustCount}`);
+  assert.equal(afterStats.cdPadCount, 0, 'CD-ROM lily pads must be completely removed');
+  assert.equal(afterStats.lotusFlowerCount, 0, '3D lotus sculptures must be completely removed');
+  assert.equal(afterStats.origamiBoatActive, false, 'Origami paper boat must be completely removed');
+  assert.equal(afterStats.hasMotifTex, false, '3D motif texture must be completely removed');
+  assert.equal(afterStats.motifAtlasSize, 0, '3D motif atlas must be completely removed');
+  assert.ok(afterStats.petalCount >= 3 && afterStats.petalCount <= 5, `Expected 3..5 sheer backlit petals, got ${afterStats.petalCount}`);
+  assert.ok(afterStats.stardustCount >= 24, `Expected >= 24 water stardust motes, got ${afterStats.stardustCount}`);
 
   // Hidden releases VRAM to 0x0 and halts rAF
   doc.hidden = true;
@@ -830,40 +837,73 @@ test('Gate 21.4: Real headless Edge rendering (WebGL + Canvas2D fallback), dynam
         bsod2dPlain.width = 0;
         bsod2dPlain.height = 0;
 
-        // 3.2 Stage 6 (v5): Verify studio 3D-projected Blender-grade motif atlas (CD pad, 4-tier 22-petal lotus, 15-station origami boat)
-        const motifAtlas = window.__orcaPrismLotusPondBg.createMotif3DAtlas(document, 'obsidian-dark', 1024);
-        const mctx = motifAtlas.getContext('2d');
-        const inspectQuad = (qx, qy) => {
-          const d = mctx.getImageData(qx, qy, 512, 512).data;
-          let opaque = 0, pinkPx = 0, cyanPx = 0, darkInkPx = 0, lowerReflPx = 0;
-          const lumBins = new Set();
-          for (let y = 0; y < 512; y += 2) {
-            for (let x = 0; x < 512; x += 2) {
-              const i = (y * 512 + x) * 4;
-              const a = d[i + 3];
-              if (a > 20) {
-                opaque += 1;
-                const r8 = d[i], g8 = d[i + 1], b8 = d[i + 2];
-                lumBins.add(Math.floor((r8 * 0.299 + g8 * 0.587 + b8 * 0.114) / 4));
-                if (r8 > 185 && r8 > g8 + 18 && b8 > g8 - 10) pinkPx += 1;
-                if (b8 > r8 + 20 && g8 > 140) cyanPx += 1;
-                if (r8 < 120 && g8 < 120 && b8 < 140 && a > 200) darkInkPx += 1;
-                if (y > 315 && a > 12 && a < 180) lowerReflPx += 1;
-              }
+        // 3.2 Stage 7 (v6): Pebble Caustic Web Visibility Pixel Regression Probe (WebGL2 + Canvas2D, Dark & Light themes!)
+        // Renders identical frame with causticScale=1 vs causticScale=0 and verifies crisp rounded-pebble caustic contrast!
+        const runCausticVisibilityProbe = (prefer2D, themeKey) => {
+          const CW = 480, CH = 300;
+          const cv = document.createElement('canvas');
+          cv.style.cssText = 'position:fixed;left:0;top:0;width:480px;height:300px;pointer-events:none;';
+          document.body.appendChild(cv);
+          const r = window.__orcaPrismLotusPondBg.createLotusPondRenderer(cv, {
+            width: CW, height: CH, dpr: 1, theme: themeKey, prefer2D,
+          });
+          const capture = (causticScale) => {
+            r.draw(1200, { theme: themeKey, perfMode: 'balanced', ambientIntensity: 1, homeGlow: true, causticScale }, true);
+            const rd = document.createElement('canvas');
+            rd.width = CW; rd.height = CH;
+            const rctx = rd.getContext('2d');
+            rctx.drawImage(cv, 0, 0, CW, CH);
+            const d = rctx.getImageData(0, 0, CW, CH).data;
+            rd.width = 0; rd.height = 0;
+            return d;
+          };
+          const pxOn = capture(1.0);
+          const pxOff = capture(0.0);
+          const stats = r.getStats();
+          r.dispose();
+          cv.remove();
+
+          const deltas = [];
+          let sumDelta = 0;
+          let litCount = 0;
+          let totalCount = 0;
+          // Sample central 72% active pond water region (excluding dark/light vignette corners)
+          for (let y = Math.floor(CH * 0.14); y < Math.floor(CH * 0.86); y += 2) {
+            for (let x = Math.floor(CW * 0.14); x < Math.floor(CW * 0.86); x += 2) {
+              const i = (y * CW + x) * 4;
+              const d = Math.abs(pxOn[i] - pxOff[i]) + Math.abs(pxOn[i + 1] - pxOff[i + 1]) + Math.abs(pxOn[i + 2] - pxOff[i + 2]);
+              deltas.push(d);
+              sumDelta += d;
+              if (d >= 16) litCount += 1;
+              totalCount += 1;
             }
           }
-          return { opaque, lumBuckets: lumBins.size, pinkPx, cyanPx, darkInkPx, lowerReflPx };
+          deltas.sort((a, b) => a - b);
+          const p95 = deltas[Math.min(deltas.length - 1, Math.floor(deltas.length * 0.95))] || 0;
+          const p99 = deltas[Math.min(deltas.length - 1, Math.floor(deltas.length * 0.99))] || 0;
+          return {
+            mode: stats.mode,
+            theme: themeKey,
+            meanDeltaRGB: +(sumDelta / Math.max(1, totalCount)).toFixed(2),
+            veinLitRatio: +(litCount / Math.max(1, totalCount)).toFixed(3),
+            p95DeltaRGB: Math.round(p95),
+            p99DeltaRGB: Math.round(p99),
+            cdPadCount: stats.cdPadCount,
+            lotusFlowerCount: stats.lotusFlowerCount,
+            origamiBoatActive: stats.origamiBoatActive,
+            fishCount: stats.fishCount,
+            dragonflyActive: stats.dragonflyActive,
+            hasMotifTex: stats.hasMotifTex,
+          };
         };
-        const motif3dCheck = {
-          width: motifAtlas.width,
-          height: motifAtlas.height,
-          cdPadQ0: inspectQuad(0, 0),
-          heroLotusCdQ1: inspectQuad(512, 0),
-          origamiBoatQ2: inspectQuad(0, 512),
-          cdCompanionQ3: inspectQuad(512, 512),
+        const causticVisibilityCheck = {
+          webglDark: runCausticVisibilityProbe(false, 'obsidian-dark'),
+          webglWarmDark: runCausticVisibilityProbe(false, 'warm-dark'),
+          webglLight: runCausticVisibilityProbe(false, 'crystal-light'),
+          webglAlabaster: runCausticVisibilityProbe(false, 'alabaster-light'),
+          c2dDark: runCausticVisibilityProbe(true, 'obsidian-dark'),
+          c2dLight: runCausticVisibilityProbe(true, 'crystal-light'),
         };
-        motifAtlas.width = 0;
-        motifAtlas.height = 0;
 
         // 3a. Verify continuous edge-to-edge 3-channel POT binary bitstream bus atlas (ALL lanes lit left & right, flat B phase, >=5px gutter, crisp enlarged glyph height!)
         const binLanes = window.__orcaPrismLotusPondBg.BINARY_BUS_LANES || 22;
@@ -1133,7 +1173,7 @@ test('Gate 21.4: Real headless Edge rendering (WebGL + Canvas2D fallback), dynam
           afterOff,
           bsodAtlasCheck,
           bsod2dHaloCheck,
-          motif3dCheck,
+          causticVisibilityCheck,
           binaryAtlasCheck,
           orientationWebGL,
           orientationCanvas2D,
@@ -1144,7 +1184,10 @@ test('Gate 21.4: Real headless Edge rendering (WebGL + Canvas2D fallback), dynam
             fishCount: c2dStats.fishCount,
             dragonflyActive: c2dStats.dragonflyActive,
             cdPadCount: c2dStats.cdPadCount,
+            lotusFlowerCount: c2dStats.lotusFlowerCount,
             origamiBoatActive: c2dStats.origamiBoatActive,
+            hasMotifTex: c2dStats.hasMotifTex,
+            petalCount: c2dStats.petalCount,
             stardustCount: c2dStats.stardustCount,
           },
           c2dHasBinaryTex: c2dStats.hasBinaryTex,
@@ -1219,17 +1262,43 @@ test('Gate 21.4: Real headless Edge rendering (WebGL + Canvas2D fallback), dynam
     assert.ok(r.bsod2dHaloCheck.haloBlueCushionPixels > 12000, `Canvas2D halo cushion pixels must carry haloFillCss pool tint, got ${r.bsod2dHaloCheck.haloBlueCushionPixels}`);
     assert.ok(r.bsod2dHaloCheck.glyphPixels > 12000, `Canvas2D BSOD glyphs must remain crisp on top of preserved hairline halo, got ${r.bsod2dHaloCheck.glyphPixels}`);
 
-    // Stage 6 (v5): Studio 3D-projected Blender-grade motif atlas (CD pad + 4-tier 22-petal lotus + 15-station origami boat)
-    assert.equal(r.motif3dCheck.width, 1024);
-    assert.equal(r.motif3dCheck.height, 1024);
-    assert.ok(r.motif3dCheck.cdPadQ0.opaque > 12000 && r.motif3dCheck.cdPadQ0.lumBuckets >= 24 && r.motif3dCheck.cdPadQ0.cyanPx > 1000,
-      `3D CD-ROM pad Q0 must render multi-tone prismatic disc, got ${JSON.stringify(r.motif3dCheck.cdPadQ0)}`);
-    assert.ok(r.motif3dCheck.heroLotusCdQ1.opaque > 14000 && r.motif3dCheck.heroLotusCdQ1.pinkPx > 1200 && r.motif3dCheck.heroLotusCdQ1.lumBuckets >= 28,
-      `3D Hero CD + 4-tier 22-petal lotus Q1 must render sculpted coral-pink/ivory petals, got ${JSON.stringify(r.motif3dCheck.heroLotusCdQ1)}`);
-    assert.ok(r.motif3dCheck.origamiBoatQ2.opaque > 6000 && r.motif3dCheck.origamiBoatQ2.lumBuckets >= 20 && r.motif3dCheck.origamiBoatQ2.darkInkPx > 150 && r.motif3dCheck.origamiBoatQ2.lowerReflPx > 400,
-      `3D 15-station folded origami boat Q2 must render multi-tone faceted hull, ink creases & water reflection, got ${JSON.stringify(r.motif3dCheck.origamiBoatQ2)}`);
-    assert.ok(r.motif3dCheck.cdCompanionQ3.opaque > 12000 && r.motif3dCheck.cdCompanionQ3.lumBuckets >= 24,
-      `3D Companion CD pad Q3 must render cleanly, got ${JSON.stringify(r.motif3dCheck.cdCompanionQ3)}`);
+    // Stage 7 (v6): Pebble Caustic Web Visibility Pixel Regression Gate (WebGL2 + Canvas2D, Dark & Light!)
+    // Guarantees the single-layer rounded-pebble Voronoi caustic web stays crisp & unmistakably visible across ALL themes!
+    const cv = r.causticVisibilityCheck;
+    for (const [label, probe] of Object.entries(cv)) {
+      assert.equal(probe.cdPadCount, 0, `${label}: 0 CD pads allowed`);
+      assert.equal(probe.lotusFlowerCount, 0, `${label}: 0 3D lotus sculptures allowed`);
+      assert.equal(probe.origamiBoatActive, false, `${label}: origami boat must be removed`);
+      assert.equal(probe.fishCount, 0, `${label}: 0 fish allowed`);
+      assert.equal(probe.dragonflyActive, false, `${label}: dragonfly must be removed`);
+      assert.equal(probe.hasMotifTex, false, `${label}: 0 motif texture allowed`);
+    }
+    assert.ok(
+      cv.webglDark.meanDeltaRGB >= 14 && cv.webglDark.veinLitRatio >= 0.12 && cv.webglDark.p95DeltaRGB >= 70,
+      `WebGL obsidian-dark pebble caustic web must be bright & unmistakably visible, got ${JSON.stringify(cv.webglDark)}`
+    );
+    assert.ok(
+      cv.webglWarmDark.meanDeltaRGB >= 12 && cv.webglWarmDark.veinLitRatio >= 0.11 && cv.webglWarmDark.p95DeltaRGB >= 65,
+      `WebGL warm-dark moon-silver pebble caustic web must be clearly visible, got ${JSON.stringify(cv.webglWarmDark)}`
+    );
+    assert.ok(
+      cv.webglLight.meanDeltaRGB >= 10 && cv.webglLight.veinLitRatio >= 0.10 && cv.webglLight.p95DeltaRGB >= 45,
+      `WebGL crystal-light azure pebble caustic web must be crisp (never washed out), got ${JSON.stringify(cv.webglLight)}`
+    );
+    assert.ok(
+      cv.webglAlabaster.meanDeltaRGB >= 9 && cv.webglAlabaster.veinLitRatio >= 0.09 && cv.webglAlabaster.p95DeltaRGB >= 40,
+      `WebGL alabaster-light celadon pebble caustic web must be clearly visible, got ${JSON.stringify(cv.webglAlabaster)}`
+    );
+    assert.equal(cv.c2dDark.mode, '2d');
+    assert.ok(
+      cv.c2dDark.meanDeltaRGB >= 6 && cv.c2dDark.veinLitRatio >= 0.08 && cv.c2dDark.p95DeltaRGB >= 40,
+      `Canvas2D obsidian-dark pebble caustic web must be clearly visible, got ${JSON.stringify(cv.c2dDark)}`
+    );
+    assert.equal(cv.c2dLight.mode, '2d');
+    assert.ok(
+      cv.c2dLight.meanDeltaRGB >= 5 && cv.c2dLight.veinLitRatio >= 0.06 && cv.c2dLight.p95DeltaRGB >= 32,
+      `Canvas2D crystal-light azure pebble caustic web must be clearly visible (never washed out), got ${JSON.stringify(cv.c2dLight)}`
+    );
 
     // Stage 6C (v5.1): Continuous edge-to-edge 3-channel POT binary bus atlas (enlarged crisp 20-24 lanes) + Orientation Proof + WebGL1 + Canvas2D parity
     assert.equal(r.binaryAtlasCheck.width, 1024);
@@ -1260,13 +1329,16 @@ test('Gate 21.4: Real headless Edge rendering (WebGL + Canvas2D fallback), dynam
     assert.equal(r.webgl1Check.binaryAtlasSize, 1024);
     assert.ok(r.webgl1Check.px.nonZeroRatio > 0.95 && r.webgl1Check.px.meanB > r.webgl1Check.px.meanR * 1.8, 'WebGL1 must render deep cobalt pond with binary bitstreams');
 
-    // Canvas2D fallback verification (zero fish/dragonfly, CD-ROM pads + origami boat + stardust active)
+    // Canvas2D fallback verification (Pure Optical Water: zero CD/lotus/boat/fish/dragonfly, sheer petals & stardust active)
     assert.equal(r.c2dMode, '2d');
     assert.equal(r.c2dHasBinaryTex, true, 'Canvas2D fallback must build and render deep binary bus tile');
     assert.equal(r.c2dStats.fishCount, 0);
     assert.equal(r.c2dStats.dragonflyActive, false);
-    assert.equal(r.c2dStats.cdPadCount, 3);
-    assert.equal(r.c2dStats.origamiBoatActive, true);
+    assert.equal(r.c2dStats.cdPadCount, 0);
+    assert.equal(r.c2dStats.lotusFlowerCount, 0);
+    assert.equal(r.c2dStats.origamiBoatActive, false);
+    assert.equal(r.c2dStats.hasMotifTex, false);
+    assert.ok(r.c2dStats.petalCount >= 3 && r.c2dStats.petalCount <= 5);
     assert.ok(r.c2dStats.stardustCount >= 24);
     assert.ok(r.p2d1.nonZeroRatio > 0.95 && r.p2d1.meanB > r.p2d1.meanR * 1.8, 'Canvas2D fallback must paint real cobalt water');
     assert.ok(r.c2dFrameDiff > 0, `Canvas2D fallback must animate smoothly, got diff=${r.c2dFrameDiff}`);
