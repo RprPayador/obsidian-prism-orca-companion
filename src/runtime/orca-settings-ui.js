@@ -21,6 +21,11 @@
     { id: 'alabaster-light', label: '象牙浅色', short: '象牙', c1: '#f8f4ec', c2: '#b4783c', accent: '#b4783c' },
   ]);
 
+  const BG_STYLE_OPTIONS = Object.freeze([
+    { id: 'code',       label: '代码波场', short: '代码波场' },
+    { id: 'lotus-pond', label: '荷塘水波', short: '荷塘水波' },
+  ]);
+
   const DOCK_OPTIONS = Object.freeze([
     { id: 'ecosystem',   label: '全界面自由活动', short: '全界面' },
     { id: 'corner-dock', label: '角落停靠',       short: '角落' },
@@ -683,6 +688,7 @@
     let currentCfg = {
       enabled: true,
       theme: 'obsidian-dark',
+      bgStyle: 'code',
       dockMode: 'ecosystem',
       perfMode: 'balanced',
       ambientIntensity: 100,
@@ -770,7 +776,7 @@
       const statusPill = makeEl(doc, 'span', 'op-status-pill', currentCfg.enabled !== false ? '已开启' : '已关闭');
       titleRow.appendChild(statusPill);
       titleCol.appendChild(titleRow);
-      titleCol.appendChild(makeEl(doc, 'div', 'op-subtitle', '流动代码背景、通透界面与全界面像素桌宠'));
+      titleCol.appendChild(makeEl(doc, 'div', 'op-subtitle', '流动背景、通透界面与全界面像素桌宠'));
       brandWrap.appendChild(logoBadge);
       brandWrap.appendChild(titleCol);
       header.appendChild(brandWrap);
@@ -815,9 +821,9 @@
       secTheme.appendChild(themeGrid);
       body.appendChild(secTheme);
 
-      // Section 2: 流动代码背景
+      // Section 2: 流动背景
       const secBg = makeEl(doc, 'div', 'op-section');
-      secBg.appendChild(makeEl(doc, 'div', 'op-sec-title', '流动代码背景'));
+      secBg.appendChild(makeEl(doc, 'div', 'op-sec-title', '流动背景'));
 
       const addSwitchRow = (sec, label, desc, ctrlKey, checked, onChange) => {
         const row = makeEl(doc, 'div', 'op-row');
@@ -832,8 +838,18 @@
         return sw;
       };
 
-      const swRipple = addSwitchRow(secBg, '流动代码波场', '页面底层缓慢流动的半透明字符波纹', 'homeRipple', currentCfg.homeRipple !== false, (v) => emitPatch({ homeRipple: v }));
-      const swGlow = addSwitchRow(secBg, '地平线棱镜极光', '窗口底部与主画布的柔和棱镜折射光晕', 'homeGlow', currentCfg.homeGlow !== false, (v) => emitPatch({ homeGlow: v }));
+      const rowBgStyle = makeEl(doc, 'div', 'op-row');
+      const bgStyleTxt = makeEl(doc, 'div', 'op-row-text');
+      bgStyleTxt.appendChild(makeEl(doc, 'div', 'op-row-label', '背景风格'));
+      bgStyleTxt.appendChild(makeEl(doc, 'div', 'op-row-desc', '在原版流动字符波场与静谧荷塘水波之间随时切换'));
+      rowBgStyle.appendChild(bgStyleTxt);
+      const segBgStyle = createSegmented(doc, BG_STYLE_OPTIONS, currentCfg.bgStyle || 'code', false, (val) => emitPatch({ bgStyle: val }));
+      segBgStyle.el.setAttribute('data-op-control', 'bgStyle');
+      rowBgStyle.appendChild(segBgStyle.el);
+      secBg.appendChild(rowBgStyle);
+
+      const swRipple = addSwitchRow(secBg, '开启流动背景', '页面底层缓慢流动的交互背景动效，支持点击泛起涟漪', 'homeRipple', currentCfg.homeRipple !== false, (v) => emitPatch({ homeRipple: v }));
+      const swGlow = addSwitchRow(secBg, '地平线棱镜极光', '窗口底部与池心区域的柔和棱镜折射微光', 'homeGlow', currentCfg.homeGlow !== false, (v) => emitPatch({ homeGlow: v }));
 
       const rowAmb = makeEl(doc, 'div', 'op-row');
       const ambTxt = makeEl(doc, 'div', 'op-row-text');
@@ -910,6 +926,7 @@
             themeButtons[i].dataset.active = act ? 'true' : 'false';
             themeButtons[i].setAttribute('aria-pressed', act ? 'true' : 'false');
           }
+          segBgStyle.update(cfg.bgStyle || 'code');
           swRipple.setAttribute('aria-checked', cfg.homeRipple !== false ? 'true' : 'false');
           swGlow.setAttribute('aria-checked', cfg.homeGlow !== false ? 'true' : 'false');
           const amb = Math.max(0, Math.min(100, Math.round(Number(cfg.ambientIntensity ?? 100))));
@@ -1085,10 +1102,18 @@
       }
       body.appendChild(themesRow);
 
-      // Quick switches: 流动代码 & 显示桌宠
+      // Quick background style switcher: 代码波场 / 荷塘水波
+      const rBgStyle = makeEl(doc, 'div', 'op-pop-row');
+      rBgStyle.appendChild(makeEl(doc, 'span', '', '背景风格'));
+      const segBgStyle = createSegmented(doc, BG_STYLE_OPTIONS, currentCfg.bgStyle || 'code', true, (v) => emitPatch({ bgStyle: v }));
+      segBgStyle.el.setAttribute('data-op-pop-control', 'bgStyle');
+      rBgStyle.appendChild(segBgStyle.el);
+      body.appendChild(rBgStyle);
+
+      // Quick switches: 流动背景 & 显示桌宠
       const rRipple = makeEl(doc, 'div', 'op-pop-row');
-      rRipple.appendChild(makeEl(doc, 'span', '', '流动代码'));
-      const swRipple = createSwitch(doc, currentCfg.homeRipple !== false, '流动代码', (v) => emitPatch({ homeRipple: v }));
+      rRipple.appendChild(makeEl(doc, 'span', '', '流动背景'));
+      const swRipple = createSwitch(doc, currentCfg.homeRipple !== false, '流动背景', (v) => emitPatch({ homeRipple: v }));
       swRipple.setAttribute('data-op-pop-control', 'homeRipple');
       rRipple.appendChild(swRipple);
       body.appendChild(rRipple);
@@ -1127,6 +1152,7 @@
           for (let i = 0; i < themeBtns.length; i += 1) {
             themeBtns[i].dataset.active = themeBtns[i].dataset.themeId === cfg.theme ? 'true' : 'false';
           }
+          segBgStyle.update(cfg.bgStyle || 'code');
           swRipple.setAttribute('aria-checked', cfg.homeRipple !== false ? 'true' : 'false');
           swMascots.setAttribute('aria-checked', cfg.showMascots !== false ? 'true' : 'false');
           segDock.update(cfg.dockMode);
@@ -1271,6 +1297,7 @@
     TRIGGER_ID,
     POPOVER_ID,
     THEME_OPTIONS,
+    BG_STYLE_OPTIONS,
     DOCK_OPTIONS,
     PERF_OPTIONS,
     findAppearanceMountPoint,

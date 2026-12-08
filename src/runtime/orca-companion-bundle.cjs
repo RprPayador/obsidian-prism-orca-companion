@@ -15,6 +15,7 @@ const RUNTIME_SOURCE_SPECS = Object.freeze([
   ['piHummingbirdRig', ['vendor', 'pi-hummingbird-rig.js']],
   ['faithful32', ['vendor', 'faithful-32px-originals.js']],
   ['glassCss', ['src', 'runtime', 'orca-glass.css']],
+  ['lotusPondBg', ['src', 'runtime', 'orca-lotus-pond-bg.js']],
   ['bgHost', ['src', 'runtime', 'orca-bg-host.js']],
   ['modelInsignia', ['src', 'runtime', 'orca-model-insignia.js']],
   ['terrainPhysics', ['src', 'runtime', 'orca-terrain-physics.js']],
@@ -116,6 +117,7 @@ function buildCompanionBundle(rawConfig = {}, opts = {}) {
     src.piHummingbirdRig,
     src.faithful32,
     src.glassCss,
+    src.lotusPondBg,
     src.bgHost,
     src.modelInsignia,
     src.terrainPhysics,
@@ -166,6 +168,7 @@ function buildCompanionBundle(rawConfig = {}, opts = {}) {
     if (!G.PRISM_FAITHFUL_32PX) {
       ${wrapBrowserGlobalEval(src.faithful32)}
     }
+    ${wrapBrowserGlobalEval(src.lotusPondBg)}
     ${wrapBrowserGlobalEval(src.bgHost)}
     ${wrapBrowserGlobalEval(src.modelInsignia)}
     ${wrapBrowserGlobalEval(src.terrainPhysics)}
@@ -193,7 +196,7 @@ function buildCompanionBundle(rawConfig = {}, opts = {}) {
       try { document.getElementById('orca-prism-glass')?.remove(); } catch {}
       const html = document.documentElement;
       if (html) {
-        for (const attr of ['data-orca-prism', 'data-orca-prism-theme', 'data-orca-prism-sleep', 'data-orca-prism-wheel-freeze', 'data-orca-prism-vram-released', 'data-ag-cs-win-blur']) {
+        for (const attr of ['data-orca-prism', 'data-orca-prism-theme', 'data-orca-prism-bg', 'data-orca-prism-sleep', 'data-orca-prism-wheel-freeze', 'data-orca-prism-vram-released', 'data-ag-cs-win-blur']) {
           if (html.hasAttribute(attr)) html.removeAttribute(attr);
         }
       }
@@ -213,6 +216,7 @@ function buildCompanionBundle(rawConfig = {}, opts = {}) {
       if (!bgHost) {
         bgHost = G.__orcaPrismBgHost.mountOrcaBgHost({
           theme: currentCfg.theme,
+          bgStyle: currentCfg.bgStyle,
           perfMode: currentCfg.perfMode,
           ambientIntensity: currentCfg.ambientIntensity,
           accentTone: currentCfg.accentTone,
@@ -471,7 +475,7 @@ function buildTeardownExpression() {
     try { document.getElementById('orca-prism-ui-style')?.remove(); } catch {}
     const html = document.documentElement;
     if (html) {
-      for (const attr of ['data-orca-prism', 'data-orca-prism-theme', 'data-orca-prism-sleep', 'data-orca-prism-wheel-freeze', 'data-orca-prism-vram-released', 'data-ag-cs-win-blur']) {
+      for (const attr of ['data-orca-prism', 'data-orca-prism-theme', 'data-orca-prism-bg', 'data-orca-prism-sleep', 'data-orca-prism-wheel-freeze', 'data-orca-prism-vram-released', 'data-ag-cs-win-blur']) {
         if (html.hasAttribute(attr)) html.removeAttribute(attr);
       }
     }

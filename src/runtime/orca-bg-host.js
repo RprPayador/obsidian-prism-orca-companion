@@ -18,11 +18,20 @@
   const RECT_CACHE_MS = 1000;
   const ACTIVE_MIN_GAP_MS = 33;     // ~30fps smooth balanced interactive ripples (low integrated-GPU load)
   const CALM_IDLE_GAP_MS = 64;      // ~15.5fps serene flowing-code ambient (~38% fewer idle GPU submits)
+  const LOTUS_CALM_GAP_MS = 44;     // ~22.7fps smooth organic water flow in balanced mode
+  const LOTUS_ECO_ACTIVE_GAP_MS = 56;
+  const LOTUS_ECO_CALM_GAP_MS = 78;
+  const LOTUS_QUALITY_ACTIVE_GAP_MS = 20;
+  const LOTUS_QUALITY_CALM_GAP_MS = 33;
+  const SCROLL_YIELD_MS = 260;      // Smooth non-pausing load relief while scrolling in lotus-pond mode
+  const SCROLL_YIELD_GAP_MS = 48;
   const TYPING_YIELD_MS = 650;      // Passive IME / keyboard typing-yield window (gives Windows DWM & TextInputHost.exe GPU priority)
   const TYPING_YIELD_GAP_MS = 100;  // ~10fps gentle background pacing while typing (never freezes to 0fps)
   const IDLE_GLOW_MIN_GAP_MS = 96;  // Skip redundant glow submits during calm idle / typing yield when pointer aura is inactive
   const FIELD_DPR_CAP = 1.0;        // Crisp 1:1 WebGL2 glyph backing store (-36% GPU fragment load vs 1.25 DPR)
   const GLOW_DPR_CAP = 0.65;
+  const LOTUS_CTX_LOSS_WINDOW_MS = 10000; // Sliding window for bounded WebGL context-loss fallback to Canvas2D
+  const LOTUS_CTX_LOSS_MAX_RETRIES = 2;
 
   const CLICK_EXCLUDE_SELECTOR =
     'button, a, input, textarea, select, [contenteditable="true"], [data-native-chat-prompt-editor], .monaco-editor, .xterm, [role="dialog"], [role="menu"]';
@@ -153,6 +162,7 @@
     const win = initialOpts.window || doc?.defaultView || (typeof window !== 'undefined' ? window : G);
     const core = initialOpts.rippleCore || G.__agCsRippleCore || null;
     const workerMod = initialOpts.rippleWorker !== undefined ? initialOpts.rippleWorker : G.__agPrismRippleWorker || null;
+    const lotusPondMod = initialOpts.lotusPondMod !== undefined ? initialOpts.lotusPondMod : (G.__orcaPrismLotusPondBg || null);
 
     if (!doc || !doc.body || !core) {
       throw new Error('mountOrcaBgHost requires document.body and verbatim ripple-core.js (__agCsRippleCore)');
@@ -160,6 +170,7 @@
 
     const opts = {
       theme: 'obsidian-dark',
+      bgStyle: 'code', // 'code' (default verbatim flowing code) | 'lotus-pond'
       perfMode: 'balanced', // balanced (20-24fps calm) | eco (0fps calm) | quality
       ambientIntensity: 100,
       accentTone: 'follow',
@@ -174,6 +185,7 @@
       wheelFreezeEnabled: false,
       ...initialOpts,
     };
+    opts.bgStyle = opts.bgStyle === 'lotus-pond' ? 'lotus-pond' : 'code';
 
     const CW = core.RIPPLE.cellWidth;
     const CH = core.RIPPLE.cellHeight;
@@ -213,6 +225,7 @@
     let lastHtmlDark = hasHtmlDarkClass(html);
     setHtmlAttr('data-orca-prism', '1');
     setHtmlAttr('data-orca-prism-theme', resolvedTheme);
+    setHtmlAttr('data-orca-prism-bg', opts.bgStyle);
 
     // Pause any official .theme-background-video <video> elements to prevent double GPU decode
     const pausedVideos = new Set();
@@ -261,9 +274,14 @@
     let rows = 0;
     let dpr = 1;
     let glowDpr = 0.65;
+    let lotusDpr = 1;
     let waves = core.createWaveField(0, 0);
     let field = null;
     let glow = null;
+    let lotusCanvas = null;
+    let lotusPond = null;
+    let lotusForce2D = false;
+    let lotusCtxLossTimestamps = [];
     let glowWorkerFailed = false;
     let fieldWorkerFailed = false;
 
@@ -279,6 +297,7 @@
     let lastDrawClock = 0;
     let lastGlowDrawClock = 0;
     let wheelFreezeUntil = 0;
+    let scrollYieldUntil = 0;
     let typingYieldUntil = 0;
     let tideAt = 0;
     let tideReach = opts.reach;
@@ -332,6 +351,7 @@
       calmIdleDraws: 0,
       sleepTransitions: 0,
       wheelFreezeCount: 0,
+      scrollYieldCount: 0,
       typingYieldCount: 0,
       glowSkips: 0,
       vramReleaseCount: 0,
@@ -340,12 +360,19 @@
     };
 
     const isWorkerInst = (inst) => inst && inst.mode === 'worker-webgl2';
+    const isLotusMode = () => opts.bgStyle === 'lotus-pond' && Boolean(lotusPondMod && isFn(lotusPondMod.createLotusPondRenderer));
     const parseAmb = () => (isFn(core.parseAmbientScale) ? core.parseAmbientScale(opts.ambientIntensity) : clamp(Number(opts.ambientIntensity) / 100, 0, 1));
 
     const resolveFieldDpr = () => {
       const raw = Number(win?.devicePixelRatio) || 1;
       const cap = opts.perfMode === 'eco' ? 1.0 : FIELD_DPR_CAP;
       return clamp(raw, 0.5, cap);
+    };
+
+    const resolveLotusDpr = () => {
+      const raw = Number(win?.devicePixelRatio) || 1;
+      const cap = opts.perfMode === 'eco' ? 0.75 : (opts.perfMode === 'quality' || opts.perfMode === 'high' ? 1.35 : 1.0);
+      return clamp(+(raw).toFixed(3), 0.5, cap);
     };
 
     const resolveGlowDprVal = () => {
@@ -411,14 +438,41 @@
     };
 
     const isWheelFrozenAt = (now) => wheelFreezeUntil > now;
+    const isScrollYieldActiveAt = (now) => scrollYieldUntil > now;
     const isTypingYieldActiveAt = (now) => opts.perfMode !== 'quality' && typingYieldUntil > now;
 
     function syncCanvasVisibility(amb) {
       const op = resolveAmbientOpacity(amb);
       const off = amb <= 0.001;
-      const key = `${opts.homeGlow ? 1 : 0}|${opts.homeRipple ? 1 : 0}|${off ? 1 : 0}|${op}`;
+      const lotusActive = isLotusMode();
+      const key = `${lotusActive ? 1 : 0}|${opts.homeGlow ? 1 : 0}|${opts.homeRipple ? 1 : 0}|${off ? 1 : 0}|${op}`;
       if (key === lastVisKey) return;
       lastVisKey = key;
+      if (lotusActive) {
+        const showLotus = Boolean(opts.homeRipple);
+        const showGlowFallback = Boolean(!showLotus && opts.homeGlow);
+        if (lotusCanvas) {
+          lotusCanvas.style.display = showLotus ? 'block' : 'none';
+          lotusCanvas.style.visibility = off || !showLotus ? 'hidden' : 'visible';
+          lotusCanvas.style.opacity = off ? '0' : '1';
+        }
+        if (fieldCanvas) {
+          fieldCanvas.style.display = 'none';
+          fieldCanvas.style.visibility = 'hidden';
+          fieldCanvas.style.opacity = '0';
+        }
+        if (glowCanvas) {
+          glowCanvas.style.display = showGlowFallback ? 'block' : 'none';
+          glowCanvas.style.visibility = off || !showGlowFallback ? 'hidden' : 'visible';
+          glowCanvas.style.opacity = off ? '0' : String(op);
+        }
+        return;
+      }
+      if (lotusCanvas) {
+        lotusCanvas.style.display = 'none';
+        lotusCanvas.style.visibility = 'hidden';
+        lotusCanvas.style.opacity = '0';
+      }
       if (glowCanvas) {
         glowCanvas.style.display = opts.homeGlow ? 'block' : 'none';
         glowCanvas.style.visibility = off ? 'hidden' : 'visible';
@@ -429,6 +483,114 @@
         fieldCanvas.style.visibility = off ? 'hidden' : 'visible';
         fieldCanvas.style.opacity = off ? '0' : '1';
       }
+    }
+
+    function disposeLotusPond() {
+      if (lotusPond) {
+        safeTry(() => lotusPond.dispose?.(true));
+        lotusPond = null;
+      }
+      if (lotusCanvas) {
+        safeTry(() => lotusCanvas.remove());
+        lotusCanvas = null;
+      }
+    }
+
+    function disposeCodeRenderers(keepGlow = false) {
+      if (field) {
+        safeTry(() => field.dispose?.(true));
+        field = null;
+        if (fieldCanvas) {
+          swapFieldCanvas();
+          fieldCanvas.width = 0;
+          fieldCanvas.height = 0;
+        }
+      }
+      if (!keepGlow && glow) {
+        safeTry(() => glow.dispose?.(true));
+        glow = null;
+        if (glowCanvas) {
+          swapGlowCanvas();
+          glowCanvas.width = 0;
+          glowCanvas.height = 0;
+        }
+      }
+    }
+
+    function syncLotusCanvasFallbackBg() {
+      if (!lotusCanvas) return;
+      const palBg = isFn(lotusPondMod?.resolvePalette)
+        ? lotusPondMod.resolvePalette(resolvedTheme)?.cssBg
+        : themeSpec.background;
+      if (palBg) lotusCanvas.style.backgroundColor = palBg;
+    }
+
+    function renderStaticSnapshotIfNeeded(forceLotus = false) {
+      if (disposed || doc.hidden) return false;
+      if (cssW <= 0 || cssH <= 0 || parseAmb() <= 0.001 || (!opts.homeRipple && !opts.homeGlow)) return false;
+      if (!drawnOnce || (forceLotus && isLotusMode() && opts.homeRipple)) {
+        renderNow(nowOf(), true);
+        return true;
+      }
+      return false;
+    }
+
+    function mountLotusPond(sw = false, force2DOverride = false) {
+      if (disposed || !isLotusMode()) return;
+      if (sw || lotusPond || lotusCanvas) {
+        disposeLotusPond();
+      }
+      const usePrefer2D = Boolean(opts.prefer2D || lotusForce2D || force2DOverride);
+      const createAttempt = (prefer2DFlag) => {
+        lotusCanvas = mkCanvas('ag-cs-lotus-pond-canvas', 1);
+        lotusCanvas.style.width = '100%';
+        lotusCanvas.style.height = '100%';
+        syncLotusCanvasFallbackBg();
+        host.appendChild(lotusCanvas);
+        return lotusPondMod.createLotusPondRenderer(lotusCanvas, {
+          document: doc,
+          width: cssW || 1280,
+          height: cssH || 800,
+          dpr: lotusDpr,
+          theme: resolvedTheme,
+          prefer2D: prefer2DFlag,
+          onContextLost: () => {
+            if (disposed || !isLotusMode()) return;
+            const now = nowOf();
+            lotusCtxLossTimestamps = lotusCtxLossTimestamps.filter((ts) => now - ts <= LOTUS_CTX_LOSS_WINDOW_MS);
+            lotusCtxLossTimestamps.push(now);
+            if (lotusCtxLossTimestamps.length >= LOTUS_CTX_LOSS_MAX_RETRIES) {
+              lotusForce2D = true;
+            }
+            mountLotusPond(true, lotusForce2D);
+            if (!doc.hidden && !isHardSleeping()) wake(true);
+            else renderStaticSnapshotIfNeeded(true);
+          },
+          onContextRestored: () => {
+            if (!disposed && isLotusMode()) {
+              firstFramePending = true;
+              if (!doc.hidden && !isHardSleeping()) wake(true);
+              else renderStaticSnapshotIfNeeded(true);
+            }
+          },
+        });
+      };
+
+      lotusPond = createAttempt(usePrefer2D);
+      // P2-1: Once WebGL context creation succeeds, the HTML5 <canvas> context mode is permanently locked;
+      // if pipeline init fails (mode === 'none'), discard the locked <canvas> and swap in a fresh one for Canvas2D.
+      if (lotusPond && lotusPond.mode === 'none' && !usePrefer2D) {
+        disposeLotusPond();
+        lotusForce2D = true;
+        lotusPond = createAttempt(true);
+      }
+      drawnOnce = false;
+      firstFramePending = true;
+      if (lotusPond && cssW > 0 && cssH > 0) {
+        lotusPond.resize(cssW, cssH, lotusDpr);
+      }
+      lastVisKey = '';
+      syncCanvasVisibility(parseAmb());
     }
 
     function swapCanvasEl(oldEl, cls, zIdx, isGlow) {
@@ -596,6 +758,7 @@
       if (vramReleased) return;
       safeTry(() => glow?.releaseBackingStore?.());
       safeTry(() => field?.releaseBackingStore?.());
+      safeTry(() => lotusPond?.releaseBackingStore?.());
       if (fieldCanvas && !isWorkerInst(field)) {
         fieldCanvas.width = 0;
         fieldCanvas.height = 0;
@@ -603,6 +766,10 @@
       if (glowCanvas && !isWorkerInst(glow)) {
         glowCanvas.width = 0;
         glowCanvas.height = 0;
+      }
+      if (lotusCanvas) {
+        lotusCanvas.width = 0;
+        lotusCanvas.height = 0;
       }
       vramReleased = true;
       firstFramePending = true;
@@ -627,12 +794,17 @@
       const { w, h } = getViewportDims();
       if (w <= 0 || h <= 0) return;
 
+      const lotusActive = isLotusMode();
       const nextDpr = resolveFieldDpr();
       const nextGlowDpr = resolveGlowDprVal();
+      const nextLotusDpr = resolveLotusDpr();
       const nextCols = ceil(w / CW);
       const nextRows = ceil(h / CH);
-      const changed = force || vramReleased || w !== cssW || h !== cssH || nextDpr !== dpr || nextGlowDpr !== glowDpr || nextCols !== cols || nextRows !== rows;
-      if (!changed && field && glow) return;
+      const missingRenderer = lotusActive
+        ? (opts.homeRipple ? !lotusPond : (opts.homeGlow && !glow))
+        : (!field || !glow);
+      const changed = force || vramReleased || missingRenderer || w !== cssW || h !== cssH || nextDpr !== dpr || nextGlowDpr !== glowDpr || nextLotusDpr !== lotusDpr || nextCols !== cols || nextRows !== rows;
+      if (!changed) return;
 
       stats.resizeExecutions += 1;
       cssW = w;
@@ -641,12 +813,32 @@
       rows = nextRows;
       dpr = nextDpr;
       glowDpr = nextGlowDpr;
+      lotusDpr = nextLotusDpr;
       vramReleased = false;
       cachedRect = null;
       firstFramePending = true;
       lastGlowDrawClock = 0;
       setHtmlAttr('data-orca-prism-vram-released', null);
 
+      if (lotusActive) {
+        if (opts.homeRipple) {
+          disposeCodeRenderers(false);
+          if (!lotusPond) mountLotusPond(false);
+          else safeTry(() => lotusPond.resize(cssW, cssH, lotusDpr));
+        } else {
+          disposeLotusPond();
+          disposeCodeRenderers(opts.homeGlow);
+          if (opts.homeGlow) {
+            if (!glow) mountGlow(false);
+            else safeTry(() => glow.resize?.(cssW, cssH, glowDpr));
+          }
+        }
+        lastVisKey = '';
+        syncCanvasVisibility(parseAmb());
+        return;
+      }
+
+      disposeLotusPond();
       if (!glow) mountGlow(false);
       else safeTry(() => glow.resize?.(cssW, cssH, glowDpr));
 
@@ -660,16 +852,41 @@
         mountField(cols, rows, false);
       }
 
+      lastVisKey = '';
       syncCanvasVisibility(parseAmb());
     }
 
     function isActiveMotion(now) {
+      if (isLotusMode()) {
+        if (lotusPond && isFn(lotusPond.hasInteractiveRipple) && lotusPond.hasInteractiveRipple()) return true;
+        if (tideAt > 0 && now - tideAt < 480) return true;
+        if (now - mountedAt < INTRO_MS) return true;
+        return false;
+      }
       if (waves && waves.active && waves.active()) return true;
       if (field && isFn(field.busy) && field.busy()) return true;
       if (auraState.active && lastAuraMove > 0 && now - lastAuraMove < AURA_IDLE_MS) return true;
       if (tideAt > 0 && now - tideAt < 480) return true;
       if (now - mountedAt < INTRO_MS) return true;
       return false;
+    }
+
+    function resolveFrameMinGap(now, active, typingYield) {
+      if (isLotusMode() && opts.homeRipple) {
+        let baseGap;
+        if (opts.perfMode === 'eco') {
+          baseGap = active ? LOTUS_ECO_ACTIVE_GAP_MS : LOTUS_ECO_CALM_GAP_MS;
+        } else if (opts.perfMode === 'quality' || opts.perfMode === 'high') {
+          baseGap = active ? LOTUS_QUALITY_ACTIVE_GAP_MS : LOTUS_QUALITY_CALM_GAP_MS;
+        } else {
+          baseGap = active ? ACTIVE_MIN_GAP_MS : LOTUS_CALM_GAP_MS;
+        }
+        if (isScrollYieldActiveAt(now)) baseGap = max(baseGap, SCROLL_YIELD_GAP_MS);
+        if (typingYield) baseGap = max(baseGap, 84);
+        return baseGap;
+      }
+      const baseGap = active ? ACTIVE_MIN_GAP_MS : CALM_IDLE_GAP_MS;
+      return typingYield ? max(baseGap, TYPING_YIELD_GAP_MS) : baseGap;
     }
 
     function drawFrame(ts) {
@@ -682,10 +899,8 @@
         return;
       }
       if (isHardSleeping()) {
-        if (!drawnOnce && !doc.hidden && cssW > 0 && cssH > 0 && parseAmb() > 0.001) {
-          // Render one static snapshot if reducedMotion was on from initial boot
-          renderNow(now, true);
-        }
+        // Render one static snapshot if hard sleep was entered before first paint (zero rAF/timer follow-up)
+        renderStaticSnapshotIfNeeded(false);
         return enterSleep(windowActive ? 'sleep' : 'blur');
       }
       if (vramReleased || cssW <= 0 || cssH <= 0) layout(true);
@@ -693,13 +908,12 @@
 
       const active = isActiveMotion(now);
       const typingYield = isTypingYieldActiveAt(now);
-      const baseGap = active ? ACTIVE_MIN_GAP_MS : CALM_IDLE_GAP_MS;
-      const minGap = typingYield ? max(baseGap, TYPING_YIELD_GAP_MS) : baseGap;
+      const minGap = resolveFrameMinGap(now, active, typingYield);
 
       if (drawnOnce && !firstFramePending && lastDrawClock > 0 && now - lastDrawClock < minGap) {
         const rem = ceil(minGap - (now - lastDrawClock));
         idleTimerId = clrT(idleTimerId);
-        // Compensate for ~16ms rAF latency so calm (64ms -> ~15.6fps) and typing-yield (100ms -> ~10fps) land on target cadence
+        // Compensate for ~16ms rAF latency so calm and typing-yield land on target cadence
         const delay = rem > 20 ? max(4, rem - 16) : max(4, rem);
         idleTimerId = setT(() => { idleTimerId = 0; wake(); }, delay);
         return;
@@ -716,6 +930,17 @@
 
       const stillActive = isActiveMotion(now);
       const stillYielding = isTypingYieldActiveAt(now);
+      if (isLotusMode() && opts.homeRipple) {
+        const nextGap = resolveFrameMinGap(now, stillActive, stillYielding);
+        if (nextGap <= 24) {
+          scheduleNextRaf();
+        } else {
+          idleTimerId = clrT(idleTimerId);
+          idleTimerId = setT(() => { idleTimerId = 0; wake(); }, max(4, nextGap - 16));
+        }
+        return;
+      }
+
       if (stillYielding) {
         idleTimerId = clrT(idleTimerId);
         idleTimerId = setT(() => { idleTimerId = 0; wake(); }, max(4, TYPING_YIELD_GAP_MS - 16));
@@ -790,6 +1015,24 @@
       fieldPalReuse.spectrum = themeSpec.spectrum;
       fieldPalReuse.nebula = amb <= 0.001 ? false : undefined;
       fieldPalReuse.auraPhase = animMs * 0.0006;
+
+      if (isLotusMode() && opts.homeRipple) {
+        if (!lotusPond) mountLotusPond(false);
+        if (lotusPond) {
+          safeTry(() => lotusPond.draw(animMs, {
+            theme: resolvedTheme,
+            perfMode: opts.perfMode,
+            ambientIntensity: amb,
+            homeGlow: opts.homeGlow,
+            accentTone: opts.accentTone,
+          }, still));
+        }
+        drawnOnce = true;
+        stats.drawCalls += 1;
+        if (isActiveMotion(now)) stats.activeDraws += 1;
+        else stats.calmIdleDraws += 1;
+        return;
+      }
 
       if (glow && opts.homeGlow) {
         if (amb <= 0.001) {
@@ -875,8 +1118,9 @@
     const getCanvasRect = (now) => {
       if (!cachedRect || now - cachedRectAt > RECT_CACHE_MS) {
         cachedRectAt = now;
-        cachedRect = fieldCanvas && isFn(fieldCanvas.getBoundingClientRect)
-          ? fieldCanvas.getBoundingClientRect()
+        const activeCanvas = isLotusMode() && lotusCanvas ? lotusCanvas : fieldCanvas;
+        cachedRect = activeCanvas && isFn(activeCanvas.getBoundingClientRect)
+          ? activeCanvas.getBoundingClientRect()
           : { left: 0, top: 0, width: cssW, height: cssH };
       }
       return cachedRect;
@@ -905,7 +1149,18 @@
         const dist = hypot(x - lastPtrX, y - lastPtrY);
         const dtSec = max(0.004, (now - lastPtrClock) / 1000);
         const spd = dist / dtSec;
-        if (spd >= 220) {
+        if (isLotusMode() && opts.homeRipple) {
+          if (spd >= 160 && !(ev.target && isFn(ev.target.closest) && ev.target.closest(CLICK_EXCLUDE_SELECTOR))) {
+            ptrCarry += dist;
+            if (ptrCarry >= 68) {
+              ptrCarry = min(20, ptrCarry - 68);
+              lotusPond?.spawnRippleAtPx?.(x, y, { strength: clamp(0.32 + (spd - 160) / 3600, 0.32, 0.56), source: 'brush', nowMs: now });
+              wake();
+            }
+          } else {
+            ptrCarry *= 0.85;
+          }
+        } else if (spd >= 220) {
           ptrCarry += dist;
           if (ptrCarry >= 42) {
             ptrCarry = min(20, ptrCarry - 42);
@@ -949,13 +1204,28 @@
       const y = ev.clientY - (r.top || 0);
       if (x < 0 || y < 0 || x > (r.width || cssW) || y > (r.height || cssH)) return;
       if (sleeping) prevClock = now;
+      if (isLotusMode() && opts.homeRipple) {
+        lotusPond?.spawnRippleAtPx?.(x, y, { strength: 1.0, source: 'click', nowMs: now });
+        wake(true);
+        return;
+      }
       waves?.disturb?.(floor(x / CW), floor(y / CH));
       safeTry(() => field?.invalidate?.());
       wake(true);
     };
 
     const onWheel = () => {
-      if (disposed || !opts.wheelFreezeEnabled) return;
+      if (disposed) return;
+      if (!opts.wheelFreezeEnabled) {
+        // Never pause animation on scroll; apply gentle load-relief pacing in lotus-pond mode
+        if (isLotusMode()) {
+          const now = nowOf();
+          const wasYielding = scrollYieldUntil > now;
+          scrollYieldUntil = now + SCROLL_YIELD_MS;
+          if (!wasYielding) stats.scrollYieldCount += 1;
+        }
+        return;
+      }
       const now = nowOf();
       const wasFrozen = isWheelFrozenAt(now);
       wheelFreezeUntil = now + WHEEL_FREEZE_MS;
@@ -985,7 +1255,10 @@
       }
       layout(true);
       if (!isHardSleeping()) wake(true);
-      else enterSleep('sleep');
+      else {
+        renderStaticSnapshotIfNeeded(true);
+        enterSleep(windowActive ? 'sleep' : 'blur');
+      }
     };
 
     const setWindowActiveState = (active) => {
@@ -1011,8 +1284,13 @@
         resizeTimerId = 0;
         if (disposed) return;
         if (doc.hidden) return reclaimVram();
+        const prevResizeCount = stats.resizeExecutions;
         layout(false);
         if (!isHardSleeping() && !isWheelFrozenAt(nowOf())) wake(true);
+        else if (isHardSleeping() && stats.resizeExecutions !== prevResizeCount) {
+          // Resizing a WebGL canvas clears its backing buffer; repaint 1 static snapshot while staying asleep
+          renderStaticSnapshotIfNeeded(true);
+        }
       }, RESIZE_DEBOUNCE_MS);
     };
 
@@ -1052,8 +1330,12 @@
       if (mq && isFn(mq.addEventListener)) {
         const onMq = (e) => {
           reducedMotion = Boolean(e.matches);
-          if (reducedMotion) enterSleep('reduced-motion');
-          else wake(true);
+          if (reducedMotion) {
+            renderStaticSnapshotIfNeeded(false);
+            enterSleep('reduced-motion');
+          } else {
+            wake(true);
+          }
         };
         mq.addEventListener('change', onMq);
         cleanupFns.push(() => safeTry(() => mq.removeEventListener('change', onMq)));
@@ -1075,13 +1357,20 @@
       resolvedTheme = valid;
       setHtmlAttr('data-orca-prism-theme', resolvedTheme);
       themeSpec = resolveThemeSpec(resolvedTheme, opts.accentTone);
+      syncLotusCanvasFallbackBg();
       if (isFn(opts.onThemeChange)) safeTry(() => opts.onThemeChange(resolvedTheme));
       if (triggerRender && !disposed) {
         safeTry(() => field?.invalidate?.());
         safeTry(() => glow?.invalidate?.());
         firstFramePending = true;
         lastGlowDrawClock = 0;
-        if (!doc.hidden && !isHardSleeping()) wake(true);
+        if (!doc.hidden) {
+          if (!isHardSleeping()) wake(true);
+          else {
+            renderStaticSnapshotIfNeeded(true);
+            enterSleep(windowActive ? 'sleep' : 'blur');
+          }
+        }
       }
       return true;
     }
@@ -1184,8 +1473,12 @@
         const changed = reduceVisualEffects !== s.reduceVisualEffects;
         reduceVisualEffects = s.reduceVisualEffects;
         if (changed) {
-          if (reduceVisualEffects) enterSleep('reduce-visual-effects');
-          else wake(true);
+          if (reduceVisualEffects) {
+            renderStaticSnapshotIfNeeded(false);
+            enterSleep('reduce-visual-effects');
+          } else {
+            wake(true);
+          }
         }
       }
       const nextThemeSig = `${orcaSettingsCache.theme || ''}|${orcaSettingsCache.pluginAppTheme || ''}|${orcaSettingsCache.pluginAppThemeDark || ''}|${orcaSettingsCache.pluginAppThemeLight || ''}`;
@@ -1211,14 +1504,15 @@
       });
     }
 
-    // Initial layout & warm render
+    // Initial layout & warm render (static 1-frame snapshot before hard sleep so opaque lotus canvas never stays #000000)
     layout(true);
     if (!doc.hidden && !isHardSleeping()) {
       wake(true);
     } else if (doc.hidden) {
       reclaimVram();
     } else {
-      enterSleep('init');
+      renderStaticSnapshotIfNeeded(true);
+      enterSleep(windowActive ? 'init' : 'blur');
     }
 
     function updateConfig(patch = {}) {
@@ -1240,6 +1534,14 @@
           if (isFn(opts.onThemeChange)) safeTry(() => opts.onThemeChange(resolvedTheme));
         }
       }
+      if (typeof patch.bgStyle === 'string' && (patch.bgStyle === 'code' || patch.bgStyle === 'lotus-pond')) {
+        if (opts.bgStyle !== patch.bgStyle) {
+          opts.bgStyle = patch.bgStyle;
+          setHtmlAttr('data-orca-prism-bg', opts.bgStyle);
+          cachedRect = null;
+          needLayout = true;
+        }
+      }
       if (typeof patch.accentTone === 'string') opts.accentTone = patch.accentTone;
       if (typeof patch.perfMode === 'string' && ['balanced', 'eco', 'quality'].includes(patch.perfMode)) {
         if (opts.perfMode !== patch.perfMode) {
@@ -1248,8 +1550,20 @@
         }
       }
       if (patch.ambientIntensity !== undefined) opts.ambientIntensity = Number(patch.ambientIntensity);
-      if (patch.homeGlow !== undefined) opts.homeGlow = Boolean(patch.homeGlow);
-      if (patch.homeRipple !== undefined) opts.homeRipple = Boolean(patch.homeRipple);
+      if (patch.homeGlow !== undefined) {
+        const nextGlow = Boolean(patch.homeGlow);
+        if (opts.homeGlow !== nextGlow) {
+          opts.homeGlow = nextGlow;
+          if (isLotusMode()) needLayout = true;
+        }
+      }
+      if (patch.homeRipple !== undefined) {
+        const nextRipple = Boolean(patch.homeRipple);
+        if (opts.homeRipple !== nextRipple) {
+          opts.homeRipple = nextRipple;
+          if (isLotusMode()) needLayout = true;
+        }
+      }
       if (typeof patch.semantic === 'string') opts.semantic = patch.semantic;
       if (typeof patch.reduceVisualEffects === 'boolean') reduceVisualEffects = patch.reduceVisualEffects;
       if (typeof patch.wheelFreezeEnabled === 'boolean') {
@@ -1265,13 +1579,16 @@
       lastVisKey = '';
       syncCanvasVisibility(parseAmb());
       if (needLayout) layout(true);
+      syncLotusCanvasFallbackBg();
       safeTry(() => field?.invalidate?.());
       safeTry(() => glow?.invalidate?.());
       firstFramePending = true;
       lastGlowDrawClock = 0;
       if (doc.hidden) reclaimVram();
-      else if (isHardSleeping()) enterSleep('config');
-      else wake(true);
+      else if (isHardSleeping()) {
+        renderStaticSnapshotIfNeeded(true);
+        enterSleep(windowActive ? 'config' : 'blur');
+      } else wake(true);
     }
 
     function triggerTideSwell() {
@@ -1279,6 +1596,11 @@
       tideAt = nowOf();
       tideReach = 0.2;
       tideStrength = 0.32;
+      if (isLotusMode() && opts.homeRipple) {
+        safeTry(() => lotusPond?.triggerTideSwell?.(tideAt));
+        wake(true);
+        return;
+      }
       safeTry(() => field?.triggerTideSwell?.());
       safeTry(() => field?.invalidate?.());
       wake(true);
@@ -1286,13 +1608,30 @@
 
     function triggerLiftoffBurst(nx = 0.5, ny = 0.72) {
       if (disposed || doc.hidden || isHardSleeping()) return;
+      if (isLotusMode() && opts.homeRipple) {
+        safeTry(() => lotusPond?.triggerLiftoffBurst?.(clamp(nx, 0.05, 0.95), clamp(ny, 0.05, 0.95), nowOf()));
+        wake(true);
+        return;
+      }
       safeTry(() => field?.triggerLiftoffBurst?.(clamp(nx, 0.05, 0.95), clamp(ny, 0.05, 0.95)));
       safeTry(() => field?.invalidate?.());
       wake(true);
     }
 
     function disturbPx(pxX, pxY, waveOpts) {
-      if (disposed || !waves || cols <= 0 || rows <= 0) return;
+      if (disposed) return;
+      if (isLotusMode() && opts.homeRipple) {
+        const now = nowOf();
+        if (sleeping) prevClock = now;
+        const fired = lotusPond?.spawnRippleAtPx?.(pxX, pxY, {
+          strength: Number(waveOpts?.strength) || 0.52,
+          source: waveOpts?.source || 'mascot',
+          nowMs: now,
+        });
+        if (fired) wake();
+        return;
+      }
+      if (!waves || cols <= 0 || rows <= 0) return;
       if (sleeping) prevClock = nowOf();
       waves.disturb(floor(pxX / CW), floor(pxY / CH), waveOpts);
       safeTry(() => field?.invalidate?.());
@@ -1306,10 +1645,14 @@
       wheelTimerId = clrT(wheelTimerId);
       resizeTimerId = clrT(resizeTimerId);
       bodyMoTimerId = clrT(bodyMoTimerId);
+      scrollYieldUntil = 0;
       typingYieldUntil = 0;
       for (const fn of cleanupFns) safeTry(fn);
       cleanupFns.length = 0;
 
+      disposeLotusPond();
+      lotusForce2D = false;
+      lotusCtxLossTimestamps = [];
       safeTry(() => field?.dispose?.());
       safeTry(() => glow?.dispose?.());
       field = null;
@@ -1333,6 +1676,7 @@
 
       setHtmlAttr('data-orca-prism', null);
       setHtmlAttr('data-orca-prism-theme', null);
+      setHtmlAttr('data-orca-prism-bg', null);
       setHtmlAttr('data-orca-prism-sleep', null);
       setHtmlAttr('data-orca-prism-wheel-freeze', null);
       setHtmlAttr('data-orca-prism-vram-released', null);
@@ -1343,8 +1687,10 @@
       host,
       getGlowCanvas: () => glowCanvas,
       getFieldCanvas: () => fieldCanvas,
+      getLotusCanvas: () => lotusCanvas,
       updateConfig,
       setTheme: (t) => updateConfig({ theme: t }),
+      setBgStyle: (s) => updateConfig({ bgStyle: s }),
       setPerfMode: (m) => updateConfig({ perfMode: m }),
       setSemantic: (s) => updateConfig({ semantic: s }),
       setAmbientIntensity: (v) => updateConfig({ ambientIntensity: v }),
@@ -1374,8 +1720,15 @@
         rows,
         dpr,
         glowDpr,
+        lotusDpr,
+        bgStyle: opts.bgStyle,
         fieldMode: field ? field.mode : 'none',
         glowMode: glow ? glow.mode : 'none',
+        lotusMode: lotusPond ? lotusPond.mode : 'none',
+        lotusFallback2D: lotusForce2D,
+        lotusStats: lotusPond ? lotusPond.getStats() : null,
+        lotusCanvasWidth: lotusCanvas ? lotusCanvas.width : 0,
+        lotusCanvasHeight: lotusCanvas ? lotusCanvas.height : 0,
         fieldBusy: Boolean(field && isFn(field.busy) && field.busy()),
         fieldCanvasWidth: isWorkerInst(field) && isFn(field.getBufferSize)
           ? field.getBufferSize().width
