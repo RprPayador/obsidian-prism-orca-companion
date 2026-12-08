@@ -5,9 +5,9 @@
 **Zero-patch, fully reversible WebGL2 visual theme & autonomous 5-mascot pixel ecosystem for Orca Desktop on Windows.**
 
 <p>
-  <a href="package.json"><img src="https://img.shields.io/badge/version-v1.0.1-7c6cf6?style=flat-square" alt="Version v1.0.1" /></a>
+  <a href="package.json"><img src="https://img.shields.io/badge/version-v1.1.0-7c6cf6?style=flat-square" alt="Version v1.1.0" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-3b82f6?style=flat-square" alt="License GPL-3.0-or-later" /></a>
-  <img src="https://img.shields.io/badge/Orca_Desktop-v1.4.287_%E2%80%93_v1.4.294-10b981?style=flat-square" alt="Orca Desktop v1.4.287 to v1.4.294" />
+  <img src="https://img.shields.io/badge/Orca_Desktop-v1.4.287_%E2%80%93_v1.4.297-10b981?style=flat-square" alt="Orca Desktop v1.4.287 to v1.4.297" />
   <img src="https://img.shields.io/badge/platform-Windows_10_%2F_11-0ea5e9?style=flat-square" alt="Windows 10 and 11" />
   <img src="https://img.shields.io/badge/architecture-Zero--Patch_%C2%B7_Zero--Autostart-f59e0b?style=flat-square" alt="Zero-Patch and Zero-Autostart" />
 </p>
@@ -179,7 +179,7 @@ Everyday controls integrate natively into Orca Desktop — no terminal needed on
 
 - **OS**: Windows 10 / 11
 - **Node.js**: `>= 20.0.0` (**zero** third-party runtime or dev dependencies)
-- **Host App**: Orca Desktop (`v1.4.287 – v1.4.294`)
+- **Host App**: Orca Desktop (`v1.4.287 – v1.4.297`)
 
 ### 30-Second Setup
 
@@ -205,9 +205,10 @@ Launch Orca from your usual Desktop or Start Menu shortcut — the companion dae
 # Check config, shortcut mode, daemon PID, and live window state (supports --json)
 npm run status
 
-# Switch optical themes live (auto | obsidian-dark | crystal-light | warm-dark | alabaster-light)
+# Switch optical themes or background style live (code | lotus-pond)
 npm run toggle -- --theme crystal-light
 npm run toggle -- --theme auto
+npm run toggle -- --bg-style lotus-pond
 
 # Switch mascot stage mode, lineup, performance profile, or ambient intensity (0-100)
 npm run toggle -- --dock corner-dock
@@ -238,7 +239,7 @@ npm run uninstall:companion
 
 ## Verification & Project Layout
 
-Run the complete automated test suite (**131 tests** on Node's built-in `node:test` — covering security isolation, upstream asset SHA-256 fidelity, reversibility, performance fitness, terrain & passing physics, 4-tier stacking, bubble redaction, native controls, zero-autostart lifecycle, 3-line worker tethers, and Orca `v1.4.287`/`v1.4.294` dual-version compatibility):
+Run the complete automated test suite (**146 tests** on Node's built-in `node:test` — covering security isolation, upstream asset SHA-256 fidelity, reversibility, performance fitness, Lotus Pond autonomous OffscreenCanvas WebGL2 rendering, non-pausing scroll/typing fluidity, seamless chat typography, terrain & passing physics, 4-tier stacking, bubble redaction, native controls, zero-autostart lifecycle, 3-line worker tethers, and Orca `v1.4.287–v1.4.297` compatibility):
 
 ```bash
 npm run test:gates
@@ -259,7 +260,7 @@ src/runtime/    WebGL2 background host, glass CSS, model insignia, terrain physi
 src/utils/      Symlink-safe atomic file I/O helpers
 vendor/         Upstream WebGL2 flowing code engine & faithful 32px pixel mascot rigs
 scripts/        Offline mascot HTML inspector builder, compatibility probe & visual harnesses
-test/gates/     Complete 131-test automated verification suite
+test/gates/     Complete 146-test automated verification suite
 docs/media/     Visual showcase GIFs, animated pixel mascots & theme/UI screenshots
 ```
 

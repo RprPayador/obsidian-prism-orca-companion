@@ -106,7 +106,7 @@ function buildCompanionBundle(rawConfig = {}, opts = {}) {
   }
 
   bundleCacheMisses += 1;
-  const version = readPkgVersionSafe(rootDir, '1.0.1');
+  const version = readPkgVersionSafe(rootDir, '1.1.0');
   const src = readRuntimeSources(rootDir);
 
   const codeMaterial = [

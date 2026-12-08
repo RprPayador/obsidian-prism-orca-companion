@@ -5,9 +5,9 @@
 **零侵入、完全可逆的 Orca Desktop 原生高清 WebGL2 视觉主题与五物种像素桌宠自治生态伴侣（Windows）。**
 
 <p>
-  <a href="package.json"><img src="https://img.shields.io/badge/版本-v1.0.1-7c6cf6?style=flat-square" alt="版本 v1.0.1" /></a>
+  <a href="package.json"><img src="https://img.shields.io/badge/版本-v1.1.0-7c6cf6?style=flat-square" alt="版本 v1.1.0" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/协议-GPL--3.0--or--later-3b82f6?style=flat-square" alt="开源协议 GPL-3.0-or-later" /></a>
-  <img src="https://img.shields.io/badge/Orca_Desktop-v1.4.287_%E2%80%93_v1.4.294-10b981?style=flat-square" alt="兼容 Orca Desktop v1.4.287 至 v1.4.294" />
+  <img src="https://img.shields.io/badge/Orca_Desktop-v1.4.287_%E2%80%93_v1.4.297-10b981?style=flat-square" alt="兼容 Orca Desktop v1.4.287 至 v1.4.297" />
   <img src="https://img.shields.io/badge/平台-Windows_10_%2F_11-0ea5e9?style=flat-square" alt="支持 Windows 10 和 11" />
   <img src="https://img.shields.io/badge/架构-零改宿主_%C2%B7_零开机自启-f59e0b?style=flat-square" alt="零改宿主与零开机自启" />
 </p>
@@ -179,7 +179,7 @@
 
 - **操作系统**：Windows 10 / 11
 - **Node.js**：`>= 20.0.0`（**零**第三方运行时与开发依赖）
-- **宿主应用**：Orca Desktop（`v1.4.287 – v1.4.294`）
+- **宿主应用**：Orca Desktop（`v1.4.287 – v1.4.297`）
 
 ### 30 秒快速上手
 
@@ -205,9 +205,10 @@ npm run install:companion
 # 只读检查当前配置、快捷方式模式、守护进程 PID 与窗口注入状态（支持 --json）
 npm run status
 
-# 实时切换光学主题（auto | obsidian-dark | crystal-light | warm-dark | alabaster-light）
+# 实时切换光学主题或背景模式（code 代码波场 | lotus-pond 荷塘水波）
 npm run toggle -- --theme crystal-light
 npm run toggle -- --theme auto
+npm run toggle -- --bg-style lotus-pond
 
 # 切换舞台模式、阵容、性能档位与背景氛围强度（0-100）
 npm run toggle -- --dock corner-dock
@@ -238,7 +239,7 @@ npm run uninstall:companion
 
 ## 自动化验证与目录结构
 
-运行完整自动化测试套件（基于 Node 内置 `node:test`，共 **131 项测试**，覆盖安全隔离边界、上游资产 SHA-256 一致性、完全可逆性、性能健康度、地形与零瞬移通行物理、四层叠叠乐、气泡脱敏、原生控制中心、零自启启停、三线 Worker 牵引与 Orca `v1.4.287`/`v1.4.294` 双版本兼容）：
+运行完整自动化测试套件（基于 Node 内置 `node:test`，共 **146 项测试**，覆盖安全隔离边界、上游资产 SHA-256 一致性、完全可逆性、性能健康度、荷塘水波独立线程 WebGL2 渲染、滚轮与打字零停帧流畅度、通透聊天正文质感、地形与零瞬移通行物理、四层叠叠乐、气泡脱敏、原生控制中心、零自启启停、三线 Worker 牵引与 Orca `v1.4.287–v1.4.297` 兼容）：
 
 ```bash
 npm run test:gates
@@ -259,7 +260,7 @@ src/runtime/    WebGL2 流动代码宿主、通透玻璃样式、模型微晶、
 src/utils/      拒绝符号链接的安全原子文件读写工具
 vendor/         上游 WebGL2 流动代码引擎与高保真 32px 像素桌宠骨骼资源
 scripts/        离线桌宠检视台构建脚本、兼容性探测与视觉验证工具
-test/gates/     完整的 131 项自动化验证测试套件
+test/gates/     完整的 146 项自动化验证测试套件
 docs/media/     动态演示 GIF、五物种像素桌宠动图与深浅主题 / 原生 UI 实机截图
 ```
 
