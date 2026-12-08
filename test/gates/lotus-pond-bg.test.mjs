@@ -1892,6 +1892,199 @@ test('Gate 21.5 (Stage 3B): Real headless Edge/Blink P1-1 static snapshot under 
     assert.ok(rP2B.px2dDark.meanB > rP2B.px2dDark.meanR * 1.8 && rP2B.px2dDark.nonZeroRatio > 0.95,
       `Stabilized Canvas2D obsidian-dark must render rich cobalt water, got ${JSON.stringify(rP2B.px2dDark)}`);
     assert.equal(rP2B.remainingManaged, 0);
+
+    // ------------------------------------------------------------------------
+    // Phase 4C P1-1: Synchronous Worker constructor SecurityError must NOT lock canvas or throw InvalidStateError
+    // ------------------------------------------------------------------------
+    const p1SyncErrRes = await cdp.send('Runtime.evaluate', {
+      awaitPromise: true,
+      returnByValue: true,
+      expression: `(async () => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        const OrigWorker = window.Worker;
+        let bg = null;
+        let directInst = null;
+        let directCanvas = null;
+        try {
+          window.Worker = function() {
+            throw new DOMException('Refused to create a worker from blob: (CSP)', 'SecurityError');
+          };
+          // 1) Direct createLotusPondRenderer fallback on same pristine canvas
+          directCanvas = document.createElement('canvas');
+          directCanvas.width = 320;
+          directCanvas.height = 200;
+          document.body.appendChild(directCanvas);
+          directInst = window.__orcaPrismLotusPondBg.createLotusPondRenderer(directCanvas, {
+            document,
+            width: 320,
+            height: 200,
+            dpr: 1,
+            theme: 'obsidian-dark',
+            allowWorker: true,
+            prefer2D: false,
+          });
+          directInst.draw(120, { theme: 'obsidian-dark', perfMode: 'balanced', ambientIntensity: 1 }, false);
+          const directStats = directInst.getStats();
+          let canvasResizeOk = true;
+          try { directCanvas.width = 320; } catch { canvasResizeOk = false; }
+
+          // 2) Full mountOrcaBgHost fallback with allowWorker: true under sync Worker SecurityError
+          bg = window.__orcaPrismBgHost.mountOrcaBgHost({
+            theme: 'obsidian-dark',
+            bgStyle: 'lotus-pond',
+            perfMode: 'balanced',
+            ambientIntensity: 100,
+            homeRipple: true,
+            homeGlow: true,
+            prefer2D: false,
+            allowWorker: true,
+          });
+          await wait(120);
+          const bgSt = bg.getStats();
+          bg.wake(true);
+          const c = bg.getLotusCanvas();
+          const p = document.createElement('canvas');
+          p.width = 64; p.height = 40;
+          const pc = p.getContext('2d');
+          pc.drawImage(c, 0, 0, 64, 40);
+          const d = pc.getImageData(0, 0, 64, 40).data;
+          let r = 0, g = 0, b = 0, nz = 0;
+          for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; if (d[i] + d[i + 1] + d[i + 2] > 6) nz += 1; }
+          const n = d.length / 4;
+          const px = { meanR: +(r / n).toFixed(1), meanG: +(g / n).toFixed(1), meanB: +(b / n).toFixed(1), nonZeroRatio: +(nz / n).toFixed(3) };
+          return {
+            directMode: directStats.mode,
+            directWorkerMode: Boolean(directStats.workerMode),
+            canvasResizeOk,
+            bgLotusMode: bgSt.lotusMode,
+            bgLotusWorkerMode: Boolean(bgSt.lotusWorkerMode),
+            bgDraws: bgSt.drawCalls,
+            px,
+          };
+        } finally {
+          window.Worker = OrigWorker;
+          try { directInst?.dispose?.(); } catch {}
+          try { directCanvas?.remove?.(); } catch {}
+          try { bg?.dispose?.(); } catch {}
+        }
+      })()`,
+    }, 15000);
+    assert.equal(p1SyncErrRes.exceptionDetails, undefined, p1SyncErrRes.exceptionDetails?.text);
+    const rP1Sync = p1SyncErrRes.result.value;
+    assert.ok(['webgl2', 'webgl', '2d'].includes(rP1Sync.directMode), `Direct fallback must render cleanly after sync Worker throw, got ${rP1Sync.directMode}`);
+    assert.equal(rP1Sync.directWorkerMode, false);
+    assert.equal(rP1Sync.canvasResizeOk, true, 'Canvas must remain unlocked when Worker constructor throws synchronously');
+    assert.ok(['webgl2', 'webgl', '2d'].includes(rP1Sync.bgLotusMode), `BgHost fallback must render cleanly after sync Worker throw, got ${rP1Sync.bgLotusMode}`);
+    assert.equal(rP1Sync.bgLotusWorkerMode, false);
+    assert.ok(rP1Sync.bgDraws >= 1, `BgHost fallback must draw frames, got ${rP1Sync.bgDraws}`);
+    assert.ok(rP1Sync.px.meanB > rP1Sync.px.meanR * 1.6 && rP1Sync.px.nonZeroRatio > 0.95, `Fallback obsidian-dark pixels must render rich cobalt water, got ${JSON.stringify(rP1Sync.px)}`);
+
+    // ------------------------------------------------------------------------
+    // Phase 4C P1-2: Worker mode RVE minimize/reclaimVram -> layout(true) + theme switch paints 1 static frame, 0 rAF & real pixels
+    // ------------------------------------------------------------------------
+    const p12Setup = await cdp.send('Runtime.evaluate', {
+      awaitPromise: true,
+      returnByValue: true,
+      expression: `(async () => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        const waitRaf = () => new Promise((r) => requestAnimationFrame(() => r()));
+        window.__p12Bg = window.__orcaPrismBgHost.mountOrcaBgHost({
+          theme: 'crystal-light',
+          bgStyle: 'lotus-pond',
+          perfMode: 'balanced',
+          ambientIntensity: 100,
+          homeRipple: true,
+          homeGlow: true,
+          prefer2D: false,
+          allowWorker: true,
+        });
+        const dl = performance.now() + 14000;
+        while (performance.now() < dl) {
+          if (window.__p12Bg.getStats().drawCalls >= 1) break;
+          await wait(40);
+        }
+        window.__p12Bg.updateConfig({ reduceVisualEffects: true });
+        await wait(160);
+        await waitRaf();
+        await waitRaf();
+        const st = window.__p12Bg.getStats();
+        return {
+          lotusWorkerMode: Boolean(st.lotusWorkerMode),
+          lotusMode: st.lotusMode,
+          sleeping: st.sleeping,
+          draws: st.drawCalls,
+          theme: st.lotusStats?.theme,
+        };
+      })()`,
+    }, 20000);
+    assert.equal(p12Setup.exceptionDetails, undefined, p12Setup.exceptionDetails?.text);
+    const rP12Pre = p12Setup.result.value;
+    assert.equal(rP12Pre.lotusWorkerMode, true, 'P1-2 test must exercise autonomous Lotus Worker mode');
+    assert.equal(rP12Pre.sleeping, true);
+    const pxBeforeMin = await sampleCompositedScreen();
+    assert.ok(pxBeforeMin.meanB > 195 && pxBeforeMin.meanR > 165, `Pre-minimize RVE crystal-light pixels must be bright azure, got ${JSON.stringify(pxBeforeMin)}`);
+
+    const p12Restore = await cdp.send('Runtime.evaluate', {
+      awaitPromise: true,
+      returnByValue: true,
+      expression: `(async () => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        const waitRaf = () => new Promise((r) => requestAnimationFrame(() => r()));
+        const bg = window.__p12Bg;
+        bg.reclaimVram();
+        await wait(80);
+        const duringMin = bg.getStats();
+        bg.layout(true);
+        const afterLayoutOnly = bg.getStats();
+        const preDraws = afterLayoutOnly.drawCalls;
+        const preRafs = afterLayoutOnly.rafCalls;
+        bg.updateConfig({ theme: 'obsidian-dark', reduceVisualEffects: true });
+        const dl = performance.now() + 2500;
+        while (performance.now() < dl) {
+          if (bg.getStats().drawCalls > preDraws) break;
+          await wait(25);
+        }
+        await wait(100);
+        await waitRaf();
+        await waitRaf();
+        const after1 = bg.getStats();
+        await wait(350);
+        const afterIdle = bg.getStats();
+        return {
+          duringMinVramReleased: duringMin.vramReleased,
+          duringMinBacking: [duringMin.lotusStats?.backingWidth, duringMin.lotusStats?.backingHeight],
+          afterLayoutBackingWhileReleased: [afterLayoutOnly.lotusStats?.backingWidth, afterLayoutOnly.lotusStats?.backingHeight],
+          drawDelta: after1.drawCalls - preDraws,
+          extraDrawsDuringIdle: afterIdle.drawCalls - after1.drawCalls,
+          extraRafsDuringIdle: afterIdle.rafCalls - after1.rafCalls,
+          sleepingAfter: afterIdle.sleeping,
+          restoredBacking: [afterIdle.lotusStats?.backingWidth, afterIdle.lotusStats?.backingHeight],
+          restoredTheme: afterIdle.lotusStats?.theme,
+        };
+      })()`,
+    }, 15000);
+    assert.equal(p12Restore.exceptionDetails, undefined, p12Restore.exceptionDetails?.text);
+    const rP12Post = p12Restore.result.value;
+    const pxAfterRestoreDark = await sampleCompositedScreen();
+    await cdp.send('Runtime.evaluate', {
+      returnByValue: true,
+      expression: `(() => { try { window.__p12Bg?.dispose?.(); } catch {} delete window.__p12Bg; return document.querySelectorAll('[data-orca-prism-managed]').length; })()`,
+    }, 5000);
+
+    assert.equal(rP12Post.duringMinVramReleased, true);
+    assert.deepEqual(rP12Post.duringMinBacking, [0, 0], 'reclaimVram must report 0x0 Worker backing store');
+    assert.deepEqual(rP12Post.afterLayoutBackingWhileReleased, [0, 0], 'resize() while released must not report fake non-zero backing store');
+    assert.equal(rP12Post.drawDelta, 1, `RVE restore + theme switch must emit strictly 1 static snapshot frame, got ${rP12Post.drawDelta}`);
+    assert.equal(rP12Post.extraDrawsDuringIdle, 0, `Worker must emit 0 follow-up frames under RVE sleep, got ${rP12Post.extraDrawsDuringIdle}`);
+    assert.equal(rP12Post.extraRafsDuringIdle, 0, `Host must schedule 0 follow-up rAF under RVE sleep, got ${rP12Post.extraRafsDuringIdle}`);
+    assert.equal(rP12Post.sleepingAfter, true);
+    assert.ok(rP12Post.restoredBacking[0] > 0 && rP12Post.restoredBacking[1] > 0, `Restored Worker backing store must be non-zero, got ${JSON.stringify(rP12Post.restoredBacking)}`);
+    assert.equal(rP12Post.restoredTheme, 'obsidian-dark');
+    assert.ok(
+      pxAfterRestoreDark.meanR < 45 && pxAfterRestoreDark.meanB > pxAfterRestoreDark.meanR * 1.6 && pxAfterRestoreDark.meanB < 135,
+      `RVE restore composited pixels must genuinely switch from crystal-light to obsidian-dark, got ${JSON.stringify(pxAfterRestoreDark)}`
+    );
+
     assert.equal(consoleErrors.length, 0, `Console errors: ${consoleErrors.join('; ')}`);
     assert.equal(pageErrors.length, 0, `Page errors: ${pageErrors.join('; ')}`);
   } finally {

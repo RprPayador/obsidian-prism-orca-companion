@@ -1152,10 +1152,17 @@
       // Coalesce high-frequency wake() calls (e.g. 125Hz pointermove) when a frame/timer is already queued cleanly!
       if (!immediate && !sleeping && !vramReleased && !firstFramePending && cssW > 0 && cssH > 0) {
         if (rafId) return;
-        if (idleTimerId && lastDrawClock > 0) {
-          const curMinGap = resolveFrameMinGap(now, isActiveMotion(now), isTypingYieldActiveAt(now));
-          const targetWake = lastDrawClock + max(4, curMinGap - 16);
-          if (scheduledWakeAt > 0 && scheduledWakeAt <= targetWake + 4) return;
+        if (idleTimerId) {
+          const scrollingNonAuto = !isLotusAutonomous() && isScrollYieldActiveAt(now);
+          if (lastDrawClock > 0) {
+            const curMinGap = resolveFrameMinGap(now, isActiveMotion(now), isTypingYieldActiveAt(now));
+            const targetWake = scrollingNonAuto
+              ? max(now + 12, lastDrawClock + curMinGap)
+              : lastDrawClock + max(4, curMinGap - 16);
+            if (scheduledWakeAt > 0 && scheduledWakeAt <= targetWake + 4) return;
+          } else if (scrollingNonAuto && scheduledWakeAt > 0 && scheduledWakeAt <= now + 20) {
+            return;
+          }
         }
       }
 
@@ -1176,10 +1183,8 @@
         const st = currentLotusState();
         if (immediate) {
           safeTry(() => lotusPond.draw(animMs, st, false));
-          safeTry(() => lotusPond.setPaused?.(false, st));
-        } else if (wasSleeping || wasVramReleased || firstFramePending) {
-          safeTry(() => lotusPond.setPaused?.(false, st));
         }
+        safeTry(() => lotusPond.setPaused?.(false, st));
         return;
       }
       if (immediate) {
@@ -1350,7 +1355,7 @@
         setHtmlAttr('data-orca-prism-wheel-freeze', null);
         if (!disposed && !isWindowHidden() && !isHardSleeping()) {
           prevClock = nowOf();
-          wake();
+          wake(true);
         }
       }, WHEEL_FREEZE_MS);
     };

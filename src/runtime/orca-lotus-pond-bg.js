@@ -1213,7 +1213,7 @@ void main() {
     "self.onmessage=(ev)=>{var m=ev&&ev.data;if(!m||disposed)return;var tp=m.type;",
     "if(tp==='init'){try{cv=m.canvas;pals=m.palettes;cssW=M.max(1,m.cssW||1280);cssH=M.max(1,m.cssH||800);dpr=cl(m.dpr||1,0.5,1.5);if(m.state)Object.assign(state,m.state);paused=Boolean(m.paused);stillMode=Boolean(m.still);released=Boolean(m.released);cv.addEventListener&&cv.addEventListener('webglcontextlost',e=>{e&&e.preventDefault&&e.preventDefault();ctxLost=true;stopRaf();cleanGl(false);pm({type:'contextlost'})});var opts={alpha:false,antialias:false,depth:false,stencil:false,premultipliedAlpha:false,preserveDrawingBuffer:false,powerPreference:'default'};gl=cv.getContext('webgl2',opts)||cv.getContext('webgl',opts)||null;if(!gl||gl.isContextLost?.())throw new Error('worker-webgl-null');var vs=compile(gl.VERTEX_SHADER,m.vs),fs=compile(gl.FRAGMENT_SHADER,m.fs);prog=gl.createProgram();gl.attachShader(prog,vs);gl.attachShader(prog,fs);gl.linkProgram(prog);gl.deleteShader(vs);gl.deleteShader(fs);if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(prog)||'link');qBuf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,qBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,-1,1,1,-1,1,1]),gl.STATIC_DRAW);aPos=gl.getAttribLocation(prog,'a_pos');tTex=gl.createTexture();gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tTex);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);if(m.textBitmap){gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,m.textBitmap);try{m.textBitmap.close&&m.textBitmap.close()}catch{}if(gl.generateMipmap){gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)}else gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR)}else{gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,255]))}bTex=gl.createTexture();gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,bTex);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);if(m.binaryBitmap){gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,m.binaryBitmap);try{m.binaryBitmap.close&&m.binaryBitmap.close()}catch{}}else{gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,128,255]))}var loc=n=>gl.getUniformLocation(prog,n);u={resolution:loc('u_resolution'),time:loc('u_time'),ambient:loc('u_ambient'),spotStrength:loc('u_spotStrength'),isLight:loc('u_isLight'),colCorner:loc('u_colCorner'),colMid:loc('u_colMid'),colSpot:loc('u_colSpot'),colCausticA:loc('u_colCausticA'),colCausticB:loc('u_colCausticB'),colRipple:loc('u_colRipple'),colSpark:loc('u_colSpark'),colTextA:loc('u_colTextA'),colTextB:loc('u_colTextB'),colStardust:loc('u_colStardust'),colBinBaseB:loc('u_colBinBaseB'),colBinCometB:loc('u_colBinCometB'),colBinBaseA:loc('u_colBinBaseA'),colBinCometA:loc('u_colBinCometA'),binParams:loc('u_binParams'),gains:loc('u_gains'),ecoParams:loc('u_ecoParams'),textTex:loc('u_textTex'),binaryTex:loc('u_binaryTex'),ripples:loc('u_ripples[0]')||loc('u_ripples')};if(released){cv.width=0;cv.height=0;}else{applySize();renderOne(stillMode||paused);}pm({type:'ready',glMode:(typeof WebGL2RenderingContext!=='undefined'&&gl instanceof WebGL2RenderingContext)?'webgl2':'webgl'});if(!paused&&!stillMode&&!released)kick()}catch(er){try{m.textBitmap&&m.textBitmap.close&&m.textBitmap.close();m.binaryBitmap&&m.binaryBitmap.close&&m.binaryBitmap.close()}catch{}stopRaf();cleanGl(false);pm({type:'error',reason:String(er&&er.message||er||'init-err')})}return}",
     "if(tp==='resize'){cssW=M.max(1,m.cssW||cssW);cssH=M.max(1,m.cssH||cssH);if(m.dpr!==undefined)dpr=cl(m.dpr||1,0.5,1.5);if(!released){applySize();renderOne(stillMode||paused);}return}",
-    "if(tp==='draw'){if(m.state)Object.assign(state,m.state);if(m.still){stillMode=true;paused=true;stopRaf();if(!released)renderOne(true);return}stillMode=false;if(!released){lastDrawTs=nowMs();prevTs=lastDrawTs;renderOne(false);}if(!paused)kick();return}",
+    "if(tp==='draw'){if(m.state)Object.assign(state,m.state);if(m.still){stillMode=true;paused=true;stopRaf();if(released){released=false;applySize();}renderOne(true);return}stillMode=false;if(released){released=false;applySize();}lastDrawTs=nowMs();prevTs=lastDrawTs;renderOne(false);if(!paused)kick();return}",
     "if(tp==='pause'){paused=true;stopRaf();return}",
     "if(tp==='resume'){if(m.state)Object.assign(state,m.state);paused=false;stillMode=false;if(released){released=false;applySize();lastDrawTs=nowMs();prevTs=lastDrawTs;renderOne(false);}kick();return}",
     "if(tp==='release'){paused=true;released=true;stopRaf();if(cv){cv.width=0;cv.height=0;}return}",
@@ -1336,13 +1336,16 @@ void main() {
 
     let offscreen = null;
     try {
-      offscreen = canvas.transferControlToOffscreen();
       const blob = new G.Blob([LOTUS_WORKER_SRC], { type: 'application/javascript' });
       workerUrl = G.URL.createObjectURL(blob);
       worker = new G.Worker(workerUrl);
+      offscreen = canvas.transferControlToOffscreen();
     } catch {
+      if (worker) {
+        safeTry(() => { worker.onmessage = worker.onerror = null; worker.terminate(); });
+        worker = null;
+      }
       revokeUrl();
-      if (worker) safeTry(() => worker.terminate());
       return null;
     }
 
@@ -1380,10 +1383,10 @@ void main() {
     bootTimer = setTimeout(() => {
       if (!booted && !disposed && !failed) failWorker('boot-timeout');
     }, 2500);
-    // Cold ANGLE D3D11 shader linking can take ~4.5s on a fresh profile; allow ample Worker link headroom
+    // Cold ANGLE D3D11 shader linking can take ~4.5-10s on a fresh profile; allow ample Worker link headroom
     initTimer = setTimeout(() => {
       if (!ready && !disposed && !failed) failWorker('init-timeout');
-    }, 12000);
+    }, 15000);
 
     // Prepare static BSOD + binary bus bitmaps once and transfer zero-copy to worker
     const textCanvas = doc ? createMonospaceTextAtlas(doc, 1024) : null;
@@ -1426,6 +1429,9 @@ void main() {
         const flush = queuedMsgs;
         queuedMsgs = [];
         for (let i = 0; i < flush.length; i += 1) post(flush[i]);
+      } else {
+        safeTry(() => textBitmap?.close?.());
+        safeTry(() => binaryBitmap?.close?.());
       }
     }).catch(() => failWorker('bitmap-init-error'));
 
@@ -1453,6 +1459,9 @@ void main() {
       lastThemeKey = nextState.theme;
       pendingState = nextState;
       stillMode = Boolean(still);
+      released = false;
+      backingWidth = max(1, round(cssW * dpr));
+      backingHeight = max(1, round(cssH * dpr));
       if (stillMode) paused = true;
       if (!initPosted) return true;
       return post({ type: 'draw', state: nextState, still: stillMode });
@@ -1494,8 +1503,10 @@ void main() {
       cssW = max(1, round(Number(nextCssW) || cssW));
       cssH = max(1, round(Number(nextCssH) || cssH));
       if (nextDpr !== undefined) dpr = clamp(Number(nextDpr) || 1, 0.5, 1.5);
-      backingWidth = max(1, round(cssW * dpr));
-      backingHeight = max(1, round(cssH * dpr));
+      if (!released) {
+        backingWidth = max(1, round(cssW * dpr));
+        backingHeight = max(1, round(cssH * dpr));
+      }
       if (!initPosted) return;
       post({ type: 'resize', cssW, cssH, dpr });
     }
@@ -1835,10 +1846,13 @@ void main() {
     }
 
     function applyBackingSize() {
+      if (mode === 'none') return;
       const bw = max(1, round(cssW * dpr));
       const bh = max(1, round(cssH * dpr));
-      if (canvas.width !== bw) canvas.width = bw;
-      if (canvas.height !== bh) canvas.height = bh;
+      safeTry(() => {
+        if (canvas.width !== bw) canvas.width = bw;
+        if (canvas.height !== bh) canvas.height = bh;
+      });
       if (canvas.style) {
         canvas.style.width = `${cssW}px`;
         canvas.style.height = `${cssH}px`;

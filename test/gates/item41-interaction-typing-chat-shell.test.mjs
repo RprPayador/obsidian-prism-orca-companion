@@ -67,10 +67,10 @@ async function removeDirWithRetry(dirPath, maxAttempts = 25, delayMs = 240) {
   for (let i = 0; i < maxAttempts; i += 1) {
     try {
       if (!fs.existsSync(dirPath)) return true;
-      fs.rmSync(dirPath, { recursive: true, force: true });
+      fs.rmSync(dirPath, { recursive: true, force: true, maxRetries: 3, retryDelay: 80 });
       if (!fs.existsSync(dirPath)) return true;
     } catch {}
-    if (i === 1 || i === 5 || i === 12) killOrphanProfileTree(dirPath);
+    if (i === 0 || i === 4 || i === 10) killOrphanProfileTree(dirPath);
     await sleep(delayMs);
   }
   return !fs.existsSync(dirPath);
@@ -173,8 +173,10 @@ test('Gate 41.1: Zero floating lotus petals & legacy/unknown config fields silen
     clearTimeout(id) { timers.delete(id); },
     requestAnimationFrame(fn) { const id = seq++; rafs.set(id, fn); return id; },
     cancelAnimationFrame(id) { rafs.delete(id); },
-    addEventListener() {},
-    removeEventListener() {},
+    _listeners: new Map(),
+    addEventListener(ev, fn) { if (!this._listeners.has(ev)) this._listeners.set(ev, new Set()); this._listeners.get(ev).add(fn); },
+    removeEventListener(ev, fn) { this._listeners.get(ev)?.delete(fn); },
+    dispatch(ev, payload = {}) { for (const fn of this._listeners.get(ev) || []) fn(payload); },
     matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
   };
   const fakeWorker = {
@@ -211,6 +213,19 @@ test('Gate 41.1: Zero floating lotus petals & legacy/unknown config fields silen
       stepAt(vNow + delta);
       assert.equal(bg.getStats().drawCalls, beforeDraws + 1, `Typing VSync arriving ${60 - delta}ms early (delta=${delta}ms) must draw immediately with 0 double-wait`);
     }
+    // Deterministic Phase 4C P1-3 proof (exact 125Hz / 8.0ms pointermove during active scroll with 100% starved rAF):
+    // Before P1-3 fix this starved to 0 draws over 800ms; after fix it must sustain continuous timer-pumped draws!
+    const pre125Draws = bg.getStats().drawCalls;
+    for (let i = 0; i < 100; i += 1) {
+      vNow += 8;
+      if (i % 10 === 0) vWin.dispatch('wheel', { deltaY: 120 });
+      vWin.dispatch('pointermove', { clientX: 200 + ((i * 19) % 700), clientY: 150 + ((i * 13) % 400), target: null });
+      for (const [id, t] of [...timers.entries()]) {
+        if (t.due <= vNow) { timers.delete(id); t.fn(); }
+      }
+    }
+    const post125Draws = bg.getStats().drawCalls - pre125Draws;
+    assert.ok(post125Draws >= 16, `Exact 125Hz (8ms) pointermove + active scroll with starved rAF must sustain >=16 draws in 800ms (zero starvation), got ${post125Draws}`);
   } finally {
     bg.dispose();
   }
@@ -957,7 +972,68 @@ test('Gate 41.4: Real native long-chat scroll + virtual-list DOM churn + pixel-l
     };
 
     const lotusScroll = await runNativeScrollContinuity('lotus-pond');
+
+    // Phase 4C P2-1 regression: wheelFreezeEnabled=true in autonomous Lotus Worker must briefly pause and auto-resume (never stuck 0 FPS)
+    const wheelFreezeRecovery = await evalJson(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const h = window.__orcaPrismCompanion.bgHost;
+      h.updateConfig({ wheelFreezeEnabled: true });
+      await wait(60);
+      const st0 = h.getStats();
+      window.dispatchEvent(new WheelEvent('wheel', { deltaY: 120, bubbles: true }));
+      const stFrozen = h.getStats();
+      await wait(180);
+      const dAfterUnfreeze0 = h.getStats().drawCalls;
+      await wait(480);
+      const stEnd = h.getStats();
+      h.updateConfig({ wheelFreezeEnabled: false });
+      return {
+        lotusWorkerMode: Boolean(stEnd.lotusWorkerMode),
+        wheelFreezeDelta: stEnd.wheelFreezeCount - st0.wheelFreezeCount,
+        frozenImmediately: stFrozen.wheelFrozen,
+        frozenAfterRecovery: stEnd.wheelFrozen,
+        sleepingAfterRecovery: stEnd.sleeping,
+        recoveryDraws: stEnd.drawCalls - dAfterUnfreeze0,
+      };
+    })()`, 10000);
+
     const codeScroll = await runNativeScrollContinuity('code');
+
+    // Phase 4C P1-3 regression: active scrolling + continuous >83Hz (~125Hz) pointermove in code mode must NEVER starve to 0 FPS
+    const scroll125HzRes = await evalJson(`(async () => {
+      const h = window.__orcaPrismCompanion.bgHost;
+      const sc = document.getElementById('chat-scroller');
+      window.__s41.churnEnabled = false;
+      const st0 = h.getStats();
+      let step = 0;
+      await new Promise((resolve) => {
+        const t0 = performance.now();
+        const iv = setInterval(() => {
+          if (step % 8 === 0) {
+            sc.scrollTop = Math.max(0, sc.scrollTop - 40);
+            window.dispatchEvent(new WheelEvent('wheel', { deltaY: -40, bubbles: true }));
+          }
+          window.dispatchEvent(new PointerEvent('pointermove', {
+            clientX: 280 + ((step * 17) % 620),
+            clientY: 180 + ((step * 11) % 360),
+            bubbles: true,
+          }));
+          step += 1;
+          if (performance.now() - t0 >= 840) {
+            clearInterval(iv);
+            resolve();
+          }
+        }, 6);
+      });
+      const st1 = h.getStats();
+      return {
+        fieldMode: st1.fieldMode,
+        steps: step,
+        draws: st1.drawCalls - st0.drawCalls,
+        sleeping: st1.sleeping,
+        scrollYieldDelta: st1.scrollYieldCount - st0.scrollYieldCount,
+      };
+    })()`, 10000);
 
     // Dispose cleanly and assert zero DOM residue
     const remAfterDispose = await evalJson(`(() => {
@@ -965,6 +1041,19 @@ test('Gate 41.4: Real native long-chat scroll + virtual-list DOM churn + pixel-l
       return document.querySelectorAll('[data-orca-prism-managed], #orca-prism-glass, #orca-prism-ui-style').length;
     })()`);
     assert.equal(remAfterDispose, 0, '0 managed DOM/style leaks after Gate 41.4 dispose()');
+
+    // Phase 4C P2-1 assertions
+    assert.equal(wheelFreezeRecovery.lotusWorkerMode, true, 'P2-1 test must run in autonomous Lotus Worker mode');
+    assert.ok(wheelFreezeRecovery.wheelFreezeDelta >= 1, 'wheelFreezeEnabled=true must record wheel freeze');
+    assert.equal(wheelFreezeRecovery.frozenImmediately, true, 'wheelFreezeEnabled=true must freeze immediately during WHEEL_FREEZE_MS');
+    assert.equal(wheelFreezeRecovery.frozenAfterRecovery, false, 'wheelFreezeEnabled=true must unfreeze after WHEEL_FREEZE_MS');
+    assert.equal(wheelFreezeRecovery.sleepingAfterRecovery, false, 'Lotus Worker must not remain sleeping after wheel unfreeze');
+    assert.ok(wheelFreezeRecovery.recoveryDraws >= 6, `Autonomous Lotus Worker must resume continuous draws after wheelFreezeEnabled unfreeze, got ${wheelFreezeRecovery.recoveryDraws}`);
+
+    // Phase 4C P1-3 assertions
+    assert.equal(scroll125HzRes.sleeping, false, 'code mode must not sleep during scroll + 125Hz pointermove');
+    assert.ok(scroll125HzRes.steps >= 70, `P1-3 test must actually drive >83Hz pointermove cadence (>=70 moves in 840ms), got ${scroll125HzRes.steps}`);
+    assert.ok(scroll125HzRes.draws >= 10, `code mode must sustain >=10 draws over ~840ms of scroll + 125Hz pointermove (zero starvation), got ${scroll125HzRes.draws} (${scroll125HzRes.steps} moves, mode=${scroll125HzRes.fieldMode})`);
 
     // GPU layer promotion checks
     assert.notEqual(lotusScroll.bgHostTransform, 'none', '#orca-prism-bg-root must be promoted to its own GPU compositor layer');
