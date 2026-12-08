@@ -408,13 +408,17 @@ test('Gate 21.2: Security, performance, privacy & 5/5 frozen-file SHA-256 redlin
   }
   assert.ok(/textAtlasCanvas\.width\s*=\s*0;\s*textAtlasCanvas\.height\s*=\s*0;/.test(lotusSrc), 'dispose() must zero out textAtlasCanvas dimensions before nulling');
   assert.ok(/binaryAtlasCanvas\.width\s*=\s*0;\s*binaryAtlasCanvas\.height\s*=\s*0;/.test(lotusSrc), 'dispose() must zero out binaryAtlasCanvas dimensions before nulling');
+  assert.ok(/motifAtlasCanvas\.width\s*=\s*0;\s*motifAtlasCanvas\.height\s*=\s*0;/.test(lotusSrc), 'dispose() must zero out motifAtlasCanvas dimensions before nulling');
   assert.ok(/uniform\s+sampler2D\s+u_binaryTex\s*;/.test(lotusSrc), 'Shader must declare u_binaryTex sampler');
+  assert.ok(/uniform\s+sampler2D\s+u_motifTex\s*;/.test(lotusSrc), 'Shader must declare u_motifTex sampler for studio 3D sprites');
 
-  // Stage 5: Zero dragonfly/fish artifacts, optical anti-clash binaryDuck, authentic CD-ROM lily pads, origami boat & stardust
+  // Stage 6 (v5): Zero dragonfly/fish artifacts, continuous unbroken binary (no wide moat!), 3D Blender-port CD/lotus/origami boat & stardust
   assert.equal(/\b(?:evalFishSubmerged|evalDragonfly|u_fish|u_dragonfly|stepDragonfly)\b/.test(lotusSrc), false, 'All legacy dragonfly and fish code must be completely removed');
-  assert.ok(/\bbinaryDuck\b/.test(lotusSrc), 'Shader must apply optical anti-clash exclusion ducking beneath BSOD zones');
-  assert.ok(/\bcomposeCdLotusPad\b/.test(lotusSrc), 'Shader must render iridescent optical CD-ROM lily pads');
-  assert.ok(/\bcomposeOrigamiBoat\b/.test(lotusSrc), 'Shader must render minimalist folded origami paper boat');
+  assert.ok(/\bbinaryMicroDuck\b/.test(lotusSrc), 'Shader must use subtle hairline micro-duck without carving wide holes in binary rivers');
+  assert.ok(/mix\(0\.68,\s*1\.00/.test(lotusSrc), 'Binary liquid current floor must remain continuous (>= 0.68) with zero bald gaps');
+  assert.ok(/\bcreateMotif3DAtlas\b/.test(lotusSrc), 'Engine must bake 3D-projected Blender-grade CD/lotus/origami boat sprites');
+  assert.ok(/\bcompose3dCdPad\b/.test(lotusSrc), 'Shader must composite 3D-projected CD-ROM lily pads');
+  assert.ok(/\bcompose3dOrigamiBoat\b/.test(lotusSrc), 'Shader must composite 3D-projected 15-station folded origami paper boat');
   assert.ok(/\bevalTwilightStardust\b/.test(lotusSrc), 'Shader must render peripheral twilight stardust pinpoints');
 
   // Verify 0 --orca-security-* across entire src/
@@ -748,28 +752,40 @@ test('Gate 21.4: Real headless Edge rendering (WebGL + Canvas2D fallback), dynam
         popRippleSw?.click();
         await wait(80);
 
-        // 3. Verify 2-channel sparse BSOD atlas (R glyphs, G wide exclusion halo, >=55% open breathing water)
+        // 3. Stage 6 (v5): Verify full-canvas balanced BSOD atlas (top + CENTER + bottom evenly populated, generous open water, tight hairline G micro-shadow!)
         const bsodAtlas = window.__orcaPrismLotusPondBg.createBsodTextAtlas(document, 1024);
         const tctx = bsodAtlas.getContext('2d');
         const td = tctx.getImageData(0, 0, 1024, 1024).data;
         let bsodRLit = 0, bsodGLit = 0, bsodOpenPx = 0, bsodSampled = 0;
-        for (let i = 0; i < td.length; i += 16) {
-          bsodSampled += 1;
-          if (td[i] > 140) bsodRLit += 1;
-          if (td[i + 1] > 40) bsodGLit += 1;
-          if (td[i + 1] < 8) bsodOpenPx += 1;
+        let bsodTopRLit = 0, bsodCenterRLit = 0, bsodBottomRLit = 0;
+        for (let y = 0; y < 1024; y += 2) {
+          for (let x = 0; x < 1024; x += 2) {
+            const i = (y * 1024 + x) * 4;
+            bsodSampled += 1;
+            if (td[i] > 140) {
+              bsodRLit += 1;
+              if (y < 307) bsodTopRLit += 1;
+              else if (y < 717) bsodCenterRLit += 1;
+              else bsodBottomRLit += 1;
+            }
+            if (td[i + 1] > 40) bsodGLit += 1;
+            if (td[i + 1] < 8) bsodOpenPx += 1;
+          }
         }
         const bsodAtlasCheck = {
           width: bsodAtlas.width,
           height: bsodAtlas.height,
           rLit: bsodRLit,
           gLit: bsodGLit,
+          topRLit: bsodTopRLit,
+          centerRLit: bsodCenterRLit,
+          bottomRLit: bsodBottomRLit,
           openWaterRatio: +(bsodOpenPx / Math.max(1, bsodSampled)).toFixed(3),
         };
         bsodAtlas.width = 0;
         bsodAtlas.height = 0;
 
-        // 3.1 Stage 5D regression: Canvas2D packed2Channel=false MUST preserve haloFillCss anti-clash cushion beneath glyphs
+        // 3.1 Stage 5D/6 regression: Canvas2D packed2Channel=false MUST preserve hairline haloFillCss cushion beneath glyphs
         const bsod2dHalo = window.__orcaPrismLotusPondBg.createBsodTextAtlas(
           document,
           1024,
@@ -810,29 +826,73 @@ test('Gate 21.4: Real headless Edge rendering (WebGL + Canvas2D fallback), dynam
         bsod2dPlain.width = 0;
         bsod2dPlain.height = 0;
 
-        // 3a. Verify 3-channel POT binary bitstream bus atlas (R glyphs, G rails, flat B per-lane phase + >=4px boundary gutter)
+        // 3.2 Stage 6 (v5): Verify studio 3D-projected Blender-grade motif atlas (CD pad, 4-tier 22-petal lotus, 15-station origami boat)
+        const motifAtlas = window.__orcaPrismLotusPondBg.createMotif3DAtlas(document, 'obsidian-dark', 1024);
+        const mctx = motifAtlas.getContext('2d');
+        const inspectQuad = (qx, qy) => {
+          const d = mctx.getImageData(qx, qy, 512, 512).data;
+          let opaque = 0, pinkPx = 0, cyanPx = 0, darkInkPx = 0, lowerReflPx = 0;
+          const lumBins = new Set();
+          for (let y = 0; y < 512; y += 2) {
+            for (let x = 0; x < 512; x += 2) {
+              const i = (y * 512 + x) * 4;
+              const a = d[i + 3];
+              if (a > 20) {
+                opaque += 1;
+                const r8 = d[i], g8 = d[i + 1], b8 = d[i + 2];
+                lumBins.add(Math.floor((r8 * 0.299 + g8 * 0.587 + b8 * 0.114) / 4));
+                if (r8 > 185 && r8 > g8 + 18 && b8 > g8 - 10) pinkPx += 1;
+                if (b8 > r8 + 20 && g8 > 140) cyanPx += 1;
+                if (r8 < 120 && g8 < 120 && b8 < 140 && a > 200) darkInkPx += 1;
+                if (y > 315 && a > 12 && a < 180) lowerReflPx += 1;
+              }
+            }
+          }
+          return { opaque, lumBuckets: lumBins.size, pinkPx, cyanPx, darkInkPx, lowerReflPx };
+        };
+        const motif3dCheck = {
+          width: motifAtlas.width,
+          height: motifAtlas.height,
+          cdPadQ0: inspectQuad(0, 0),
+          heroLotusCdQ1: inspectQuad(512, 0),
+          origamiBoatQ2: inspectQuad(0, 512),
+          cdCompanionQ3: inspectQuad(512, 512),
+        };
+        motifAtlas.width = 0;
+        motifAtlas.height = 0;
+
+        // 3a. Verify continuous edge-to-edge 3-channel POT binary bitstream bus atlas (ALL 32 lanes lit left & right, flat B phase + >=4px gutter)
         const binAtlas = window.__orcaPrismLotusPondBg.createBinaryBusAtlas(document, 1024);
         const bctx = binAtlas.getContext('2d');
         const bd = bctx.getImageData(0, 0, 1024, 1024).data;
-        let rLit = 0, gLit = 0, gutterViolations = 0;
+        let rLit = 0, gLit = 0, gutterViolations = 0, continuousLanes = 0;
         const lanePhases = new Set();
         const laneUniformViolations = [];
         for (let lane = 0; lane < 32; lane += 1) {
           const y0 = lane * 32;
           const bRef = bd[(y0 * 1024 + 16) * 4 + 2];
           lanePhases.add(bRef);
-          // Sample 3 rows inside lane for flat B phase uniformity
           for (const dy of [0, 15, 31]) {
             const idx = ((y0 + dy) * 1024 + 512) * 4;
             if (bd[idx + 2] !== bRef) laneUniformViolations.push({ lane, dy, got: bd[idx + 2], exp: bRef });
           }
-          // Check strict R=0, G=0 vertical gutter along the top 2px & bottom 2px boundary rows of every lane
           for (const dy of [0, 1, 30, 31]) {
             for (let x = 0; x < 1024; x += 8) {
               const idx = ((y0 + dy) * 1024 + x) * 4;
               if (bd[idx] !== 0 || bd[idx + 1] !== 0) gutterViolations += 1;
             }
           }
+          let leftLit = 0, rightLit = 0;
+          for (let dy = 6; dy < 26; dy += 2) {
+            for (let x = 0; x < 1024; x += 4) {
+              const rVal = bd[((y0 + dy) * 1024 + x) * 4];
+              if (rVal > 120) {
+                if (x < 512) leftLit += 1;
+                else rightLit += 1;
+              }
+            }
+          }
+          if (leftLit > 20 && rightLit > 20) continuousLanes += 1;
         }
         for (let i = 0; i < bd.length; i += 16) {
           if (bd[i] > 180) rLit += 1;
@@ -843,6 +903,7 @@ test('Gate 21.4: Real headless Edge rendering (WebGL + Canvas2D fallback), dynam
           height: binAtlas.height,
           rLit,
           gLit,
+          continuousLanes,
           distinctLanePhases: lanePhases.size,
           laneUniformViolations: laneUniformViolations.length,
           gutterViolations,
@@ -919,6 +980,7 @@ test('Gate 21.4: Real headless Edge rendering (WebGL + Canvas2D fallback), dynam
           afterOff,
           bsodAtlasCheck,
           bsod2dHaloCheck,
+          motif3dCheck,
           binaryAtlasCheck,
           webgl1Check,
           c2dMode,
@@ -987,23 +1049,38 @@ test('Gate 21.4: Real headless Edge rendering (WebGL + Canvas2D fallback), dynam
     assert.equal(r.afterOff.homeRipple, false);
     assert.equal(r.afterOff.lotusMode, 'none');
 
-    // Stage 5: 2-channel sparse BSOD atlas (R glyphs + G wide anti-clash exclusion halo + >=55% open breathing water)
+    // Stage 6 (v5): Full-canvas balanced BSOD atlas (top + CENTER + bottom evenly populated, generous open water, tight hairline G shadow!)
     assert.equal(r.bsodAtlasCheck.width, 1024);
     assert.equal(r.bsodAtlasCheck.height, 1024);
-    assert.ok(r.bsodAtlasCheck.rLit > 600, `BSOD atlas R channel must render crisp display glyphs, got ${r.bsodAtlasCheck.rLit}`);
-    assert.ok(r.bsodAtlasCheck.gLit > r.bsodAtlasCheck.rLit * 2, `BSOD atlas G channel must encode wide soft exclusion halo (G=${r.bsodAtlasCheck.gLit} vs R=${r.bsodAtlasCheck.rLit})`);
-    assert.ok(r.bsodAtlasCheck.openWaterRatio >= 0.55, `Sparse BSOD layout must preserve >=55% open breathing water, got ${r.bsodAtlasCheck.openWaterRatio}`);
+    assert.ok(r.bsodAtlasCheck.rLit > 2000, `BSOD atlas R channel must render crisp full-canvas display glyphs, got ${r.bsodAtlasCheck.rLit}`);
+    assert.ok(r.bsodAtlasCheck.topRLit > 400 && r.bsodAtlasCheck.centerRLit > 800 && r.bsodAtlasCheck.bottomRLit > 400,
+      `Full-canvas BSOD text must populate top, CENTER, and bottom evenly (top=${r.bsodAtlasCheck.topRLit}, center=${r.bsodAtlasCheck.centerRLit}, bottom=${r.bsodAtlasCheck.bottomRLit})`);
+    assert.ok(r.bsodAtlasCheck.gLit > r.bsodAtlasCheck.rLit * 1.4, `BSOD atlas G channel must encode tight hairline micro-shadow (G=${r.bsodAtlasCheck.gLit} vs R=${r.bsodAtlasCheck.rLit})`);
+    assert.ok(r.bsodAtlasCheck.openWaterRatio >= 0.65, `Full-canvas airy BSOD layout must preserve >=65% open water with zero wide blackout moat, got ${r.bsodAtlasCheck.openWaterRatio}`);
 
-    // Stage 5D (P2-1): Canvas2D non-packed BSOD atlas MUST preserve haloFillCss anti-clash cushion surrounding glyphs
-    assert.ok(r.bsod2dHaloCheck.diffPixels > 100000, `Canvas2D haloFillCss must materially differ from no-halo atlas, got diffPixels=${r.bsod2dHaloCheck.diffPixels}`);
-    assert.ok(r.bsod2dHaloCheck.haloOnlyPixels > 50000, `Canvas2D haloFillCss must preserve >50k surrounding anti-clash cushion pixels (never wiped by paintGlyphs), got ${r.bsod2dHaloCheck.haloOnlyPixels}`);
-    assert.ok(r.bsod2dHaloCheck.haloBlueCushionPixels > 50000, `Canvas2D halo cushion pixels must carry haloFillCss pool tint, got ${r.bsod2dHaloCheck.haloBlueCushionPixels}`);
-    assert.ok(r.bsod2dHaloCheck.glyphPixels > 8000, `Canvas2D BSOD glyphs must remain crisp on top of preserved halo, got ${r.bsod2dHaloCheck.glyphPixels}`);
+    // Stage 5D/6: Canvas2D non-packed BSOD atlas MUST preserve hairline haloFillCss cushion surrounding glyphs
+    assert.ok(r.bsod2dHaloCheck.diffPixels > 25000, `Canvas2D haloFillCss must materially differ from no-halo atlas, got diffPixels=${r.bsod2dHaloCheck.diffPixels}`);
+    assert.ok(r.bsod2dHaloCheck.haloOnlyPixels > 15000, `Canvas2D haloFillCss must preserve surrounding hairline cushion pixels (never wiped by paintGlyphs), got ${r.bsod2dHaloCheck.haloOnlyPixels}`);
+    assert.ok(r.bsod2dHaloCheck.haloBlueCushionPixels > 12000, `Canvas2D halo cushion pixels must carry haloFillCss pool tint, got ${r.bsod2dHaloCheck.haloBlueCushionPixels}`);
+    assert.ok(r.bsod2dHaloCheck.glyphPixels > 12000, `Canvas2D BSOD glyphs must remain crisp on top of preserved hairline halo, got ${r.bsod2dHaloCheck.glyphPixels}`);
 
-    // Stage 4/5: 3-channel POT binary bus atlas + WebGL1 GLSL ES 1.00 + Canvas2D Stage 5 motif parity
+    // Stage 6 (v5): Studio 3D-projected Blender-grade motif atlas (CD pad + 4-tier 22-petal lotus + 15-station origami boat)
+    assert.equal(r.motif3dCheck.width, 1024);
+    assert.equal(r.motif3dCheck.height, 1024);
+    assert.ok(r.motif3dCheck.cdPadQ0.opaque > 12000 && r.motif3dCheck.cdPadQ0.lumBuckets >= 24 && r.motif3dCheck.cdPadQ0.cyanPx > 1000,
+      `3D CD-ROM pad Q0 must render multi-tone prismatic disc, got ${JSON.stringify(r.motif3dCheck.cdPadQ0)}`);
+    assert.ok(r.motif3dCheck.heroLotusCdQ1.opaque > 14000 && r.motif3dCheck.heroLotusCdQ1.pinkPx > 1200 && r.motif3dCheck.heroLotusCdQ1.lumBuckets >= 28,
+      `3D Hero CD + 4-tier 22-petal lotus Q1 must render sculpted coral-pink/ivory petals, got ${JSON.stringify(r.motif3dCheck.heroLotusCdQ1)}`);
+    assert.ok(r.motif3dCheck.origamiBoatQ2.opaque > 6000 && r.motif3dCheck.origamiBoatQ2.lumBuckets >= 20 && r.motif3dCheck.origamiBoatQ2.darkInkPx > 150 && r.motif3dCheck.origamiBoatQ2.lowerReflPx > 400,
+      `3D 15-station folded origami boat Q2 must render multi-tone faceted hull, ink creases & water reflection, got ${JSON.stringify(r.motif3dCheck.origamiBoatQ2)}`);
+    assert.ok(r.motif3dCheck.cdCompanionQ3.opaque > 12000 && r.motif3dCheck.cdCompanionQ3.lumBuckets >= 24,
+      `3D Companion CD pad Q3 must render cleanly, got ${JSON.stringify(r.motif3dCheck.cdCompanionQ3)}`);
+
+    // Stage 6 (v5): Continuous edge-to-edge 3-channel POT binary bus atlas + WebGL1 GLSL ES 1.00 + Canvas2D 3D parity
     assert.equal(r.binaryAtlasCheck.width, 1024);
     assert.equal(r.binaryAtlasCheck.height, 1024);
-    assert.ok(r.binaryAtlasCheck.rLit > 4000, `Binary atlas R channel must contain crisp 0/1 glyphs, got ${r.binaryAtlasCheck.rLit}`);
+    assert.ok(r.binaryAtlasCheck.continuousLanes >= 30, `Binary bus atlas must continuously populate >=30/32 lanes edge-to-edge with zero blank gaps, got ${r.binaryAtlasCheck.continuousLanes}/32`);
+    assert.ok(r.binaryAtlasCheck.rLit > 6000, `Binary atlas R channel must contain dense continuous 0/1 glyphs, got ${r.binaryAtlasCheck.rLit}`);
     assert.ok(r.binaryAtlasCheck.gLit > 200, `Binary atlas G channel must contain hardware bus rails, got ${r.binaryAtlasCheck.gLit}`);
     assert.ok(r.binaryAtlasCheck.distinctLanePhases >= 16, `Binary atlas B channel must encode distinct per-lane phase IDs, got ${r.binaryAtlasCheck.distinctLanePhases}`);
     assert.equal(r.binaryAtlasCheck.laneUniformViolations, 0, 'Every horizontal lane must carry flat uniform B phase ID');
