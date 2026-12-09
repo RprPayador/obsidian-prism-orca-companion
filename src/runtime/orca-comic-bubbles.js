@@ -886,9 +886,10 @@
     polite_nod:   Object.freeze(['你好呀~', '打个招呼~']),
     curious_look: Object.freeze(['咦,你好~', '看看你~']),
     surprise_hi:  Object.freeze(['哇,你好!', '嗨!']),
-    polite_pass:  Object.freeze(['借过一下~', '请过请过!']),
+    polite_pass:  Object.freeze(['借过!', '请~']),
     yield_turn:   Object.freeze(['你先请~', '客气啦!']),
-    leap_over:    Object.freeze(['跳过去咯!', '好身手!']),
+    leap_over:    Object.freeze(['借过!', '请~']),
+    swoop_over:   Object.freeze(['借过~', '请~']),
   });
 
   function buildSocialBubbleText(petCtx = {}, socialOpts = {}, opts = {}) {
@@ -901,7 +902,7 @@
     const text = fitBubbleText(lines[roleIdx % lines.length], Number(opts.maxTextCols) || DEFAULT_CONFIG.maxTextCols, Number(opts.maxTextChars) || DEFAULT_CONFIG.maxTextChars);
     if (!text) return null;
     const isAffiliated = Boolean(socialOpts?.affiliated);
-    const isPassing = rawKey === 'polite_pass' || rawKey === 'yield_turn' || rawKey === 'leap_over';
+    const isPassing = rawKey === 'polite_pass' || rawKey === 'yield_turn' || rawKey === 'leap_over' || rawKey === 'swoop_over';
     return {
       text,
       style: isAffiliated && !isPassing ? 'happy' : 'speech',

@@ -439,6 +439,14 @@
   }
 
   const SHALLOW_TOP_FLOOR_Y = 56;
+  const MIN_DIVIDER_LEDGE_WIDTH = 60;
+  const MIN_DIVIDER_LEDGE_TOP_Y = 28;
+  const MAX_TOTAL_FLOOR_LEDGES = 48;
+  const DIVIDER_SCAN_BUDGET_MS = 2.6;
+  const DIVIDER_SCAN_MIN_NODES = 64;
+  const DIVIDER_VERTICAL_MERGE_TOL = 6;
+  const DIVIDER_HORIZONTAL_GAP_TOL = 12;
+  const DIVIDER_MIN_VERTICAL_SPACING = 24;
 
   function isShallowTopFloor(floor) {
     return Boolean(floor && floor.kind === 'floor' && floor.y1 < SHALLOW_TOP_FLOOR_Y);
@@ -450,6 +458,14 @@
     return safe.length > 0 ? safe : floors;
   }
 
+  function defaultLedgeTagForRole(role) {
+    if (role === 'statusBar') return 'floor';
+    if (role === 'tabBar') return 'tab-bar';
+    if (role === 'composer') return 'composer';
+    if (role === 'splitDivider') return 'split-divider';
+    return 'separator';
+  }
+
   function makeFloor(id, role, x1, x2, y, opts = {}) {
     const a = M.min(x1, x2);
     const b = M.max(x1, x2);
@@ -457,11 +473,25 @@
     const shallowTop = ry < SHALLOW_TOP_FLOOR_Y;
     const roamable = opts.roamable !== undefined ? Boolean(opts.roamable) : !shallowTop;
     const defaultRoamWeight =
-      role === 'composer' ? 1.35 : role === 'statusBar' ? 1.0 : role === 'splitDivider' ? 0.75 : shallowTop ? 0 : 0.4;
+      role === 'composer'
+        ? 1.35
+        : role === 'statusBar'
+        ? 1.0
+        : role === 'splitDivider'
+        ? 0.78
+        : role === 'uiDivider'
+        ? shallowTop
+          ? 0
+          : 0.72
+        : shallowTop
+        ? 0
+        : 0.4;
     return {
       id,
       kind: 'floor',
       role,
+      ledgeTag: opts.ledgeTag || defaultLedgeTagForRole(role),
+      zone: opts.zone || 'center',
       x1: M.round(a),
       y1: ry,
       x2: M.round(b),
@@ -474,6 +504,7 @@
       shallowTop,
       roamable,
       fallback: Boolean(opts.fallback),
+      scrollKey: opts.scrollKey || null,
       rect: opts.rect || { x: M.round(a), y: ry, width: M.max(1, M.round(b - a)), height: 2 },
     };
   }
@@ -504,15 +535,184 @@
   // 3. UI Terrain Mesh Scanner (Orca v1.4.287 Landmarks + Clean Fallbacks)
   // ============================================================================
 
-  const STATUS_BAR_SEL = '[data-orca-status-bar], footer[data-status-bar], .orca-status-bar';
-  const COMPOSER_SEL = '[data-native-chat-root="true"] [data-native-chat-dock], .bg-chat-composer-surface, [data-native-chat-dock], [data-native-chat-composer-scope], [data-native-chat-prompt-editor]';
-  const PROMPT_EDITOR_SEL = '[data-native-chat-prompt-editor]';
+  const STATUS_BAR_SEL = '[data-orca-status-bar], footer[data-status-bar], [data-status-bar], .orca-status-bar';
+  const COMPOSER_SEL = '[data-native-chat-root="true"] [data-native-chat-dock], .bg-chat-composer-surface, [data-native-chat-dock], [data-native-chat-composer-scope], [data-native-chat-prompt-editor], [data-composer-textarea]';
+  const PROMPT_EDITOR_SEL = '[data-native-chat-prompt-editor], [data-composer-textarea]';
   const COMPOSER_CONTAINER_CLOSEST_SEL = '[data-native-chat-dock], .bg-chat-composer-surface, [data-native-chat-composer-scope], form, [class*="rounded"]';
-  const TAB_BAR_SEL = '[data-tab-group-strip-id], .bg-tab-bar, .titlebar, [role="tablist"]';
+  const TAB_BAR_SEL = '[data-tab-group-strip-id], [data-tab-strip-scroller], .bg-tab-bar, .titlebar, [role="tablist"]';
   const LEFT_SIDEBAR_SEL = '[data-app-left-column], [data-worktree-sidebar-container], .bg-worktree-sidebar';
   const RIGHT_SIDEBAR_SEL = '[data-right-sidebar-panel], [data-right-sidebar-panel-card], [data-right-sidebar-open], [data-plugin-panel-surface], [data-testid="right-sidebar"], .bg-sidebar[data-side="right"], .side-activity-bar-windows-inset';
   const SPLIT_DIVIDER_SEL = '[data-panel-resize-handle-id], [data-sidebar-bots-resize-handle], [role="separator"], [data-split-divider], .orca-split-divider-horizontal, .orca-split-divider-vertical';
   const MODAL_EXCLUSION_SEL = '[role="dialog"], [role="alertdialog"], [role="menu"], [data-radix-popper-content-wrapper], [data-sonner-toaster], [data-floating-terminal-panel], [data-workspace-board-sheet], [data-contextual-tour-panel], [data-app-rail-auto-hide="peeking"] > nav';
+  const SECURITY_CHROME_SEL = '.plugin-security-chrome';
+  const COMPANION_OWNED_IDS = new Set([
+    'orca-prism-bg-root',
+    'orca-prism-mascot-host',
+    'orca-prism-ecosystem-canvas',
+    'orca-prism-appearance-card',
+    'orca-prism-statusbar-trigger',
+    'orca-prism-quick-popover',
+    'orca-prism-ecosystem-hitlayer',
+    'orca-prism-ecosystem-tooltip',
+  ]);
+  const DIVIDER_SKIP_TAGS = new Set([
+    'SCRIPT',
+    'STYLE',
+    'LINK',
+    'META',
+    'NOSCRIPT',
+    'TEMPLATE',
+    'SVG',
+    'PATH',
+    'CIRCLE',
+    'RECT',
+    'LINE',
+    'POLYLINE',
+    'POLYGON',
+    'G',
+    'DEFS',
+    'CLIPPATH',
+    'CANVAS',
+    'IMG',
+    'VIDEO',
+    'AUDIO',
+    'SOURCE',
+    'BR',
+    'WBR',
+    'SPAN',
+    'STRONG',
+    'EM',
+    'B',
+    'I',
+    'CODE',
+    'SMALL',
+    'LABEL',
+    'ABBR',
+    'A',
+    'BUTTON',
+    'OPTION',
+    'OPTGROUP',
+  ]);
+  const DIVIDER_SEMANTIC_SEL =
+    'hr, [role="separator"], [data-sidebar-bots-resize-handle], [data-panel-resize-handle-id], ' +
+    '.right-sidebar-activity-strip, [class*="border-b"], [class*="border-t"], [class*="ring-1"], ' +
+    '.bg-chat-user-surface, .native-chat-question-card-surface, [data-native-chat-tool-run-state], ' +
+    '[data-native-chat-code-block], .bg-chat-code-surface, [data-worker-dock-chip], ' +
+    '[data-item-card], [data-worktree-card-surface], [data-bot-sidebar-list], [data-worktree-sidebar], ' +
+    '[data-tab-strip-scroller], [data-right-sidebar-panel] [role="tablist"], [data-right-sidebar-panel-card], ' +
+    'header, footer, pre';
+
+  function parseCssColorAlpha(raw) {
+    const s = String(raw || '').trim().toLowerCase();
+    if (!s || s === 'transparent' || s === 'none') return 0;
+    const rgbaM = /^rgba\(\s*[\d.]+\s*[,\s]\s*[\d.]+\s*[,\s]\s*[\d.]+\s*[,/]\s*([\d.]+%?)\s*\)$/.exec(s);
+    if (rgbaM) {
+      const a = rgbaM[1].endsWith('%') ? parseFloat(rgbaM[1]) / 100 : parseFloat(rgbaM[1]);
+      return isFin(a) ? clamp(a, 0, 1) : 1;
+    }
+    if (s.startsWith('rgb(') || s.startsWith('#')) {
+      if (s.startsWith('#') && s.length === 9) {
+        const a = parseInt(s.slice(7, 9), 16) / 255;
+        return isFin(a) ? a : 1;
+      }
+      if (s.startsWith('#') && s.length === 5) {
+        const a = parseInt(s[4] + s[4], 16) / 255;
+        return isFin(a) ? a : 1;
+      }
+      return 1;
+    }
+    const slashM = /\/\s*([\d.]+%?)\s*\)$/.exec(s);
+    if (slashM) {
+      const a = slashM[1].endsWith('%') ? parseFloat(slashM[1]) / 100 : parseFloat(slashM[1]);
+      return isFin(a) ? clamp(a, 0, 1) : 1;
+    }
+    return 1;
+  }
+
+  function hasVisibleInlineOrComputedBorder(side, cs, inlineStyle) {
+    const wKey = side === 'top' ? 'borderTopWidth' : 'borderBottomWidth';
+    const sKey = side === 'top' ? 'borderTopStyle' : 'borderBottomStyle';
+    const cKey = side === 'top' ? 'borderTopColor' : 'borderBottomColor';
+    const shortKey = side === 'top' ? 'borderTop' : 'borderBottom';
+    if (cs) {
+      const st = String(cs[sKey] || '').toLowerCase();
+      if (!st || st === 'none' || st === 'hidden') return false;
+      const bw = parseFloat(cs[wKey]);
+      // Support 1-physical-px borders on HiDPI Windows/macOS (0.667px @ 1.5x, 0.5px @ 2.0x)
+      if (!isFin(bw) || bw < 0.45) return false;
+      return parseCssColorAlpha(cs[cKey]) > 0.04;
+    }
+    if (inlineStyle) {
+      const rawShort = String(inlineStyle[shortKey] || inlineStyle.border || '').trim();
+      const rawW = inlineStyle[wKey];
+      const rawS = String(inlineStyle[sKey] || '').toLowerCase();
+      const rawC = String(inlineStyle[cKey] || '');
+      if (rawW !== undefined && rawW !== '') {
+        const bw = parseFloat(rawW);
+        if (!isFin(bw) || bw < 0.45) return false;
+        if (rawS === 'none' || rawS === 'hidden') return false;
+        return !rawC || parseCssColorAlpha(rawC) > 0.04;
+      }
+      if (rawShort && rawShort !== 'none' && rawShort !== '0' && rawShort !== '0px') {
+        const wm = /(\d+(?:\.\d+)?)px/.exec(rawShort);
+        if (!wm || parseFloat(wm[1]) < 0.45) return false;
+        if (/\b(?:none|hidden|transparent)\b/i.test(rawShort)) return false;
+        const rgbaM = /rgba?\([^)]+\)/i.exec(rawShort);
+        if (rgbaM && parseCssColorAlpha(rgbaM[0]) <= 0.04) return false;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function isCompanionOwnedEl(el) {
+    if (!el) return false;
+    if (el.id && COMPANION_OWNED_IDS.has(el.id)) return true;
+    if (isFn(el.hasAttribute) && (el.hasAttribute('data-orca-prism-managed') || el.hasAttribute('data-orca-prism-style'))) {
+      return true;
+    }
+    return false;
+  }
+
+  function hasClassToken(el, token) {
+    if (!el) return false;
+    if (el.classList && isFn(el.classList.contains)) {
+      return el.classList.contains(token);
+    }
+    const cls = typeof el.className === 'string' ? el.className : '';
+    return cls ? cls.split(/\s+/).includes(token) : false;
+  }
+
+  function isExcludedDividerNode(el) {
+    if (!el) return true;
+    if (isCompanionOwnedEl(el)) return true;
+    if (hasClassToken(el, 'plugin-security-chrome')) return true;
+    if (hasClassToken(el, 'orca-contextual-tour-panel')) return true;
+    const rawCls = typeof el.className === 'string' ? el.className : '';
+    if (rawCls && rawCls.includes('notice-border')) return true;
+    if (isFn(el.hasAttribute)) {
+      if (el.hasAttribute('inert')) return true;
+      if (el.getAttribute('aria-hidden') === 'true') return true;
+      if (el.hasAttribute('data-floating-terminal-panel')) return true;
+      if (el.hasAttribute('data-radix-popper-content-wrapper')) return true;
+      if (el.hasAttribute('data-sonner-toaster') || el.hasAttribute('data-sonner-toast')) return true;
+      if (el.hasAttribute('data-workspace-board-sheet')) return true;
+      if (el.hasAttribute('data-contextual-tour-panel')) return true;
+      if (el.getAttribute('data-app-rail-auto-hide') === 'peeking') return true;
+      const role = el.getAttribute('role');
+      if (role === 'dialog' || role === 'alertdialog' || role === 'menu' || role === 'status') return true;
+    }
+    return false;
+  }
+
+  function hasExcludedDividerAncestor(el) {
+    let cur = el;
+    while (cur) {
+      if (isExcludedDividerNode(cur)) return true;
+      cur = cur.parentElement || cur.parentNode || null;
+    }
+    return false;
+  }
   const BUTTON_EXCLUSION_SEL = '[data-native-chat-dock] button, .bg-chat-composer-surface button, [data-native-chat-critical-action], [data-native-chat-jump-latest], [data-composer-control], [data-send-button], button[type="submit"], button[aria-label*="Send"], button[aria-label*="send"]';
   const SIDEBAR_PROJECT_ROW_SEL = '[data-bot-sidebar-chat], [data-bot-sidebar-line], [data-worktree-id], [data-repo-header-id], [data-project-group-header-id], [data-bot-sidebar-entry], [data-project-key], [data-project-id], [data-workspace-id], [data-repo-id], [data-sidebar-project-key], [data-worktree-path], [role="treeitem"], [role="option"]';
   const TAB_ITEM_SEL = '[data-testid="sortable-tab"][data-tab-id], [data-project-key], [data-worktree-id], [data-tab-id], [data-session-id], [role="tab"]';
@@ -1042,6 +1242,525 @@
       }
     }
 
+    // --- 3.7b Full-UI Horizontal Divider-Line Ledge Discovery (Budgeted <= 4ms, Scroll-Clipped, Security-Chrome-Safe) ---
+    const scanStartMs = typeof performance !== 'undefined' && isFn(performance.now) ? performance.now() : Date.now();
+    const scanWin = doc?.defaultView || (typeof window !== 'undefined' ? window : null);
+    const hasGetCS = Boolean(scanWin && isFn(scanWin.getComputedStyle));
+
+    // Collect .plugin-security-chrome rects FIRST so ZERO ledges ever stand on or cross over security chrome
+    const securityChromeRects = [];
+    for (const secEl of safeQsa(doc, SECURITY_CHROME_SEL)) {
+      const sr = readRect(secEl, vw, vh);
+      if (sr && sr.width > 0 && sr.height > 0) {
+        securityChromeRects.push(sr);
+      }
+    }
+
+    const styleCache = new Map();
+    const rectCache = new Map();
+    const clipCache = new Map();
+    const scrollKeyCache = new Map();
+
+    function getCachedStyle(el) {
+      if (!el || !hasGetCS) return null;
+      if (styleCache.has(el)) return styleCache.get(el);
+      let cs = null;
+      try {
+        cs = scanWin.getComputedStyle(el);
+      } catch {}
+      styleCache.set(el, cs);
+      return cs;
+    }
+
+    function getCachedRect(el) {
+      if (!el) return null;
+      if (rectCache.has(el)) return rectCache.get(el);
+      const r = readRect(el, vw, vh);
+      rectCache.set(el, r);
+      return r;
+    }
+
+    function isNodeVisiblyHidden(el, cs) {
+      if (!el) return true;
+      const st = el.style;
+      if (st) {
+        if (st.display === 'none' || st.visibility === 'hidden') return true;
+        if (st.opacity !== undefined && st.opacity !== '') {
+          const op = parseFloat(st.opacity);
+          if (isFin(op) && op <= 0.1) return true;
+        }
+      }
+      if (cs) {
+        if (cs.display === 'none' || cs.visibility === 'hidden') return true;
+        const op = parseFloat(cs.opacity);
+        if (isFin(op) && op <= 0.1) return true;
+      }
+      return false;
+    }
+
+    function isOverflowClippingStyle(ov) {
+      const s = String(ov || '').toLowerCase();
+      return s === 'hidden' || s === 'clip' || s === 'scroll' || s === 'auto';
+    }
+
+    const VIEWPORT_CLIP = { left: 4, top: 0, right: vw - 4, bottom: vh };
+
+    function getAncestorClipInfo(el) {
+      if (!el) return { clip: VIEWPORT_CLIP, childClip: VIEWPORT_CLIP, excluded: false, scrollKey: null, childScrollKey: null };
+      if (clipCache.has(el)) return clipCache.get(el);
+
+      const chain = [];
+      let cur = el;
+      let base = { clip: VIEWPORT_CLIP, childClip: VIEWPORT_CLIP, excluded: false, scrollKey: null, childScrollKey: null };
+      while (cur && cur !== doc && cur !== doc?.documentElement) {
+        if (clipCache.has(cur)) {
+          base = clipCache.get(cur);
+          break;
+        }
+        chain.push(cur);
+        cur = cur.parentElement || cur.parentNode || null;
+      }
+
+      let curChildClip = base.childClip || base.clip;
+      let curExcluded = base.excluded;
+      let curChildScrollKey = base.childScrollKey !== undefined ? base.childScrollKey : base.scrollKey;
+
+      for (let i = chain.length - 1; i >= 0; i -= 1) {
+        const node = chain[i];
+        const selfClip = curChildClip;
+        const selfScrollKey = curChildScrollKey;
+        let nextChildClip = selfClip;
+        let nextChildScrollKey = selfScrollKey;
+        if (!curExcluded) {
+          if (isExcludedDividerNode(node)) {
+            curExcluded = true;
+          } else {
+            const cs = getCachedStyle(node);
+            if (isNodeVisiblyHidden(node, cs)) {
+              curExcluded = true;
+            } else if (i > 0 || (node.children && node.children.length > 0)) {
+              // Compute childClip so descendants inherit this node's overflow/scroll clipping regardless of visit order!
+              const inlineSt = node.style || null;
+              const ovX = cs ? cs.overflowX : inlineSt ? inlineSt.overflowX || inlineSt.overflow : '';
+              const ovY = cs ? cs.overflowY : inlineSt ? inlineSt.overflowY || inlineSt.overflow : '';
+              const clipsX = isOverflowClippingStyle(ovX);
+              const clipsY = isOverflowClippingStyle(ovY);
+              if (clipsX || clipsY) {
+                const nr = getCachedRect(node);
+                if (nr) {
+                  nextChildClip = {
+                    left: clipsX ? M.max(selfClip.left, nr.left) : selfClip.left,
+                    right: clipsX ? M.min(selfClip.right, nr.right) : selfClip.right,
+                    top: clipsY ? M.max(selfClip.top, nr.top) : selfClip.top,
+                    bottom: clipsY ? M.min(selfClip.bottom, nr.bottom) : selfClip.bottom,
+                  };
+                  if (ovY === 'auto' || ovY === 'scroll') {
+                    const sk =
+                      scrollKeyCache.get(node) ||
+                      extractAttr(node, ['id', 'data-native-chat-scroll', 'data-worktree-sidebar', 'data-bot-sidebar-list', 'data-sidebar-content-viewport']) ||
+                      `scroll-${M.round(nr.left)}-${M.round(nr.top)}`;
+                    scrollKeyCache.set(node, sk);
+                    nextChildScrollKey = sk;
+                  }
+                }
+              }
+            }
+          }
+        }
+        clipCache.set(node, {
+          clip: selfClip,
+          childClip: nextChildClip,
+          excluded: curExcluded,
+          scrollKey: selfScrollKey,
+          childScrollKey: nextChildScrollKey,
+        });
+        curChildClip = nextChildClip;
+        curChildScrollKey = nextChildScrollKey;
+      }
+
+      return clipCache.get(el) || { clip: curChildClip, childClip: curChildClip, excluded: curExcluded, scrollKey: curChildScrollKey, childScrollKey: curChildScrollKey };
+    }
+
+    function classifyDividerZone(x1, x2) {
+      const cx = (x1 + x2) * 0.5;
+      if (hasLeftSidebar && cx <= leftInnerX + 6) return 'left';
+      if (hasRightSidebar && cx >= rightInnerX - 6) return 'right';
+      if (!hasRightSidebar && x1 >= vw * 0.68 && x2 - x1 <= vw * 0.34) return 'right';
+      return 'center';
+    }
+
+    function classifyDividerTag(el, zone, isExplicitSep, r) {
+      if (isExplicitSep) {
+        if (zone === 'left') return 'sidebar-divider';
+        return 'separator';
+      }
+      const tag = String(el.tagName || '').toUpperCase();
+      const cls = typeof el.className === 'string' ? el.className : '';
+      if (tag === 'HEADER' || (r && r.height <= 46 && r.top <= tabBarY + 64)) {
+        return 'header';
+      }
+      if (zone === 'left') return 'sidebar-divider';
+      if (zone === 'right') {
+        if (r && r.height <= 44 && r.top <= tabBarY + 56) return 'header';
+        return 'right-panel-card';
+      }
+      if (
+        cls.includes('bg-chat-user-surface') ||
+        cls.includes('native-chat-question-card-surface') ||
+        cls.includes('bg-chat-code-surface') ||
+        tag === 'PRE' ||
+        (isFn(el.hasAttribute) &&
+          (el.hasAttribute('data-native-chat-tool-run-state') ||
+            el.hasAttribute('data-native-chat-code-block') ||
+            el.hasAttribute('data-worker-dock-chip')))
+      ) {
+        return 'chat-card';
+      }
+      if (r && r.height <= 46) return 'header';
+      return 'chat-card';
+    }
+
+    function subtractSecurityChrome(x1, x2, y) {
+      let segs = [[x1, x2]];
+      for (let i = 0; i < securityChromeRects.length; i += 1) {
+        const sr = securityChromeRects[i];
+        // Never allow a ledge on top of or passing through a security chrome box (with 6px safety pad)
+        if (y < sr.top - 8 || y > sr.bottom + 8) continue;
+        const nextSegs = [];
+        const sx1 = sr.left - 6;
+        const sx2 = sr.right + 6;
+        for (let k = 0; k < segs.length; k += 1) {
+          const [a, b] = segs[k];
+          if (b <= sx1 || a >= sx2) {
+            nextSegs.push([a, b]);
+          } else {
+            if (sx1 - a >= MIN_DIVIDER_LEDGE_WIDTH) nextSegs.push([a, sx1]);
+            if (b - sx2 >= MIN_DIVIDER_LEDGE_WIDTH) nextSegs.push([sx2, b]);
+          }
+        }
+        segs = nextSegs;
+        if (segs.length === 0) break;
+      }
+      return segs;
+    }
+
+    const rawDividerCandidates = [];
+    const inspectedDividerEls = new Set();
+
+    function emitDividerLine(el, yRaw, x1Raw, x2Raw, clip, scrollKey, isExplicitSep, r, isBottomEdge) {
+      const y = M.round(yRaw);
+      if (y < MIN_DIVIDER_LEDGE_TOP_Y || y > statusBarY - 12) return;
+      // Strict vertical visibility inside scroll/overflow clipping ancestor!
+      if (y < clip.top + 2 || y > clip.bottom - 2) return;
+      // Keep raw clipped bounds during co-linear merging so adjacent horizontal segments (gap <= 12px) merge cleanly,
+      // then apply final inset AFTER merging!
+      const cx1 = M.round(M.max(clip.left + 2, x1Raw));
+      const cx2 = M.round(M.min(clip.right - 2, x2Raw));
+      if (cx2 - cx1 < MIN_DIVIDER_LEDGE_WIDTH) return;
+
+      const cleanSegs = subtractSecurityChrome(cx1, cx2, y);
+      if (cleanSegs.length === 0) return;
+
+      for (let sIdx = 0; sIdx < cleanSegs.length; sIdx += 1) {
+        const [sx1, sx2] = cleanSegs[sIdx];
+        if (sx2 - sx1 < MIN_DIVIDER_LEDGE_WIDTH) continue;
+        const zone = classifyDividerZone(sx1, sx2);
+        const ledgeTag = classifyDividerTag(el, zone, isExplicitSep, r);
+        let priority = 0.56;
+        if (ledgeTag === 'separator') priority = 0.72;
+        else if (ledgeTag === 'header') priority = 0.68;
+        else if (ledgeTag === 'chat-card') priority = isBottomEdge ? 0.54 : 0.66;
+        else if (ledgeTag === 'right-panel-card') priority = isBottomEdge ? 0.54 : 0.64;
+        else if (ledgeTag === 'sidebar-divider') priority = 0.62;
+        rawDividerCandidates.push({
+          x1: sx1,
+          x2: sx2,
+          y,
+          zone,
+          ledgeTag,
+          priority,
+          scrollKey,
+          inset: isExplicitSep ? 2 : 3,
+        });
+      }
+    }
+
+    function inspectDividerElement(el) {
+      if (!el || inspectedDividerEls.has(el)) return false;
+      inspectedDividerEls.add(el);
+      const tag = String(el.tagName || '').toUpperCase();
+      if (DIVIDER_SKIP_TAGS.has(tag)) return false;
+      if (el === doc?.documentElement || el === doc?.body) return false;
+
+      const clipInfo = getAncestorClipInfo(el);
+      if (clipInfo.excluded) return false;
+      const clip = clipInfo.clip;
+      if (clip.right - clip.left < MIN_DIVIDER_LEDGE_WIDTH || clip.bottom - clip.top < 8) return false;
+
+      const r = getCachedRect(el);
+      if (!r || r.width < MIN_DIVIDER_LEDGE_WIDTH) return false;
+      // Early reject completely outside ancestor clip box
+      if (r.right <= clip.left || r.left >= clip.right || r.bottom <= clip.top || r.top >= clip.bottom) return false;
+
+      const cs = getCachedStyle(el);
+      if (isNodeVisiblyHidden(el, cs)) return false;
+
+      const roleAttr = isFn(el.getAttribute) ? String(el.getAttribute('role') || '').toLowerCase() : '';
+      const isResizeHandle =
+        isFn(el.hasAttribute) &&
+        (el.hasAttribute('data-sidebar-bots-resize-handle') || el.hasAttribute('data-panel-resize-handle-id'));
+      const isExplicitSep =
+        tag === 'HR' ||
+        roleAttr === 'separator' ||
+        isResizeHandle;
+
+      if (isExplicitSep) {
+        const orient = extractAttr(el, ['aria-orientation', 'data-panel-group-direction']).toLowerCase();
+        const isHorizSep =
+          tag === 'HR' ||
+          orient === 'horizontal' ||
+          (r.width >= MIN_DIVIDER_LEDGE_WIDTH && r.height <= 20 && r.width / M.max(1, r.height) >= 3);
+        if (isHorizSep) {
+          emitDividerLine(el, r.top, r.left, r.right, clip, clipInfo.scrollKey, true, r, false);
+        }
+        return true;
+      }
+
+      const inlineSt = el.style || null;
+      const hasTopBorder = hasVisibleInlineOrComputedBorder('top', cs, inlineSt);
+      const hasBotBorder = hasVisibleInlineOrComputedBorder('bottom', cs, inlineSt);
+
+      // Recognize 1-2.5px Tailwind hairline divider bars (e.g. <div class="h-px bg-border">)
+      const bgAlpha = cs && cs.backgroundColor ? parseCssColorAlpha(cs.backgroundColor) : 0;
+      const isHairlineBar = r.height >= 0.5 && r.height <= 2.5 && bgAlpha > 0.04;
+      if (isHairlineBar) {
+        emitDividerLine(el, r.top, r.left, r.right, clip, clipInfo.scrollKey, true, r, false);
+        return true;
+      }
+
+      const cls = typeof el.className === 'string' ? el.className : '';
+      const isSemanticCard =
+        cls.includes('bg-chat-user-surface') ||
+        cls.includes('native-chat-question-card-surface') ||
+        cls.includes('bg-chat-code-surface') ||
+        cls.includes('bots-onboarding-card') ||
+        cls.includes('right-sidebar-activity-strip') ||
+        (isFn(el.hasAttribute) &&
+          (el.hasAttribute('data-native-chat-tool-run-state') ||
+            el.hasAttribute('data-native-chat-code-block') ||
+            el.hasAttribute('data-worker-dock-chip') ||
+            el.hasAttribute('data-worktree-card-surface') ||
+            el.hasAttribute('data-item-card')));
+
+      // Recognize distinct rounded UI surface cards / ring-1 cards in Orca (search bar, project cards, chat/item cards)
+      const radPx = cs ? parseFloat(cs.borderTopLeftRadius) || 0 : 0;
+      const hasRingCard =
+        !hasTopBorder &&
+        !isSemanticCard &&
+        tag !== 'BUTTON' &&
+        r.width >= 110 &&
+        r.width < vw * 0.78 &&
+        r.height >= 28 &&
+        r.height <= 280 &&
+        bgAlpha >= 0.045 &&
+        (radPx >= 6 || cls.includes('ring-1'));
+
+      if (hasTopBorder || (isSemanticCard && r.height >= 20) || hasRingCard) {
+        emitDividerLine(el, r.top, r.left, r.right, clip, clipInfo.scrollKey, false, r, false);
+      }
+      if (hasBotBorder && r.height >= 16) {
+        emitDividerLine(el, r.bottom, r.left, r.right, clip, clipInfo.scrollKey, false, r, true);
+      }
+      return true;
+    }
+
+    // Pass A: Explicit separators & known semantic landmarks (always scanned first, budgeted after MIN_NODES!)
+    const semanticEls = safeQsa(doc, DIVIDER_SEMANTIC_SEL);
+    let dividerScannedNodes = 0;
+    let budgetExceeded = false;
+    for (let i = 0; i < semanticEls.length; i += 1) {
+      if (dividerScannedNodes >= DIVIDER_SCAN_MIN_NODES && (i & 15) === 0) {
+        const elapsed = (typeof performance !== 'undefined' && isFn(performance.now) ? performance.now() : Date.now()) - scanStartMs;
+        if (elapsed >= DIVIDER_SCAN_BUDGET_MS) {
+          budgetExceeded = true;
+          break;
+        }
+      }
+      inspectDividerElement(semanticEls[i]);
+      dividerScannedNodes += 1;
+    }
+
+    // Pass B: Budgeted BFS structural DOM walk so Left, Center, and Right UI panels are scanned evenly!
+    let scanRoot = null;
+    if (isFn(doc?.getElementById)) {
+      try {
+        scanRoot = doc.getElementById('root');
+      } catch {}
+    }
+    if (!scanRoot) scanRoot = safeQs(doc, '#root') || doc?.body || null;
+    if (!budgetExceeded && scanRoot && (scanRoot.children || scanRoot.childNodes)) {
+      const queue = [];
+      let qHead = 0;
+      const rootKids = scanRoot.children || scanRoot.childNodes || [];
+      for (let i = 0; i < rootKids.length; i += 1) {
+        queue.push(rootKids[i]);
+      }
+      while (qHead < queue.length && !budgetExceeded) {
+        const node = queue[qHead++];
+        if (!node || (node.nodeType !== undefined && node.nodeType !== 1)) continue;
+        const tag = String(node.tagName || '').toUpperCase();
+        if (DIVIDER_SKIP_TAGS.has(tag)) continue;
+        if (isExcludedDividerNode(node)) continue;
+        // Fast inline style check before any getBoundingClientRect / getComputedStyle
+        const inl = node.style;
+        if (inl && (inl.display === 'none' || inl.visibility === 'hidden')) continue;
+
+        dividerScannedNodes += 1;
+        if (dividerScannedNodes >= DIVIDER_SCAN_MIN_NODES && (dividerScannedNodes & 15) === 0) {
+          const elapsed = (typeof performance !== 'undefined' && isFn(performance.now) ? performance.now() : Date.now()) - scanStartMs;
+          if (elapsed >= DIVIDER_SCAN_BUDGET_MS) {
+            budgetExceeded = true;
+            break;
+          }
+        }
+
+        // Skip entire narrow/offscreen/scrolled-out subtrees BEFORE recursing into children!
+        const r = getCachedRect(node);
+        if (!r || r.width < MIN_DIVIDER_LEDGE_WIDTH) continue;
+
+        const clipInfo = getAncestorClipInfo(node);
+        if (clipInfo.excluded) continue;
+        const clip = clipInfo.clip;
+        if (r.right <= clip.left || r.left >= clip.right || r.bottom <= clip.top || r.top >= clip.bottom) continue;
+
+        inspectDividerElement(node);
+
+        const kids = node.children || [];
+        for (let i = 0; i < kids.length; i += 1) {
+          queue.push(kids[i]);
+        }
+      }
+    }
+
+    // Co-linear snapping & merging (|dy| <= 6px, horizontal gap <= 12px within same zone)
+    rawDividerCandidates.sort((a, b) => (a.zone < b.zone ? -1 : a.zone > b.zone ? 1 : a.y - b.y || a.x1 - b.x1));
+    const mergedDividers = [];
+    for (let i = 0; i < rawDividerCandidates.length; i += 1) {
+      const cand = rawDividerCandidates[i];
+      let merged = false;
+      for (let j = mergedDividers.length - 1; j >= 0; j -= 1) {
+        const prev = mergedDividers[j];
+        if (prev.zone !== cand.zone) break;
+        if (cand.y - prev.y > DIVIDER_VERTICAL_MERGE_TOL) break;
+        if (cand.x1 <= prev.x2 + DIVIDER_HORIZONTAL_GAP_TOL && cand.x2 >= prev.x1 - DIVIDER_HORIZONTAL_GAP_TOL) {
+          prev.x1 = M.min(prev.x1, cand.x1);
+          prev.x2 = M.max(prev.x2, cand.x2);
+          if (cand.priority > prev.priority) {
+            prev.priority = cand.priority;
+            prev.ledgeTag = cand.ledgeTag;
+            prev.y = cand.y;
+          }
+          if (!prev.scrollKey && cand.scrollKey) prev.scrollKey = cand.scrollKey;
+          merged = true;
+          break;
+        }
+      }
+      if (!merged) {
+        mergedDividers.push({ ...cand });
+      }
+    }
+
+    // Filter out duplicates of built-in floors (statusBar, tabBar, composer, splitDivider) & enforce anti-clutter vertical spacing!
+    const existingFloorsSnapshot = floors.slice();
+    function conflictsWithAccepted(cand, acceptedList, minVertSpace) {
+      for (let i = 0; i < acceptedList.length; i += 1) {
+        const f = acceptedList[i];
+        const dy = M.abs(f.y1 - cand.y);
+        if (dy >= minVertSpace) continue;
+        const ov = M.min(f.x2, cand.x2) - M.max(f.x1, cand.x1);
+        const minW = M.max(1, M.min(f.x2 - f.x1, cand.x2 - cand.x1));
+        if (ov >= M.min(44, minW * 0.32)) return true;
+      }
+      return false;
+    }
+
+    for (let i = 0; i < mergedDividers.length; i += 1) {
+      const m = mergedDividers[i];
+      const pad = m.inset || 2;
+      if (m.x2 - m.x1 > MIN_DIVIDER_LEDGE_WIDTH + pad * 2) {
+        m.x1 += pad;
+        m.x2 -= pad;
+      }
+    }
+
+    // Score by semantic priority + readable walkable width
+    mergedDividers.sort((a, b) => {
+      const scoreA = a.priority + M.min(0.22, (a.x2 - a.x1) / 1600);
+      const scoreB = b.priority + M.min(0.22, (b.x2 - b.x1) / 1600);
+      return scoreB - scoreA || a.y - b.y;
+    });
+
+    const maxNewDividers = M.max(0, MAX_TOTAL_FLOOR_LEDGES - floors.length);
+    const zoneQuota = { left: 12, center: 24, right: 12 };
+    const zoneAccepted = { left: 0, center: 0, right: 0 };
+    const acceptedDividers = [];
+    const overflowDividers = [];
+
+    for (let i = 0; i < mergedDividers.length; i += 1) {
+      const cand = mergedDividers[i];
+      if (cand.x2 - cand.x1 < MIN_DIVIDER_LEDGE_WIDTH) continue;
+      if (conflictsWithAccepted(cand, existingFloorsSnapshot, 18)) continue;
+      if (conflictsWithAccepted(cand, acceptedDividers, DIVIDER_MIN_VERTICAL_SPACING)) continue;
+
+      if (zoneAccepted[cand.zone] < zoneQuota[cand.zone] && acceptedDividers.length < maxNewDividers) {
+        const id = `floor:divider-${cand.zone}-${cand.ledgeTag}-${acceptedDividers.length}`;
+        const df = makeFloor(id, 'uiDivider', cand.x1, cand.x2, cand.y, {
+          priority: cand.priority,
+          ledgeTag: cand.ledgeTag,
+          zone: cand.zone,
+          scrollKey: cand.scrollKey,
+          roamWeight: cand.y < SHALLOW_TOP_FLOOR_Y ? 0 : cand.zone === 'center' ? 0.82 : 0.72,
+        });
+        acceptedDividers.push(df);
+        zoneAccepted[cand.zone] += 1;
+      } else {
+        overflowDividers.push(cand);
+      }
+    }
+
+    // Fill any remaining budget up to MAX_TOTAL_FLOOR_LEDGES cleanly
+    for (let i = 0; i < overflowDividers.length && acceptedDividers.length < maxNewDividers; i += 1) {
+      const cand = overflowDividers[i];
+      if (conflictsWithAccepted(cand, existingFloorsSnapshot, 18)) continue;
+      if (conflictsWithAccepted(cand, acceptedDividers, DIVIDER_MIN_VERTICAL_SPACING)) continue;
+      const id = `floor:divider-${cand.zone}-${cand.ledgeTag}-${acceptedDividers.length}`;
+      const df = makeFloor(id, 'uiDivider', cand.x1, cand.x2, cand.y, {
+        priority: cand.priority,
+        ledgeTag: cand.ledgeTag,
+        zone: cand.zone,
+        scrollKey: cand.scrollKey,
+        roamWeight: cand.y < SHALLOW_TOP_FLOOR_Y ? 0 : cand.zone === 'center' ? 0.82 : 0.72,
+      });
+      acceptedDividers.push(df);
+      zoneAccepted[cand.zone] += 1;
+    }
+
+    // Tag zones on built-in floors too for uniform inspection
+    for (let i = 0; i < floors.length; i += 1) {
+      const f = floors[i];
+      if (f.role === 'composer' && f.pane === 'rightPanel') {
+        f.zone = 'right';
+      } else {
+        f.zone = classifyDividerZone(f.x1, f.x2);
+      }
+    }
+
+    for (let i = 0; i < acceptedDividers.length; i += 1) {
+      floors.push(acceptedDividers[i]);
+    }
+    const dividerScanMs =
+      (typeof performance !== 'undefined' && isFn(performance.now) ? performance.now() : Date.now()) - scanStartMs;
+
     // --- 3.8 Home Portals (Left Sidebar Project/Worktree/Bot Rows with Scroll-Viewport Guard -> Top Tab Fallback -> Left Edge Fallback) ---
     if (leftSidebarEl && !leftSidebarCollapsed) {
       const vpEl =
@@ -1270,21 +1989,31 @@
     for (let i = 0; i < surfaces.length; i += 1) {
       surfaceById.set(surfaces[i].id, surfaces[i]);
     }
+    const floorsByY = floors.slice().sort((a, b) => a.y1 - b.y1 || a.x1 - b.x1);
 
     return {
       viewport: { width: vw, height: vh, dpr },
       floors,
+      floorsByY,
       walls,
       surfaces,
       surfaceById,
       portals,
       tabPortals,
       exclusions,
+      securityChromeRects,
       leftSidebarRect,
       leftSidebarCollapsed,
       rightSidebarRect,
       statusBarY,
       tabBarY,
+      dividerScanStats: {
+        scannedNodes: dividerScannedNodes,
+        scanMs: +dividerScanMs.toFixed(3),
+        dividerCount: acceptedDividers.length,
+        totalFloors: floors.length,
+        zones: zoneAccepted,
+      },
       anchors: {
         composerCenter: composerCenter || { x: M.round((leftInnerX + rightInnerX) / 2), y: statusBarY },
         activeTab: activeTabAnchor || tabPortals[0] || { x: M.round((leftInnerX + rightInnerX) / 2), y: tabBarY },
@@ -1295,6 +2024,38 @@
         rightBorderX: rightInnerX,
       },
     };
+  }
+
+  function computeHeadroomAbove(terrain, x, y, excludeSurfaceId = null) {
+    const px = Number(x) || 0;
+    const py = Number(y) || 0;
+    const list = Array.isArray(terrain?.floorsByY)
+      ? terrain.floorsByY
+      : Array.isArray(terrain?.floors)
+      ? terrain.floors
+      : [];
+    let ceilingY = 0;
+    // Binary search upper bound for y1 < py - 4 when sorted by y1
+    let hi = list.length;
+    if (Array.isArray(terrain?.floorsByY) && list.length > 8) {
+      let lo = 0;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (list[mid].y1 < py - 4) lo = mid + 1;
+        else hi = mid;
+      }
+      hi = lo;
+    }
+    for (let i = hi - 1; i >= 0; i -= 1) {
+      const f = list[i];
+      if (!f || f.id === excludeSurfaceId) continue;
+      if (f.y1 >= py - 4) continue;
+      if (px >= f.x1 - 14 && px <= f.x2 + 14) {
+        if (f.y1 > ceilingY) ceilingY = f.y1;
+        if (Array.isArray(terrain?.floorsByY)) break;
+      }
+    }
+    return M.max(0, py - ceilingY);
   }
 
   function resolveHomePortal(terrain, projectKey, opts = {}) {
@@ -1701,10 +2462,9 @@
     };
   }
 
-  function buildTerrestrialGraph(terrain, profile, opts = {}) {
-    const mode = opts.mode || 'roam';
-    const emergencyWallGlide = Boolean(opts.emergencyWallGlide);
-    const startSurfaceId = opts.startSurfaceId || null;
+  const BASE_TERRESTRIAL_GRAPH_CACHE = new WeakMap();
+
+  function buildBaseTerrestrialGraph(terrain, profile, mode, emergencyWallGlide, startWallSurface) {
     const forbidEnteringWalls = Boolean(profile.climbOnlyWhenRequired && mode === 'roam' && !emergencyWallGlide);
     const canClimb = (profile.wallClimbWeight > 0 && !forbidEnteringWalls) || emergencyWallGlide;
     const canJump = Boolean(profile.canJump && profile.jumpMaxSpan > 0);
@@ -1722,10 +2482,6 @@
         : 1.5;
 
     const modals = (terrain.exclusions || []).filter((e) => e.kind === 'modal' && e.rect);
-    const startWallSurface =
-      forbidEnteringWalls && startSurfaceId
-        ? terrain.walls.find((w) => w.id === startSurfaceId) || null
-        : null;
     const activeSurfaces = canClimb
       ? terrain.surfaces
       : startWallSurface
@@ -1745,8 +2501,7 @@
       if (!list) return -1;
       const cx = surface.kind === 'floor' ? clamp(x, surface.x1, surface.x2) : surface.x1;
       const cy = surface.kind === 'floor' ? surface.y1 : clamp(y, surface.y1, surface.y2);
-      // Merge intermediate nodes within 3px on same surface; preserve exact start/goal endpoints (<= 0.5px)
-      const mergeTol = exact ? 0.5 : 3;
+      const mergeTol = exact ? 0.5 : 8;
       for (let i = 0; i < list.length; i += 1) {
         const n = nodes[list[i]];
         if (M.hypot(n.x - cx, n.y - cy) <= mergeTol) return n.id;
@@ -1787,13 +2542,13 @@
         const f = terrain.floors[fi];
         for (let wi = 0; wi < wallsToConnect.length; wi += 1) {
           const w = wallsToConnect[wi];
-          const nearX = w.x1 >= f.x1 - 30 && w.x1 <= f.x2 + 30;
+          const nearX = w.x1 >= f.x1 - 36 && w.x1 <= f.x2 + 36;
           const nearY = f.y1 >= w.y1 - 30 && f.y1 <= w.y2 + 30;
           if (!nearX || !nearY) continue;
           const fn = addNode(f, clamp(w.x1, f.x1, f.x2), f.y1);
           const wn = addNode(w, w.x1, clamp(f.y1, w.y1, w.y2));
           const d = distPt(nodes[fn], nodes[wn]);
-          if (d <= 36) {
+          if (d <= 40) {
             const turnCost = d + 6;
             if (canClimb) addEdge(fn, wn, turnCost * wallCostMult, 'climb');
             // Never climb UP onto a shallow top tab bar (y1 < 56) during autonomous roam/rest
@@ -1805,45 +2560,53 @@
       }
     }
 
-    // 3. Floor <-> Floor direct overlap/touch & gravity drops
-    for (let i = 0; i < terrain.floors.length; i += 1) {
-      const f1 = terrain.floors[i];
-      for (let j = 0; j < terrain.floors.length; j += 1) {
+    // 3. Floor <-> Floor direct overlap/touch & gravity drops (sorted by Y for compact, fast connectivity!)
+    const sortedFloors = Array.isArray(terrain.floorsByY)
+      ? terrain.floorsByY
+      : terrain.floors.slice().sort((a, b) => a.y1 - b.y1);
+
+    for (let i = 0; i < sortedFloors.length; i += 1) {
+      const f1 = sortedFloors[i];
+      let dropTargetsAdded = 0;
+      const maxDropsPerFloor = f1.role === 'tabBar' ? 8 : 4;
+      for (let j = 0; j < sortedFloors.length; j += 1) {
         if (i === j) continue;
-        const f2 = terrain.floors[j];
+        const f2 = sortedFloors[j];
         // Same-height near-touching walk link
-        if (M.abs(f1.y1 - f2.y1) <= 18) {
+        if (j > i && M.abs(f1.y1 - f2.y1) <= 18) {
           const x1 = clamp(f2.x1, f1.x1, f1.x2);
           const x2 = clamp(x1, f2.x1, f2.x2);
           const d = M.hypot(x2 - x1, f2.y1 - f1.y1);
-          if (d <= 28) {
+          if (d <= 32) {
             const n1 = addNode(f1, x1, f1.y1);
             const n2 = addNode(f2, x2, f2.y1);
             addEdge(n1, n2, d + 4, 'walk');
             addEdge(n2, n1, d + 4, 'walk');
           }
         }
+        if (j <= i) continue;
         // Gravity drop from higher floor f1 down to lower floor f2
         const dropH = f2.y1 - f1.y1;
         const maxDropH = f1.role === 'tabBar' ? M.max(1200, (terrain.viewport?.height || 1000) + 120) : 640;
         if (dropH > 16 && dropH <= maxDropH) {
-          // Allow dropping from either end of f1 or directly above f2's overlap
+          const isAlwaysKeepTarget = f2.role === 'composer' || f2.role === 'statusBar';
+          if (dropTargetsAdded >= maxDropsPerFloor && !isAlwaysKeepTarget) continue;
           const dropXs = [];
           const ovLeft = M.max(f1.x1, f2.x1);
           const ovRight = M.min(f1.x2, f2.x2);
           if (ovRight >= ovLeft) {
             dropXs.push(f1.x1, f1.x2);
-            if (f1.role === 'tabBar' || f1.role === 'splitDivider') {
+            if (f1.role === 'tabBar' || f1.role === 'splitDivider' || f1.role === 'uiDivider') {
               dropXs.push(M.round((ovLeft + ovRight) * 0.5));
             }
           } else {
-            // Slight horizontal step-off <= 36px
             const closest1 = f1.x2 < f2.x1 ? f1.x2 : f1.x1;
             const closest2 = f1.x2 < f2.x1 ? f2.x1 : f2.x2;
             if (M.abs(closest2 - closest1) <= 36) {
               dropXs.push(closest1);
             }
           }
+          let linkedThisFloor = false;
           for (let k = 0; k < dropXs.length; k += 1) {
             const sx = clamp(dropXs[k], f1.x1, f1.x2);
             const tx = clamp(sx, f2.x1, f2.x2);
@@ -1855,55 +2618,59 @@
             const n2 = addNode(f2, p2.x, p2.y);
             const jMeta = createJumpMeta(nodes[n1], nodes[n2], profile, true);
             addEdge(n1, n2, jMeta.span * 1.15 + 14, 'drop', jMeta);
+            linkedThisFloor = true;
           }
+          if (linkedThisFloor) dropTargetsAdded += 1;
         }
       }
     }
 
-    // 3b. Adjacent StatusBar <-> Composer Rim Connectivity (prevents stranding any terrestrial species,
-    // including dragon & whale, when floor:status-bar is carved out around single-line or tall multiline composers!)
-    for (let i = 0; i < terrain.floors.length; i += 1) {
-      const cf = terrain.floors[i];
-      if (!cf || cf.role !== 'composer') continue;
-      for (let j = 0; j < terrain.floors.length; j += 1) {
-        if (i === j) continue;
-        const sf = terrain.floors[j];
-        if (!sf || sf.role !== 'statusBar') continue;
-        const rise = sf.y1 - cf.y1;
-        if (rise <= 0 || rise > 280) continue;
-
+    // 3b. Adjacent StatusBar <-> Composer Rim Connectivity & Multi-Ledge Divider Step-Ups
+    for (let i = 0; i < sortedFloors.length; i += 1) {
+      const upper = sortedFloors[i];
+      if (!upper || (blockShallowTopEntry && isShallowTopFloor(upper))) continue;
+      for (let j = i + 1; j < sortedFloors.length; j += 1) {
+        const lower = sortedFloors[j];
+        if (!lower) continue;
+        const rise = lower.y1 - upper.y1;
+        const isCompStatusPair = upper.role === 'composer' && lower.role === 'statusBar';
+        const maxRise = isCompStatusPair ? 280 : 145;
+        if (rise <= 12 || rise > maxRise) continue;
+        if (!isCompStatusPair && upper.role !== 'uiDivider' && upper.role !== 'splitDivider' && upper.role !== 'composer') {
+          continue;
+        }
+        // Keep stepUp compact: connect nearby overlapping/adjacent ledges
         const pairs = [];
-        const ovLeft = M.max(sf.x1, cf.x1);
-        const ovRight = M.min(sf.x2, cf.x2);
+        const ovLeft = M.max(lower.x1, upper.x1);
+        const ovRight = M.min(lower.x2, upper.x2);
         if (ovRight >= ovLeft) {
           pairs.push([ovLeft, ovLeft]);
           if (ovRight > ovLeft + 8) pairs.push([ovRight, ovRight]);
         } else {
-          const sfX = sf.x2 < cf.x1 ? sf.x2 : sf.x1;
-          const cfX = sf.x2 < cf.x1 ? cf.x1 : cf.x2;
-          if (M.abs(cfX - sfX) <= 72) {
-            pairs.push([sfX, cfX]);
+          const lowX = lower.x2 < upper.x1 ? lower.x2 : lower.x1;
+          const upX = lower.x2 < upper.x1 ? upper.x1 : upper.x2;
+          if (M.abs(upX - lowX) <= 72) {
+            pairs.push([lowX, upX]);
           }
         }
+        if (pairs.length === 0) continue;
 
         const upEdgeType = profile.canJump ? 'jump' : 'stepUp';
         for (let k = 0; k < pairs.length; k += 1) {
-          const [sfX, cfX] = pairs[k];
-          const pStatus = { x: sfX, y: sf.y1 };
-          const pComp = { x: cfX, y: cf.y1 };
-          if (segmentBlockedByModal(pStatus, pComp)) continue;
+          const [lowX, upX] = pairs[k];
+          const pLow = { x: lowX, y: lower.y1 };
+          const pUp = { x: upX, y: upper.y1 };
+          if (segmentBlockedByModal(pLow, pUp)) continue;
 
-          const nStatus = addNode(sf, sfX, sf.y1);
-          const nComp = addNode(cf, cfX, cf.y1);
+          const nLow = addNode(lower, lowX, lower.y1);
+          const nUp = addNode(upper, upX, upper.y1);
 
-          // Gentle step-up / hop onto composer rim for all terrestrial species (including Dragon & Whale on roam!)
-          const upMeta = createJumpMeta(nodes[nStatus], nodes[nComp], profile, false);
-          const upPenalty = profile.species === 'cat' ? 1.05 : 1.25;
-          addEdge(nStatus, nComp, upMeta.span * upPenalty + 12, upEdgeType, upMeta);
+          const upMeta = createJumpMeta(nodes[nLow], nodes[nUp], profile, false);
+          const upPenalty = profile.species === 'cat' ? 1.05 : isCompStatusPair ? 1.25 : 1.38;
+          addEdge(nLow, nUp, upMeta.span * upPenalty + 12, upEdgeType, upMeta);
 
-          // Smooth gravity drop off composer rim onto adjacent status-bar flank
-          const downMeta = createJumpMeta(nodes[nComp], nodes[nStatus], profile, true);
-          addEdge(nComp, nStatus, downMeta.span * 1.15 + 14, 'drop', downMeta);
+          const downMeta = createJumpMeta(nodes[nUp], nodes[nLow], profile, true);
+          addEdge(nUp, nLow, downMeta.span * 1.15 + 14, 'drop', downMeta);
         }
       }
     }
@@ -1911,34 +2678,47 @@
     // 4. Parabolic Jump Links (only for canJump species: cat, clawd, whale)
     if (canJump) {
       const jumpSurfaces = activeSurfaces;
+      const maxPairVertSpan = M.max(maxJumpRise, jumpMaxSpan);
       for (let i = 0; i < jumpSurfaces.length; i += 1) {
         const s1 = jumpSurfaces[i];
+        let linksFromS1 = 0;
         for (let j = i + 1; j < jumpSurfaces.length; j += 1) {
           const s2 = jumpSurfaces[j];
-          // Build candidate point pairs (endpoints of s1 projected onto s2 and vice versa)
+          // Fast AABB rejection before allocating candidate point pairs!
+          const gapX = s1.x2 < s2.x1 ? s2.x1 - s1.x2 : s2.x2 < s1.x1 ? s1.x1 - s2.x2 : 0;
+          if (gapX > jumpMaxSpan) continue;
+          const gapY = s1.y2 < s2.y1 ? s2.y1 - s1.y2 : s2.y2 < s1.y1 ? s1.y1 - s2.y2 : 0;
+          if (gapY > maxPairVertSpan) continue;
+          if (s1.kind === 'floor' && s2.kind === 'floor' && M.abs(s1.y1 - s2.y1) > maxJumpRise + 12 && gapX > 24 && linksFromS1 >= 10) {
+            continue;
+          }
+
+          const p1a = { x: s1.x1, y: s1.y1 };
+          const p1b = { x: s1.x2, y: s1.y2 };
+          const p2a = { x: s2.x1, y: s2.y1 };
+          const p2b = { x: s2.x2, y: s2.y2 };
           const candPairs = [
-            [{ x: s1.x1, y: s1.y1 }, projectPointToSurface({ x: s1.x1, y: s1.y1 }, s2)],
-            [{ x: s1.x2, y: s1.y2 }, projectPointToSurface({ x: s1.x2, y: s1.y2 }, s2)],
-            [projectPointToSurface({ x: s2.x1, y: s2.y1 }, s1), { x: s2.x1, y: s2.y1 }],
-            [projectPointToSurface({ x: s2.x2, y: s2.y2 }, s1), { x: s2.x2, y: s2.y2 }],
+            [p1a, projectPointToSurface(p1a, s2)],
+            [p1b, projectPointToSurface(p1b, s2)],
+            [projectPointToSurface(p2a, s1), p2a],
+            [projectPointToSurface(p2b, s1), p2b],
           ];
+          let linkedPair = false;
           for (let c = 0; c < candPairs.length; c += 1) {
             const [p1, p2] = candPairs[c];
             const span = distPt(p1, p2);
             if (span <= 8 || span > jumpMaxSpan) continue;
             if (segmentBlockedByModal(p1, p2)) continue;
 
-            // Direction 1 -> 2
             const rise12 = p1.y - p2.y;
             if (rise12 <= maxJumpRise && !(blockShallowTopEntry && isShallowTopFloor(s2))) {
               const n1 = addNode(s1, p1.x, p1.y);
               const n2 = addNode(s2, p2.x, p2.y);
               const jMeta = createJumpMeta(nodes[n1], nodes[n2], profile, false);
-              // Cats enjoy agile jumps; slightly cheaper than long detours
               const jumpPenalty = profile.species === 'cat' ? 1.05 : 1.35;
               addEdge(n1, n2, span * jumpPenalty + 12, 'jump', jMeta);
+              linkedPair = true;
             }
-            // Direction 2 -> 1
             const rise21 = p2.y - p1.y;
             if (rise21 <= maxJumpRise && !(blockShallowTopEntry && isShallowTopFloor(s1))) {
               const n1 = addNode(s1, p1.x, p1.y);
@@ -1946,33 +2726,35 @@
               const jMeta = createJumpMeta(nodes[n2], nodes[n1], profile, false);
               const jumpPenalty = profile.species === 'cat' ? 1.05 : 1.35;
               addEdge(n2, n1, span * jumpPenalty + 12, 'jump', jMeta);
+              linkedPair = true;
             }
+            if (linkedPair && s1.role === 'uiDivider' && s2.role === 'uiDivider') break;
           }
+          if (linkedPair) linksFromS1 += 1;
         }
       }
     }
 
-    function finalizeIntraSurfaceEdges() {
-      for (let i = 0; i < activeSurfaces.length; i += 1) {
-        const s = activeSurfaces[i];
-        const list = surfaceNodes.get(s.id);
-        if (!list || list.length < 2) continue;
-        if (s.kind === 'floor') {
-          list.sort((a, b) => nodes[a].x - nodes[b].x);
-        } else {
-          list.sort((a, b) => nodes[a].y - nodes[b].y);
-        }
-        for (let k = 0; k < list.length - 1; k += 1) {
-          const a = list[k];
-          const b = list[k + 1];
-          const d = distPt(nodes[a], nodes[b]);
-          if (d <= 0.1) continue;
-          const blockedPenalty = segmentBlockedByModal(nodes[a], nodes[b]) && mode !== 'homing' ? 420 : 0;
-          const mult = s.kind === 'wall' ? wallCostMult : 1.0;
-          const eType = s.kind === 'wall' ? 'climb' : 'walk';
-          addEdge(a, b, d * mult + blockedPenalty, eType);
-          addEdge(b, a, d * mult + blockedPenalty, eType);
-        }
+    // 5. Pre-finalize ALL base intra-surface walk/climb edges ONCE!
+    for (let i = 0; i < activeSurfaces.length; i += 1) {
+      const s = activeSurfaces[i];
+      const list = surfaceNodes.get(s.id);
+      if (!list || list.length < 2) continue;
+      if (s.kind === 'floor') {
+        list.sort((a, b) => nodes[a].x - nodes[b].x);
+      } else {
+        list.sort((a, b) => nodes[a].y - nodes[b].y);
+      }
+      for (let k = 0; k < list.length - 1; k += 1) {
+        const a = list[k];
+        const b = list[k + 1];
+        const d = distPt(nodes[a], nodes[b]);
+        if (d <= 0.1) continue;
+        const blockedPenalty = segmentBlockedByModal(nodes[a], nodes[b]) && mode !== 'homing' ? 420 : 0;
+        const mult = s.kind === 'wall' ? wallCostMult : 1.0;
+        const eType = s.kind === 'wall' ? 'climb' : 'walk';
+        addEdge(a, b, d * mult + blockedPenalty, eType);
+        addEdge(b, a, d * mult + blockedPenalty, eType);
       }
     }
 
@@ -1982,6 +2764,121 @@
       surfaceNodes,
       activeSurfaces,
       canClimb,
+      modals,
+      wallCostMult,
+      mode,
+    };
+  }
+
+  function buildTerrestrialGraph(terrain, profile, opts = {}) {
+    const mode = opts.mode || 'roam';
+    const emergencyWallGlide = Boolean(opts.emergencyWallGlide);
+    const startSurfaceId = opts.startSurfaceId || null;
+    const forbidEnteringWalls = Boolean(profile.climbOnlyWhenRequired && mode === 'roam' && !emergencyWallGlide);
+    const startWallSurface =
+      forbidEnteringWalls && startSurfaceId
+        ? terrain.walls.find((w) => w.id === startSurfaceId) || null
+        : null;
+
+    let terrainCache = BASE_TERRESTRIAL_GRAPH_CACHE.get(terrain);
+    if (!terrainCache) {
+      terrainCache = new Map();
+      BASE_TERRESTRIAL_GRAPH_CACHE.set(terrain, terrainCache);
+    }
+    const cacheKey = `${profile.species}|${mode}|${emergencyWallGlide ? 1 : 0}|${startWallSurface ? startWallSurface.id : ''}`;
+    let base = terrainCache.get(cacheKey);
+    if (!base) {
+      base = buildBaseTerrestrialGraph(terrain, profile, mode, emergencyWallGlide, startWallSurface);
+      terrainCache.set(cacheKey, base);
+    }
+
+    // Lightweight working view cloned lazily only on mutated nodes/surfaces
+    const nodes = base.nodes.slice();
+    const edges = new Array(base.edges.length);
+    for (let i = 0; i < base.edges.length; i += 1) {
+      edges[i] = base.edges[i];
+    }
+    const clonedEdgeSlots = new Set();
+    const touchedSurfaces = new Map(); // surfaceId -> { surface, list: cloned nodeIds }
+
+    function ensureMutableEdgeSlot(fromId) {
+      if (!clonedEdgeSlots.has(fromId)) {
+        edges[fromId] = edges[fromId].slice();
+        clonedEdgeSlots.add(fromId);
+      }
+    }
+
+    function addEdge(fromId, toId, cost, edgeType, jumpMeta = null) {
+      if (fromId < 0 || toId < 0 || fromId === toId) return;
+      ensureMutableEdgeSlot(fromId);
+      edges[fromId].push({ to: toId, cost, edgeType, jumpMeta });
+    }
+
+    function segmentBlockedByModal(p1, p2) {
+      const modals = base.modals;
+      for (let i = 0; i < modals.length; i += 1) {
+        if (segmentIntersectsRect(p1.x, p1.y, p2.x, p2.y, modals[i].rect, 4)) return true;
+      }
+      return false;
+    }
+
+    function addNode(surface, x, y, exact = false) {
+      const baseList = base.surfaceNodes.get(surface.id);
+      if (!baseList) return -1;
+      let entry = touchedSurfaces.get(surface.id);
+      const list = entry ? entry.list : baseList;
+      const cx = surface.kind === 'floor' ? clamp(x, surface.x1, surface.x2) : surface.x1;
+      const cy = surface.kind === 'floor' ? surface.y1 : clamp(y, surface.y1, surface.y2);
+      const mergeTol = exact ? 0.5 : 8;
+      for (let i = 0; i < list.length; i += 1) {
+        const n = nodes[list[i]];
+        if (M.hypot(n.x - cx, n.y - cy) <= mergeTol) return n.id;
+      }
+      if (!entry) {
+        entry = { surface, list: baseList.slice() };
+        touchedSurfaces.set(surface.id, entry);
+      }
+      const id = nodes.length;
+      nodes.push({ id, x: cx, y: cy, surfaceId: surface.id, surfaceKind: surface.kind, surface });
+      edges.push([]);
+      clonedEdgeSlots.add(id);
+      entry.list.push(id);
+      return id;
+    }
+
+    function finalizeIntraSurfaceEdges() {
+      // Only link newly inserted endpoint nodes on their 1-2 touched surfaces!
+      for (const entry of touchedSurfaces.values()) {
+        const s = entry.surface;
+        const list = entry.list;
+        if (!list || list.length < 2) continue;
+        if (s.kind === 'floor') {
+          list.sort((a, b) => nodes[a].x - nodes[b].x);
+        } else {
+          list.sort((a, b) => nodes[a].y - nodes[b].y);
+        }
+        const mult = s.kind === 'wall' ? base.wallCostMult : 1.0;
+        const eType = s.kind === 'wall' ? 'climb' : 'walk';
+        for (let k = 0; k < list.length - 1; k += 1) {
+          const a = list[k];
+          const b = list[k + 1];
+          // Skip pairs that were already base nodes (they already have base edges!)
+          if (a < base.nodes.length && b < base.nodes.length) continue;
+          const d = distPt(nodes[a], nodes[b]);
+          if (d <= 0.1) continue;
+          const blockedPenalty = segmentBlockedByModal(nodes[a], nodes[b]) && base.mode !== 'homing' ? 420 : 0;
+          addEdge(a, b, d * mult + blockedPenalty, eType);
+          addEdge(b, a, d * mult + blockedPenalty, eType);
+        }
+      }
+    }
+
+    return {
+      nodes,
+      edges,
+      surfaceNodes: base.surfaceNodes,
+      activeSurfaces: base.activeSurfaces,
+      canClimb: base.canClimb,
       addNode,
       addEdge,
       finalizeIntraSurfaceEdges,
@@ -2357,9 +3254,10 @@
           const finalWp = wps[wps.length - 1];
           if (finalWp && finalWp.surfaceKind === 'floor') {
             // Smoothly damp hover excursion during landing descent so Pi touches down silky-smooth without dipping below floor.y1
+            // Guard `ny <= finalWp.y` so flying UPWARD from a lower floor onto a higher divider/composer NEVER snaps upward!
             const landingDamp = clamp((1 - routeProgress) * 2.5, 0, 1) * 0.45;
             hoverDy *= landingDamp;
-            if (ny + hoverDy > finalWp.y) hoverDy = M.min(0, finalWp.y - ny);
+            if (ny <= finalWp.y && ny + hoverDy > finalWp.y) hoverDy = M.min(0, finalWp.y - ny);
           }
           ny += hoverDy;
         } else if (profile.species === 'whale' && edgeType === 'walk' && profile.swimAmplitudeY > 0) {
@@ -2473,14 +3371,21 @@
       if (sid.startsWith('floor:status-bar')) return 'statusBar';
       if (sid === 'floor:tab-bar') return 'tabBar';
       if (sid.startsWith('floor:hsplit')) return 'splitDivider';
+      if (sid.startsWith('floor:divider-')) return 'uiDivider';
       return null;
     }
 
     function findMatchingFloor(prevFloor, pet) {
+      const prevY = prevFloor ? prevFloor.y1 : pet.y;
       if (pet.surfaceId && nextTerrain.surfaceById?.has(pet.surfaceId)) {
         const exact = nextTerrain.surfaceById.get(pet.surfaceId);
         if (exact && exact.kind === 'floor') {
-          if (exact.role !== 'statusBar' || (pet.x >= exact.x1 - 24 && pet.x <= exact.x2 + 24)) {
+          if (exact.role === 'uiDivider') {
+            // Divider IDs are index-assigned per scan; verify spatial continuity & gentle scroll delta <= 48px!
+            if (pet.x >= exact.x1 - 20 && pet.x <= exact.x2 + 20 && M.abs(exact.y1 - prevY) <= 48) {
+              return exact;
+            }
+          } else if (exact.role !== 'statusBar' || (pet.x >= exact.x1 - 24 && pet.x <= exact.x2 + 24)) {
             return exact;
           }
         }
@@ -2503,6 +3408,23 @@
           }
           return best;
         }
+      } else if (role === 'uiDivider' || role === 'splitDivider') {
+        // Track gentle scroll motion on divider ledges (|dy| <= 48px, overlapping X-span);
+        // if scrolled out of view (> 48px or clipped away), return null so mascot drops cleanly!
+        let best = null;
+        let bestDy = 49;
+        for (let i = 0; i < nextTerrain.floors.length; i += 1) {
+          const f = nextTerrain.floors[i];
+          if (!f || (f.role !== 'uiDivider' && f.role !== 'splitDivider')) continue;
+          if (prevFloor && prevFloor.zone && f.zone && f.zone !== prevFloor.zone) continue;
+          if (pet.x < f.x1 - 20 || pet.x > f.x2 + 20) continue;
+          const dy = M.abs(f.y1 - prevY);
+          if (dy < bestDy) {
+            bestDy = dy;
+            best = f;
+          }
+        }
+        return best;
       }
       return null;
     }
@@ -3108,7 +4030,7 @@
       }
     }
 
-    // Case A — Aerial Swoop-Over (Pi Hummingbird / canFly)
+    // Case A — Aerial Swoop-Over (Pi Hummingbird / canFly) — Variant 3: steep upward bank +42..54px over peer
     if (profile.canFly) {
       const minSafeY = tabBarY + 24;
       const landOnFloor = Boolean(surface && canLandFarSide);
@@ -3117,13 +4039,18 @@
         : clamp(blocker.x - dir * 16, minX, maxX);
       const swoopEndY = landOnFloor
         ? floorY
-        : clamp(boxB.top - 34, minSafeY, M.max(minSafeY, (surface ? floorY : mover.y) - 34));
-      const apexY = clamp(boxB.top - 28, minSafeY, M.max(minSafeY, M.min(mover.y, swoopEndY) - 20));
+        : clamp(boxB.top - 42, minSafeY, M.max(minSafeY, (surface ? floorY : mover.y) - 42));
+      const desiredClimb = M.min(54, M.max(40, (surface ? floorY : mover.y) - boxB.top + 14));
+      const apexY = clamp(
+        M.min(boxB.top - 32, M.min(mover.y, swoopEndY) - desiredClimb),
+        minSafeY,
+        M.max(minSafeY, M.min(mover.y, swoopEndY) - 24)
+      );
       const midX = (mover.x + swoopEndX) * 0.5;
       const cpx = midX;
       const cpy = 2 * apexY - 0.5 * (mover.y + swoopEndY);
 
-      const segments = 8;
+      const segments = 10;
       const waypoints = [{ x: mover.x, y: mover.y, surfaceId: null, surfaceKind: 'air', edgeType: 'start' }];
       let totalDistance = 0;
       let prev = { x: mover.x, y: mover.y };
@@ -3150,11 +4077,13 @@
 
       return {
         kind: 'swoop_over',
+        yieldVariant: 'aerial_swoop',
         startX: mover.x,
         startY: mover.y,
         endX: M.round(swoopEndX),
         endY: M.round(swoopEndY),
         apexY: M.round(apexY),
+        climbPx: M.round(M.max(0, M.max(mover.y, swoopEndY) - apexY)),
         surfaceId: landOnFloor ? surface.id : null,
         route: {
           species: profile.species,
@@ -3167,16 +4096,21 @@
       };
     }
 
-    // Case B — Parabolic Leap-Over (Cat & Clawd) when ceiling clearance >= 46px, far-side landing valid, and span realistic
-    const ceilingClearance = boxB.top - tabBarY;
+    // Compute real headroom above blocker (respects BOTH top tabBar AND overhead UI divider ledges!)
+    const tabHeadroom = boxB.top - tabBarY;
+    const dividerHeadroom = computeHeadroomAbove(terrain, blocker.x, boxB.top, surface ? surface.id : null);
+    const headroomPx = M.max(0, M.min(tabHeadroom, dividerHeadroom));
+
+    // Case B — Parabolic Leap-Over (Cat & Clawd) when headroom >= 46px, far-side landing valid, and span realistic
     const canSpeciesLeap = profile.species === 'cat' || profile.species === 'clawd';
     const leapEndX = M.round(clamp(landX, minX, maxX));
-    if (canSpeciesLeap && ceilingClearance >= 46 && canLandFarSide && M.abs(leapEndX - mover.x) <= 185) {
+    if (canSpeciesLeap && headroomPx >= 46 && canLandFarSide && M.abs(leapEndX - mover.x) <= 185) {
       const endX = leapEndX;
       const dx = endX - mover.x;
       const dy = floorY - mover.y;
       const g = M.max(200, Number(profile.gravity) || 520);
-      const maxAllowedRise = M.max(46, mover.y - (tabBarY + 20));
+      const ceilingY = M.max(tabBarY + 20, boxB.top - headroomPx + 14);
+      const maxAllowedRise = M.max(46, mover.y - ceilingY);
       const blockerH = M.max(0, mover.y - boxB.top);
       const baseRise = M.max(46, blockerH + 26);
       const spanX = M.max(1, M.abs(dx));
@@ -3218,6 +4152,8 @@
 
       return {
         kind: 'leap_over',
+        yieldVariant: 'leapfrog_vault',
+        headroomPx: M.round(headroomPx),
         edgeType: 'jump',
         startX: mover.x,
         startY: mover.y,
@@ -3238,11 +4174,13 @@
       };
     }
 
-    // Case C — Dead-End / Edge-Blocked Yield-Turn OR Smooth Speed-Derived Polite Pass
+    // Case C — Dead-End / Edge-Blocked Yield-Turn OR Expressive Multi-Phase Polite Pass (Leap-Frog Vault / Narrow Side-Step)
     if (!canLandFarSide) {
       return {
         kind: 'yield_turn',
-        durationSec: 0.7,
+        yieldVariant: 'yield_turn',
+        headroomPx: M.round(headroomPx),
+        durationSec: 0.75,
         startX: mover.x,
         startY: mover.y,
         endX: mover.x,
@@ -3260,9 +4198,21 @@
     const politeEndX = M.round(clamp(landX, minX, maxX));
     const passDist = M.hypot(politeEndX - mover.x, floorY - mover.y);
     const passSpeed = clamp((Number(profile.speed) || 65) * 1.35, 56, 115);
-    const passDurationSec = +clamp(passDist / passSpeed, 0.55, 2.2).toFixed(3);
+    const isNarrowClearance = headroomPx < 44;
+    const minPhaseDur = isNarrowClearance ? 1.08 : 1.24;
+    const passDurationSec = +clamp(M.max(minPhaseDur, passDist / passSpeed), 0.55, 2.2).toFixed(3);
+    // For Variant 1 (leapfrog_vault): expressive gravity-curved 38-44px vault arc calibrated so 60fps peak step <= 4.3px!
+    // For Variant 2 (narrow_sidestep): brisk 7.5px tiptoe scurry micro-hops!
+    const vaultWindowSec = passDurationSec * 0.58;
+    const stepSafeMaxLift = M.floor((4.05 * 60 * vaultWindowSec) / 4);
+    const vaultLiftPx = isNarrowClearance
+      ? 7.5
+      : clamp(M.min(44, M.max(36, M.floor(headroomPx - 4)), stepSafeMaxLift), 36, 44);
+
     return {
       kind: 'polite_pass',
+      yieldVariant: isNarrowClearance ? 'narrow_sidestep' : 'leapfrog_vault',
+      headroomPx: M.round(headroomPx),
       durationSec: passDurationSec,
       startX: mover.x,
       startY: mover.y,
@@ -3271,6 +4221,7 @@
       surfaceId: surface ? surface.id : mover?.surfaceId || null,
       surfaceKind: 'floor',
       archLiftPx: 8,
+      vaultPeakPx: vaultLiftPx,
       archOutPx: 0,
       yieldPose,
       passPose: 'lookNod',
@@ -3519,6 +4470,7 @@
     detectDragHoverPreview,
     computeDragReleaseTarget,
     extractOrcaTerrain,
+    computeHeadroomAbove,
     isShallowTopFloor,
     getRoamableFloors,
     getAerialWorkspaceMinX,
