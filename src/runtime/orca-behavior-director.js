@@ -1783,6 +1783,7 @@
       const passingMode = String(pet?.passingState?.mode || '').trim();
       const hasActivePassing =
         passingMode === 'leap_over' ||
+        passingMode === 'swoop_over' ||
         passingMode === 'polite_pass_yield' ||
         passingMode === 'polite_pass_go' ||
         passingMode === 'yield_turn_mover' ||
@@ -1867,23 +1868,40 @@
           }, false, surfaceCtx);
         }
       }
-      // Priority 1.7: Active Passing Maneuver (leap_over / polite_pass_yield / polite_pass_go / yield_turn)
+      // Priority 1.7: Active Passing Maneuver (leap_over / swoop_over / polite_pass_yield / polite_pass_go / yield_turn)
       else if (hasActivePassing) {
         let desiredKind = 'collision_pass_go';
         let desiredPose = 'lookNod';
         let desiredEmotion = 'friendly';
         let desiredSym = '';
+        const passPhase = String(pet.passingState?.phase || '').trim();
         if (passingMode === 'leap_over') {
           desiredKind = 'collision_leap_over';
-          desiredPose = isPoseSupportedForSpecies(species, 'spinHop') ? 'spinHop' : 'walk';
+          if (passPhase === 'anticipation' && isPoseSupportedForSpecies(species, 'squash')) {
+            desiredPose = 'squash';
+          } else if (passPhase === 'landing') {
+            desiredPose = isPoseSupportedForSpecies(species, 'happy') ? 'happy' : 'squash';
+          } else {
+            desiredPose = isPoseSupportedForSpecies(species, 'spinHop') ? 'spinHop' : 'walk';
+          }
+          desiredEmotion = 'playful';
+          desiredSym = 'spark';
+        } else if (passingMode === 'swoop_over') {
+          desiredKind = 'collision_leap_over';
+          desiredPose = species === 'pi' ? 'slashBoost' : (isPoseSupportedForSpecies(species, 'spinHop') ? 'spinHop' : 'walk');
           desiredEmotion = 'playful';
           desiredSym = 'spark';
         } else if (passingMode === 'polite_pass_yield') {
           desiredKind = 'collision_yield';
           const candYield = String(pet.passingState.yieldPose || 'squash').trim();
-          desiredPose = isPoseSupportedForSpecies(species, candYield) ? candYield : 'squash';
+          desiredPose =
+            passPhase === 'vault' && isPoseSupportedForSpecies(species, 'wow')
+              ? 'wow'
+              : isPoseSupportedForSpecies(species, candYield)
+              ? candYield
+              : 'squash';
           desiredEmotion = 'friendly';
-          desiredSym = 'note';
+          desiredSym = passPhase === 'vault' ? 'spark' : 'note';
         } else if (passingMode === 'yield_turn_peer') {
           desiredKind = 'collision_yield_turn_peer';
           const candYield = String(pet.passingState.yieldPose || 'wave').trim();
@@ -1900,8 +1918,8 @@
           desiredKind = 'collision_pass_go';
           const candPass = String(pet.passingState.passPose || 'lookNod').trim();
           desiredPose = isPoseSupportedForSpecies(species, candPass) ? candPass : 'lookNod';
-          desiredEmotion = 'friendly';
-          desiredSym = '';
+          desiredEmotion = passPhase === 'vault' ? 'playful' : 'friendly';
+          desiredSym = passPhase === 'vault' ? 'spark' : '';
         }
         if (st.beatKind !== desiredKind || st.pose !== desiredPose || st.beatRemainingSec <= 0 || surfaceChanged) {
           applyBeat(st, desiredPose, desiredKind, {

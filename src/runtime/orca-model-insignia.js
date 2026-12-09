@@ -945,9 +945,15 @@
     return s.slice(0, 45) + '...';
   }
 
+  const RESOLVE_FAMILY_CACHE = new Map();
+  const RESOLVE_FAMILY_CACHE_MAX = 128;
+
   function resolveModelFamily(modelName, agentHint) {
     const rawModel = String(modelName == null ? '' : modelName).trim();
     const rawHint = String(agentHint == null ? '' : agentHint).trim();
+    const cacheKey = `${rawModel}\x00${rawHint}`;
+    const cached = RESOLVE_FAMILY_CACHE.get(cacheKey);
+    if (cached) return cached;
 
     let matched = null;
     let matchedBy = 'fallback';
@@ -999,7 +1005,7 @@
     const family = matched || GENERIC_FAMILY;
     const isFallback = family.id === 'generic';
 
-    return {
+    const result = Object.freeze({
       index: family.index,
       id: family.id,
       familyId: family.id,
@@ -1021,7 +1027,13 @@
       agentHint: rawHint,
       isFallback,
       matchedBy,
-    };
+    });
+    if (RESOLVE_FAMILY_CACHE.size >= RESOLVE_FAMILY_CACHE_MAX) {
+      const oldest = RESOLVE_FAMILY_CACHE.keys().next().value;
+      if (oldest !== undefined) RESOLVE_FAMILY_CACHE.delete(oldest);
+    }
+    RESOLVE_FAMILY_CACHE.set(cacheKey, result);
+    return result;
   }
 
   function coerceFamily(familyOrId) {
@@ -1453,6 +1465,115 @@
     }
   }
 
+  // Bounded offscreen bitmap cache for static pixel-crystal silhouettes (cuts ~80 fillRects/crystal -> 1 drawImage!)
+  const CRYSTAL_BITMAP_CACHE = new Map();
+  const CRYSTAL_BITMAP_FREE = [];
+  const CRYSTAL_BITMAP_CACHE_MAX = 96;
+
+  function canUseCrystalBitmapCache(ctx) {
+    return Boolean(
+      ctx &&
+      typeof ctx.drawImage === 'function' &&
+      ctx.canvas &&
+      typeof ctx.canvas.getContext === 'function' &&
+      typeof document !== 'undefined' &&
+      document &&
+      typeof document.createElement === 'function'
+    );
+  }
+
+  function getCachedCrystalBitmap(family, isLight, scale, isMini) {
+    const qScale = M.round(scale * 20) / 20;
+    const key = `${family.id}|${isLight ? 1 : 0}|${qScale}|${isMini ? 1 : 0}`;
+    let entry = CRYSTAL_BITMAP_CACHE.get(key);
+    if (entry) {
+      // Promote hit to MRU for true LRU eviction instead of FIFO
+      CRYSTAL_BITMAP_CACHE.delete(key);
+      CRYSTAL_BITMAP_CACHE.set(key, entry);
+      return entry;
+    }
+
+    const gridSz = isMini ? MINI_GRID_SIZE : GRID_SIZE;
+    const w = M.max(1, M.round(gridSz * qScale));
+    const h = M.max(1, M.round(gridSz * qScale));
+    let tile = CRYSTAL_BITMAP_FREE.length > 0 ? CRYSTAL_BITMAP_FREE.pop() : null;
+    if (!tile) {
+      const c = document.createElement('canvas');
+      const tCtx = c.getContext('2d');
+      if (!tCtx) return null;
+      tile = { canvas: c, ctx: tCtx };
+    }
+    if (tile.canvas.width !== w || tile.canvas.height !== h) {
+      tile.canvas.width = w;
+      tile.canvas.height = h;
+    } else {
+      tile.ctx.clearRect(0, 0, w, h);
+    }
+    const tCtx = tile.ctx;
+    tCtx.imageSmoothingEnabled = false;
+
+    const pal = family.palette;
+    const rimColor = isLight ? pal.rimDark : pal.rimLight;
+    const runs = isMini ? family._miniRuns : family._runs;
+    let lastFill = '';
+    for (let i = 0; i < runs.length; i++) {
+      const r = runs[i];
+      let col;
+      if (r.ch === 'o') col = rimColor;
+      else if (r.ch === '1') col = pal.primary;
+      else if (r.ch === '2') col = pal.secondary;
+      else if (r.ch === '3') col = pal.highlight;
+      else if (r.ch === '4') col = pal.accent || pal.rimDark;
+      else continue;
+      if (col !== lastFill) {
+        tCtx.fillStyle = lastFill = col;
+      }
+      const x0 = M.round(r.x * qScale);
+      const x1 = M.round((r.x + r.len) * qScale);
+      const y0 = M.round(r.y * qScale);
+      const y1 = M.round((r.y + 1) * qScale);
+      tCtx.fillRect(x0, y0, M.max(1, x1 - x0), M.max(1, y1 - y0));
+    }
+
+    if (CRYSTAL_BITMAP_CACHE.size >= CRYSTAL_BITMAP_CACHE_MAX) {
+      const oldestKey = CRYSTAL_BITMAP_CACHE.keys().next().value;
+      if (oldestKey !== undefined) {
+        const evicted = CRYSTAL_BITMAP_CACHE.get(oldestKey);
+        CRYSTAL_BITMAP_CACHE.delete(oldestKey);
+        if (evicted && CRYSTAL_BITMAP_FREE.length < 16) CRYSTAL_BITMAP_FREE.push(evicted);
+      }
+    }
+    entry = { canvas: tile.canvas, ctx: tCtx, w, h };
+    CRYSTAL_BITMAP_CACHE.set(key, entry);
+    return entry;
+  }
+
+  function clearCrystalBitmapCache() {
+    for (const entry of CRYSTAL_BITMAP_CACHE.values()) {
+      if (entry && entry.canvas) {
+        try {
+          entry.canvas.width = 0;
+          entry.canvas.height = 0;
+        } catch {}
+      }
+    }
+    CRYSTAL_BITMAP_CACHE.clear();
+    for (let i = 0; i < CRYSTAL_BITMAP_FREE.length; i += 1) {
+      const tile = CRYSTAL_BITMAP_FREE[i];
+      if (tile && tile.canvas) {
+        try {
+          tile.canvas.width = 0;
+          tile.canvas.height = 0;
+        } catch {}
+      }
+    }
+    CRYSTAL_BITMAP_FREE.length = 0;
+  }
+
+  function getCrystalBitmapCacheSize() {
+    return CRYSTAL_BITMAP_CACHE.size;
+  }
+
   function drawModelCrystal(ctx, familyInput, x, y, opts) {
     if (!ctx) return null;
     const family = coerceFamily(familyInput);
@@ -1480,26 +1601,32 @@
 
     ctx.imageSmoothingEnabled = false;
 
-    const runs = family._runs;
-    let lastFill = '';
-    for (let i = 0; i < runs.length; i++) {
-      const r = runs[i];
-      let col;
-      if (r.ch === 'o') col = rimColor;
-      else if (r.ch === '1') col = pal.primary;
-      else if (r.ch === '2') col = pal.secondary;
-      else if (r.ch === '3') col = pal.highlight;
-      else if (r.ch === '4') col = pal.accent || pal.rimDark;
-      else continue;
+    const cachedBmp = canUseCrystalBitmapCache(ctx) ? getCachedCrystalBitmap(family, isLight, scale, false) : null;
+    if (cachedBmp) {
+      const targetSize = M.max(1, M.round(GRID_SIZE * scale));
+      ctx.drawImage(cachedBmp.canvas, ox, oy, targetSize, targetSize);
+    } else {
+      const runs = family._runs;
+      let lastFill = '';
+      for (let i = 0; i < runs.length; i++) {
+        const r = runs[i];
+        let col;
+        if (r.ch === 'o') col = rimColor;
+        else if (r.ch === '1') col = pal.primary;
+        else if (r.ch === '2') col = pal.secondary;
+        else if (r.ch === '3') col = pal.highlight;
+        else if (r.ch === '4') col = pal.accent || pal.rimDark;
+        else continue;
 
-      if (col !== lastFill) {
-        ctx.fillStyle = lastFill = col;
+        if (col !== lastFill) {
+          ctx.fillStyle = lastFill = col;
+        }
+        const x0 = M.round(ox + r.x * scale);
+        const x1 = M.round(ox + (r.x + r.len) * scale);
+        const y0 = M.round(oy + r.y * scale);
+        const y1 = M.round(oy + (r.y + 1) * scale);
+        ctx.fillRect(x0, y0, M.max(1, x1 - x0), M.max(1, y1 - y0));
       }
-      const x0 = M.round(ox + r.x * scale);
-      const x1 = M.round(ox + (r.x + r.len) * scale);
-      const y0 = M.round(oy + r.y * scale);
-      const y1 = M.round(oy + (r.y + 1) * scale);
-      ctx.fillRect(x0, y0, M.max(1, x1 - x0), M.max(1, y1 - y0));
     }
 
     drawShimmerOverlay(ctx, family, ox, oy, scale, tSec, mood, isLight);
@@ -1568,26 +1695,32 @@
 
     ctx.imageSmoothingEnabled = false;
 
-    const runs = family._miniRuns;
-    let lastFill = '';
-    for (let i = 0; i < runs.length; i++) {
-      const r = runs[i];
-      let col;
-      if (r.ch === 'o') col = rimColor;
-      else if (r.ch === '1') col = pal.primary;
-      else if (r.ch === '2') col = pal.secondary;
-      else if (r.ch === '3') col = pal.highlight;
-      else if (r.ch === '4') col = pal.accent || pal.rimDark;
-      else continue;
+    const cachedMiniBmp = canUseCrystalBitmapCache(ctx) ? getCachedCrystalBitmap(family, isLight, scale, true) : null;
+    if (cachedMiniBmp) {
+      const targetSize = M.max(1, M.round(MINI_GRID_SIZE * scale));
+      ctx.drawImage(cachedMiniBmp.canvas, ox, oy, targetSize, targetSize);
+    } else {
+      const runs = family._miniRuns;
+      let lastFill = '';
+      for (let i = 0; i < runs.length; i++) {
+        const r = runs[i];
+        let col;
+        if (r.ch === 'o') col = rimColor;
+        else if (r.ch === '1') col = pal.primary;
+        else if (r.ch === '2') col = pal.secondary;
+        else if (r.ch === '3') col = pal.highlight;
+        else if (r.ch === '4') col = pal.accent || pal.rimDark;
+        else continue;
 
-      if (col !== lastFill) {
-        ctx.fillStyle = lastFill = col;
+        if (col !== lastFill) {
+          ctx.fillStyle = lastFill = col;
+        }
+        const x0 = M.round(ox + r.x * scale);
+        const x1 = M.round(ox + (r.x + r.len) * scale);
+        const y0 = M.round(oy + r.y * scale);
+        const y1 = M.round(oy + (r.y + 1) * scale);
+        ctx.fillRect(x0, y0, M.max(1, x1 - x0), M.max(1, y1 - y0));
       }
-      const x0 = M.round(ox + r.x * scale);
-      const x1 = M.round(ox + (r.x + r.len) * scale);
-      const y0 = M.round(oy + r.y * scale);
-      const y1 = M.round(oy + (r.y + 1) * scale);
-      ctx.fillRect(x0, y0, M.max(1, x1 - x0), M.max(1, y1 - y0));
     }
 
     // Subtle crisp 1px interior shimmer glint (always on an occupied facet cell)
@@ -2810,6 +2943,8 @@
     computeCrystalAnchor,
     drawModelCrystal,
     drawMiniModelCrystal,
+    clearCrystalBitmapCache,
+    getCrystalBitmapCacheSize,
     createTrailPool,
     createModelTrailPool,
     emitFromCrystal,

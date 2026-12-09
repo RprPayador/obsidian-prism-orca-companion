@@ -307,6 +307,67 @@
     const encounterCooldowns = new Map(); // pairKey -> expireSimTimeSec
     const passCooldowns = new Map(); // pairKey -> expireSimTimeSec (Stage 8 collision passing cooldowns)
     const syncSeenStackIds = new Set(); // Stage 9 P2-6: Reusable scratch set for syncAllStacks (0 GC churn!)
+    const interactionEffects = []; // Pooled interaction micro-particle events drained by stage canvas
+    const MAX_INTERACTION_EFFECTS = 64;
+
+    function createAnimTransform() {
+      return {
+        scaleX: 1,
+        scaleY: 1,
+        rotateRad: 0,
+        offsetX: 0,
+        offsetY: 0,
+        phase: '',
+        variant: '',
+        turnSpeaker: false,
+        emoteGlyph: '',
+      };
+    }
+
+    function resetAnimTransform(pet) {
+      let at = pet.animTransform;
+      if (!at) {
+        at = createAnimTransform();
+        pet.animTransform = at;
+      }
+      at.scaleX = 1;
+      at.scaleY = 1;
+      at.rotateRad = 0;
+      at.offsetX = 0;
+      at.offsetY = 0;
+      at.phase = '';
+      at.variant = '';
+      at.turnSpeaker = false;
+      at.emoteGlyph = '';
+      return at;
+    }
+
+    function emitInteractionFx(kind, x, y, opts = null) {
+      if (interactionEffects.length >= MAX_INTERACTION_EFFECTS) {
+        interactionEffects.shift();
+      }
+      interactionEffects.push({
+        kind,
+        x: M.round(Number(x) || 0),
+        y: M.round(Number(y) || 0),
+        vx: Number(opts?.vx) || 0,
+        vy: Number(opts?.vy) || 0,
+        count: M.max(1, M.min(10, M.floor(Number(opts?.count) || 3))),
+        dir: Number(opts?.dir) || 1,
+        species: opts?.species || '',
+        glyph: opts?.glyph || '',
+      });
+    }
+
+    function drainInteractionEffects(outArr = null) {
+      if (interactionEffects.length === 0) return outArr || [];
+      const target = Array.isArray(outArr) ? outArr : [];
+      for (let i = 0; i < interactionEffects.length; i += 1) {
+        target.push(interactionEffects[i]);
+      }
+      interactionEffects.length = 0;
+      return target;
+    }
     const callbacks = {
       onPetSpawned: isFn(initialOpts.onPetSpawned) ? initialOpts.onPetSpawned : null,
       onPetRetired: isFn(initialOpts.onPetRetired) ? initialOpts.onPetRetired : null,
@@ -341,12 +402,89 @@
       if (!pet || !pet.greeting) return;
       const peerId = pet.greeting.peerId;
       pet.greeting = null;
+      resetAnimTransform(pet);
       if (peerId && pets.has(peerId)) {
         const peer = pets.get(peerId);
         if (peer && peer.greeting && peer.greeting.peerId === pet.sessionId) {
           peer.greeting = null;
+          resetAnimTransform(peer);
         }
       }
+    }
+
+    function dropAirbornePetToFloorIfNeeded(targetPet) {
+      if (
+        !targetPet ||
+        targetPet.species === 'pi' ||
+        targetPet.dragging ||
+        targetPet.inTossFall ||
+        targetPet.stage === LIFECYCLE_STAGES.RETIRING ||
+        targetPet.stage === LIFECYCLE_STAGES.RETIRED
+      ) {
+        return;
+      }
+      const floorBelow = findNearestFloorAtOrBelow(targetPet.x, targetPet.y);
+      const targetY = floorBelow ? floorBelow.y1 : terrain.statusBarY;
+      if (targetPet.y < targetY - 2) {
+        startGravityDropForPet(targetPet, {
+          vx: clamp(targetPet.vx || 0, -90, 90),
+          vy: M.max(12, targetPet.vy || 0),
+          gravity: 680,
+          targetFloorId: floorBelow ? floorBelow.id : 'floor:status-bar',
+          targetFloorY: targetY,
+        });
+      } else if (floorBelow && targetPet.surfaceKind === 'air') {
+        targetPet.y = floorBelow.y1;
+        targetPet.surfaceId = floorBelow.id;
+        targetPet.surfaceKind = 'floor';
+        targetPet.surfaceOrientation = 'floor';
+        targetPet.inJumpArc = false;
+        targetPet.inDrop = false;
+      }
+    }
+
+    function clearPassingWithPeer(pet, opts = {}) {
+      if (!pet) return false;
+      const ps = pet.passingState;
+      const hadPassing = Boolean(ps);
+      const peerId = ps?.peerId || null;
+      const wasAirbornePass = Boolean(
+        ps &&
+        (ps.mode === 'leap_over' || ps.mode === 'polite_pass_go') &&
+        pet.species !== 'pi'
+      );
+      pet.passingState = null;
+      resetAnimTransform(pet);
+
+      const clearedPeers = [];
+      if (peerId && pets.has(peerId)) {
+        const peer = pets.get(peerId);
+        if (peer && peer.passingState && peer.passingState.peerId === pet.sessionId) {
+          clearedPeers.push({ peer, prevMode: peer.passingState.mode, bypassRoute: peer.passingState.bypassRoute || null });
+          peer.passingState = null;
+          resetAnimTransform(peer);
+        }
+      } else {
+        for (const other of pets.values()) {
+          if (other !== pet && other.passingState && other.passingState.peerId === pet.sessionId) {
+            clearedPeers.push({ peer: other, prevMode: other.passingState.mode, bypassRoute: other.passingState.bypassRoute || null });
+            other.passingState = null;
+            resetAnimTransform(other);
+          }
+        }
+      }
+
+      if (wasAirbornePass && opts.dropIfAirborne !== false) {
+        dropAirbornePetToFloorIfNeeded(pet);
+      }
+      for (let i = 0; i < clearedPeers.length; i += 1) {
+        const { peer, prevMode, bypassRoute } = clearedPeers[i];
+        const hasActiveJumpArc = Boolean(prevMode === 'leap_over' && bypassRoute && peer.route === bypassRoute);
+        if ((prevMode === 'polite_pass_go' || (prevMode === 'leap_over' && !hasActiveJumpArc)) && peer.species !== 'pi') {
+          dropAirbornePetToFloorIfNeeded(peer);
+        }
+      }
+      return hadPassing;
     }
 
     // ============================================================================
@@ -1327,7 +1465,7 @@
       pet.tossRestackTargetId = null;
       pet.inJumpArc = false;
       pet.inDrop = false;
-      pet.passingState = null;
+      clearPassingWithPeer(pet, { dropIfAirborne: false });
       pet.stackHop = null;
       clearGreetingWithPeer(pet);
       pet.route = null;
@@ -1623,22 +1761,127 @@
         if (simTimeSec >= exp) passCooldowns.delete(k);
       }
 
-      // 1. Advance active passingState choreography
+      // 1. Advance active passingState choreography (3 context-aware "借过" multi-phase animations + yield_turn!)
       for (const pet of pets.values()) {
         if (!pet.passingState) continue;
         const ps = pet.passingState;
         if (pet.dragging || pet.inTossFall || pet.stackBelowId || (ps.peerId && isInSameStack(pet.sessionId, ps.peerId))) {
-          pet.passingState = null;
+          clearPassingWithPeer(pet, { dropIfAirborne: false });
           continue;
         }
+        const at = pet.animTransform || resetAnimTransform(pet);
+        const pDir = Number(ps.dir) || (ps.endX != null && ps.startX != null && ps.endX < ps.startX ? -1 : 1);
+
         if (ps.mode === 'polite_pass_yield') {
           ps.remainingSec -= dt;
+          const dur = M.max(0.25, ps.durationSec || 1.2);
+          const u = clamp(1 - ps.remainingSec / dur, 0, 1);
+          const variant = ps.yieldVariant || 'leapfrog_vault';
           pet.vx = 0;
           pet.vy = 0;
-          pet.pose = ps.yieldPose || 'lookNod';
+          at.variant = variant;
+
+          if (variant === 'narrow_sidestep') {
+            // Variant 2 yielder: polite step-back & lean-back bow (+14deg), then synchronized recovery nod!
+            if (u < 0.18) {
+              const p = easeOutCubic(u / 0.18);
+              at.phase = 'bow';
+              at.scaleY = +(1 - 0.22 * p).toFixed(3);
+              at.scaleX = +(1 - 0.14 * p).toFixed(3);
+              at.rotateRad = +(-pDir * 0.244 * p).toFixed(4);
+              at.offsetX = +(-pDir * 7 * p).toFixed(2);
+              at.offsetY = +(2 * p).toFixed(2);
+              at.emoteGlyph = '~';
+              pet.pose = ps.yieldPose || 'lookNod';
+              pet.sym = 'note';
+            } else if (u < 0.82) {
+              at.phase = 'bow';
+              at.scaleY = 0.78;
+              at.scaleX = 0.86;
+              at.rotateRad = +(-pDir * 0.244).toFixed(4);
+              at.offsetX = +(-pDir * 7).toFixed(2);
+              at.offsetY = 2;
+              pet.pose = ps.yieldPose || 'lookNod';
+              pet.sym = 'note';
+            } else {
+              const r = clamp((u - 0.82) / 0.18, 0, 1);
+              const spring = M.sin(r * M.PI);
+              at.phase = 'recovery';
+              at.scaleY = +(0.78 + 0.22 * r + 0.1 * spring).toFixed(3);
+              at.scaleX = +(0.86 + 0.14 * r - 0.06 * spring).toFixed(3);
+              at.rotateRad = +(-pDir * 0.244 * (1 - r)).toFixed(4);
+              at.offsetX = +(-pDir * 7 * (1 - r)).toFixed(2);
+              at.offsetY = +(2 * (1 - r)).toFixed(2);
+              if (!ps._fxRecover) {
+                ps._fxRecover = true;
+                emitInteractionFx('spark', pet.x, pet.y - 34, { count: 2, species: pet.species });
+              }
+              pet.pose = 'lookNod';
+              pet.sym = 'spark';
+            }
+          } else if (variant === 'aerial_swoop') {
+            // Variant 3 peer underneath Pi swoop: happy upward glance + cheerful trot bob
+            const bob = M.sin(u * M.PI * 3);
+            at.phase = 'swoop';
+            at.scaleY = +(1 + 0.06 * M.abs(bob)).toFixed(3);
+            at.scaleX = +(1 - 0.04 * M.abs(bob)).toFixed(3);
+            at.rotateRad = +(pDir * 0.09 * M.sin(u * M.PI)).toFixed(4);
+            pet.pose = u > 0.2 && u < 0.8 ? 'wow' : ps.yieldPose || 'lookNod';
+            pet.sym = 'spark';
+          } else {
+            // Variant 1 yielder (leapfrog_vault): Phase 1 polite crouch (scaleY=0.68, scaleX=1.26, tilt ±6deg),
+            // Phase 2 subtle shift back + upward glance as peer vaults overhead, Phase 3 spring back upright (scaleY 1.14 -> 1.0)!
+            if (u < 0.18) {
+              const p = easeOutCubic(u / 0.18);
+              at.phase = 'anticipation';
+              at.scaleY = +(1 - 0.32 * p).toFixed(3);
+              at.scaleX = +(1 + 0.26 * p).toFixed(3);
+              at.rotateRad = +(-pDir * 0.105 * p).toFixed(4);
+              at.emoteGlyph = '~';
+              if (!ps._fxStart) {
+                ps._fxStart = true;
+                emitInteractionFx('dust', pet.x, pet.y, { count: 2, dir: -pDir, species: pet.species });
+              }
+              pet.pose = ps.yieldPose || 'squash';
+              pet.sym = 'note';
+            } else if (u < 0.76) {
+              const v = clamp((u - 0.18) / 0.58, 0, 1);
+              const shift = M.sin(v * M.PI);
+              at.phase = 'vault';
+              at.scaleY = +(0.68 + 0.04 * shift).toFixed(3);
+              at.scaleX = +(1.26 - 0.04 * shift).toFixed(3);
+              at.rotateRad = +(-pDir * 0.105 + pDir * 0.16 * shift).toFixed(4);
+              at.offsetX = +(-pDir * 8 * shift).toFixed(2);
+              pet.pose = v > 0.22 && v < 0.78 ? 'wow' : ps.yieldPose || 'squash';
+              pet.sym = 'spark';
+            } else {
+              const r = clamp((u - 0.76) / 0.24, 0, 1);
+              const overshoot = M.sin(r * M.PI);
+              at.phase = 'landing';
+              at.scaleY = +(0.72 + 0.28 * r + 0.14 * overshoot).toFixed(3);
+              at.scaleX = +(1.22 - 0.22 * r - 0.10 * overshoot).toFixed(3);
+              at.rotateRad = +(pDir * 0.05 * overshoot).toFixed(4);
+              at.offsetY = +(-3.5 * overshoot).toFixed(2);
+              if (!ps._fxRecover) {
+                ps._fxRecover = true;
+                emitInteractionFx('spark', pet.x, pet.y - 36, { count: 3, species: pet.species });
+              }
+              pet.pose = 'lookNod';
+              pet.sym = 'spark';
+            }
+          }
+          ps.phase = at.phase;
           if (ps.remainingSec <= 0) pet.passingState = null;
         } else if (ps.mode === 'yield_turn_peer') {
           ps.remainingSec -= dt;
+          const dur = M.max(0.2, ps.durationSec || 0.75);
+          const u = clamp(1 - ps.remainingSec / dur, 0, 1);
+          const waveBounce = M.sin(u * M.PI * 2);
+          at.variant = 'yield_turn';
+          at.phase = u < 0.45 ? 'bow' : 'recovery';
+          at.scaleY = +(1 - 0.14 * M.sin(u * M.PI) + 0.06 * M.max(0, waveBounce)).toFixed(3);
+          at.scaleX = +(1 + 0.10 * M.sin(u * M.PI)).toFixed(3);
+          at.rotateRad = +(pDir * 0.12 * M.sin(u * M.PI * 2)).toFixed(4);
           pet.vx = 0;
           pet.vy = 0;
           pet.pose = ps.yieldPose || 'wave';
@@ -1646,6 +1889,17 @@
           if (ps.remainingSec <= 0) pet.passingState = null;
         } else if (ps.mode === 'yield_turn_mover') {
           ps.remainingSec -= dt;
+          const dur = M.max(0.2, ps.durationSec || 0.75);
+          const u = clamp(1 - ps.remainingSec / dur, 0, 1);
+          at.variant = 'yield_turn';
+          at.phase = u < 0.4 ? 'bow' : 'recovery';
+          at.scaleY = +(1 - 0.16 * M.sin(u * M.PI) + 0.08 * M.sin(clamp((u - 0.5) * 2, 0, 1) * M.PI)).toFixed(3);
+          at.scaleX = +(1 + 0.12 * M.sin(u * M.PI)).toFixed(3);
+          at.rotateRad = +(-(Number(ps.turnDir) || -1) * 0.15 * M.sin(u * M.PI)).toFixed(4);
+          if (!ps._fxTurnDust && u >= 0.55) {
+            ps._fxTurnDust = true;
+            emitInteractionFx('dust', pet.x, pet.y, { count: 3, dir: Number(ps.turnDir) || -1, species: pet.species });
+          }
           pet.vx = 0;
           pet.vy = 0;
           pet.pose = ps.passPose || 'lookNod';
@@ -1739,23 +1993,162 @@
           }
         } else if (ps.mode === 'polite_pass_go') {
           ps.remainingSec -= dt;
-          const dur = M.max(0.2, ps.durationSec || 0.72);
+          const dur = M.max(0.25, ps.durationSec || 1.24);
           const u = clamp(1 - ps.remainingSec / dur, 0, 1);
-          const smooth = u * u * (3 - 2 * u);
-          const baseX = ps.startX + (ps.endX - ps.startX) * smooth;
-          const baseY = ps.startY + (ps.endY - ps.startY) * smooth;
-          const archEnv = M.sin(M.PI * u);
-          const nextX = baseX + (ps.archOutPx || 0) * archEnv;
-          const nextY = baseY - (ps.archLiftPx || 0) * archEnv;
+          const variant = ps.yieldVariant || ((ps.archLiftPx || 0) >= 24 ? 'leapfrog_vault' : 'narrow_sidestep');
+          const isWallPass = ps.surfaceKind === 'wall' || M.abs(ps.archOutPx || 0) > 0.5;
+          at.variant = isWallPass ? 'wall_sidestep' : variant;
+          let nextX = pet.x;
+          let nextY = pet.y;
+
+          if (isWallPass) {
+            const smooth = u * u * (3 - 2 * u);
+            const archEnv = M.sin(M.PI * u);
+            nextX = ps.startX + (ps.endX - ps.startX) * smooth + (ps.archOutPx || 0) * archEnv;
+            nextY = ps.startY + (ps.endY - ps.startY) * smooth;
+            at.phase = u < 0.2 ? 'anticipation' : u < 0.8 ? 'vault' : 'landing';
+            at.scaleY = +(1 + 0.10 * archEnv).toFixed(3);
+            at.scaleX = +(1 - 0.08 * archEnv).toFixed(3);
+            pet.pose = 'walk';
+          } else if (variant === 'narrow_sidestep') {
+            // Variant 2 passer: Phase 1 brake/prep -> Phase 2 brisk tiptoe scurry (5 rapid 5-8px hops, ±11deg tilt, footstep dust!) -> Phase 3 polite nod!
+            if (u < 0.18) {
+              const p = easeOutCubic(u / 0.18);
+              nextX = ps.startX;
+              nextY = ps.startY;
+              at.phase = 'anticipation';
+              at.scaleY = +(1 - 0.16 * p).toFixed(3);
+              at.scaleX = +(1 + 0.12 * p).toFixed(3);
+              at.rotateRad = +(pDir * 0.10 * p).toFixed(4);
+              at.emoteGlyph = '!';
+              if (!ps._fxStart) {
+                ps._fxStart = true;
+                emitInteractionFx('dust', pet.x, pet.y, { count: 3, dir: -pDir, species: pet.species });
+              }
+              pet.pose = 'lookNod';
+              ps.passPose = 'lookNod';
+            } else if (u < 0.82) {
+              const v = clamp((u - 0.18) / 0.64, 0, 1);
+              const smooth = v * v * (3 - 2 * v);
+              const hopPhase = v * 5 * M.PI;
+              const hopLift = M.abs(M.sin(hopPhase)) * clamp(Number(ps.vaultPeakPx) || Number(ps.archLiftPx) || 7.5, 2.5, 8.5);
+              nextX = ps.startX + (ps.endX - ps.startX) * smooth;
+              nextY = ps.startY + (ps.endY - ps.startY) * smooth - hopLift;
+              at.phase = 'scurry';
+              at.scaleY = +(0.96 + 0.12 * M.abs(M.sin(hopPhase))).toFixed(3);
+              at.scaleX = +(1.04 - 0.10 * M.abs(M.sin(hopPhase))).toFixed(3);
+              at.rotateRad = +(M.sin(hopPhase) * 0.192).toFixed(4); // +-11 deg alternating tiptoe tilt
+              const stepIdx = M.floor(v * 5);
+              if (stepIdx > (ps._fxStepIdx ?? -1)) {
+                ps._fxStepIdx = stepIdx;
+                emitInteractionFx('dust', nextX, ps.startY, { count: 2, dir: -pDir, species: pet.species });
+              }
+              pet.pose = 'walk';
+              ps.passPose = 'walk';
+            } else {
+              const r = clamp((u - 0.82) / 0.18, 0, 1);
+              const nod = M.sin(r * M.PI);
+              nextX = ps.endX;
+              nextY = ps.endY;
+              at.phase = 'recovery';
+              at.scaleY = +(1 - 0.12 * nod + 0.05 * M.sin(clamp((r - 0.5) * 2, 0, 1) * M.PI)).toFixed(3);
+              at.scaleX = +(1 + 0.10 * nod).toFixed(3);
+              at.rotateRad = +(-pDir * 0.08 * nod).toFixed(4);
+              if (!ps._fxLand) {
+                ps._fxLand = true;
+                emitInteractionFx('spark', nextX, nextY - 34, { count: 2, species: pet.species });
+              }
+              pet.pose = 'lookNod';
+              ps.passPose = 'lookNod';
+            }
+          } else {
+            // Variant 1 passer (leapfrog_vault): Phase 1 coil (0..0.18) -> Phase 2 parabolic vault 36-44px (0.18..0.76) -> Phase 3 landing squash & rebound (0.76..1.0)!
+            if (u < 0.18) {
+              const p = easeOutCubic(u / 0.18);
+              nextX = ps.startX;
+              nextY = ps.startY;
+              at.phase = 'anticipation';
+              at.scaleY = +(1 - 0.24 * p).toFixed(3); // coils to 0.76
+              at.scaleX = +(1 + 0.18 * p).toFixed(3); // widens to 1.18
+              at.rotateRad = +(pDir * 0.13 * p).toFixed(4);
+              at.emoteGlyph = '!';
+              if (!ps._fxStart) {
+                ps._fxStart = true;
+                emitInteractionFx('dust', pet.x, pet.y, { count: 3, dir: -pDir, species: pet.species });
+                emitInteractionFx('spark', pet.x, pet.y - 38, { count: 2, species: pet.species });
+              }
+              pet.pose = 'squash';
+              ps.passPose = 'squash';
+            } else if (u < 0.76) {
+              const v = clamp((u - 0.18) / 0.58, 0, 1);
+              const smooth = v * v * (3 - 2 * v);
+              const parabola = 4 * v * (1 - v); // exact gravity-curved parabola peaking at 1.0 at v=0.5
+              const lift = clamp(Number(ps.vaultPeakPx) || Number(ps.archLiftPx) || 40, 28, 48);
+              nextX = ps.startX + (ps.endX - ps.startX) * smooth;
+              nextY = ps.startY + (ps.endY - ps.startY) * smooth - lift * parabola;
+              at.phase = 'vault';
+              if (v < 0.24) {
+                const tv = v / 0.24;
+                at.scaleY = +(0.90 + 0.34 * M.sin(tv * M.PI * 0.5)).toFixed(3); // takeoff stretch up to 1.24
+                at.scaleX = +(1.08 - 0.26 * M.sin(tv * M.PI * 0.5)).toFixed(3); // narrows to 0.82
+              } else {
+                const midStretch = M.abs(1 - 2 * v);
+                at.scaleY = +(1.04 + 0.16 * midStretch).toFixed(3);
+                at.scaleX = +(0.96 - 0.12 * midStretch).toFixed(3);
+              }
+              // Smooth pitch sweep: -20deg (-0.349rad) takeoff -> 0deg apex -> +16deg (+0.279rad) descent
+              const pitchDeg = v < 0.5 ? -20 * (1 - 2 * v) : 16 * ((v - 0.5) * 2);
+              at.rotateRad = +(pDir * (pitchDeg * M.PI / 180)).toFixed(4);
+              if (!ps._fxTakeoff) {
+                ps._fxTakeoff = true;
+                emitInteractionFx('dust', ps.startX, ps.startY, { count: 4, dir: -pDir, species: pet.species });
+              }
+              const trailBucket = M.floor(v * 4);
+              if (trailBucket > (ps._fxTrailIdx ?? -1) && trailBucket < 4) {
+                ps._fxTrailIdx = trailBucket;
+                emitInteractionFx('wind', nextX - pDir * 10, nextY - 22, { count: 2, dir: -pDir, species: pet.species });
+              }
+              pet.pose = 'spinHop';
+              ps.passPose = 'spinHop';
+            } else {
+              const r = clamp((u - 0.76) / 0.24, 0, 1);
+              nextX = ps.endX;
+              nextY = ps.endY;
+              at.phase = 'landing';
+              if (!ps._fxLand) {
+                ps._fxLand = true;
+                emitInteractionFx('dust', nextX - 10, nextY, { count: 3, dir: -1, species: pet.species });
+                emitInteractionFx('dust', nextX + 10, nextY, { count: 3, dir: 1, species: pet.species });
+                emitInteractionFx('spark', nextX, nextY - 34, { count: 3, species: pet.species });
+              }
+              if (r < 0.42) {
+                const sq = M.sin((r / 0.42) * M.PI);
+                at.scaleY = +(1 - 0.26 * sq).toFixed(3); // landing squash to 0.74
+                at.scaleX = +(1 + 0.26 * sq).toFixed(3); // widens to 1.26
+                at.rotateRad = +(pDir * 0.08 * sq).toFixed(4);
+                pet.pose = 'squash';
+                ps.passPose = 'squash';
+              } else {
+                const reb = clamp((r - 0.42) / 0.58, 0, 1);
+                const bounce = M.sin(reb * M.PI);
+                at.scaleY = +(1 + 0.07 * bounce).toFixed(3); // damped rebound overshoot 1.07 -> 1.0
+                at.scaleX = +(1 - 0.05 * bounce).toFixed(3);
+                at.offsetY = +(-4.5 * bounce).toFixed(2);
+                pet.pose = 'happy';
+                ps.passPose = 'happy';
+              }
+            }
+          }
+
           pet.vx = (nextX - pet.x) / M.max(0.01, dt);
           pet.vy = (nextY - pet.y) / M.max(0.01, dt);
           pet.x = nextX;
           pet.y = nextY;
+          ps.phase = at.phase;
           const prof = terrainPhysics.getSpeciesPhysics(pet.species);
           if (!prof.alwaysFaceViewer && M.abs(ps.endX - ps.startX) > 1) {
             pet.facing = ps.endX < ps.startX ? 'left' : 'right';
           }
-          pet.pose = ps.passPose || 'lookNod';
           if (ps.remainingSec <= 0) {
             pet.x = ps.endX;
             pet.y = ps.endY;
@@ -1780,7 +2173,128 @@
               }
             }
           }
-        } else if (ps.mode === 'leap_over' || ps.mode === 'swoop_over') {
+        } else if (ps.mode === 'leap_over') {
+          // Variant 1 (Cat/Clawd): Phase 1 Anticipation Coil (0.20s) -> Phase 2 Zero-Graze Parabolic Vault + 360° Tuck-Flip -> Phase 3 Landing Squash & Rebound (0.34s)!
+          at.variant = 'leapfrog_vault';
+          if (ps.phase === 'anticipation') {
+            ps.anticipationRemainingSec = M.max(0, (ps.anticipationRemainingSec || 0) - dt);
+            const aDur = M.max(0.08, ps.anticipationSec || 0.20);
+            const p = easeOutCubic(clamp(1 - ps.anticipationRemainingSec / aDur, 0, 1));
+            at.phase = 'anticipation';
+            at.scaleY = +(1 - 0.24 * p).toFixed(3); // coils to 0.76
+            at.scaleX = +(1 + 0.18 * p).toFixed(3); // widens to 1.18
+            at.rotateRad = +(pDir * 0.14 * p).toFixed(4);
+            at.emoteGlyph = '!';
+            pet.vx = 0;
+            pet.vy = 0;
+            pet.pose = 'squash';
+            pet.sym = 'spark';
+            if (!ps._fxStart) {
+              ps._fxStart = true;
+              emitInteractionFx('dust', pet.x, pet.y, { count: 3, dir: -pDir, species: pet.species });
+              emitInteractionFx('spark', pet.x, pet.y - 38, { count: 2, species: pet.species });
+            }
+            if (ps.anticipationRemainingSec <= 0) {
+              ps.phase = 'vault';
+              ps.vaultElapsedSec = 0;
+              assignRoute(pet, ps.bypassRoute);
+              emitInteractionFx('dust', pet.x, pet.y, { count: 4, dir: -pDir, species: pet.species });
+            }
+          } else if (ps.phase === 'landing') {
+            ps.landingRemainingSec = M.max(0, (ps.landingRemainingSec || 0) - dt);
+            const lDur = M.max(0.12, ps.landingSec || 0.34);
+            const r = clamp(1 - ps.landingRemainingSec / lDur, 0, 1);
+            at.phase = 'landing';
+            pet.vx = 0;
+            pet.vy = 0;
+            if (!ps._fxLand) {
+              ps._fxLand = true;
+              emitInteractionFx('dust', pet.x - 10, pet.y, { count: 3, dir: -1, species: pet.species });
+              emitInteractionFx('dust', pet.x + 10, pet.y, { count: 3, dir: 1, species: pet.species });
+              emitInteractionFx('spark', pet.x, pet.y - 34, { count: 3, species: pet.species });
+            }
+            if (r < 0.42) {
+              const sq = M.sin((r / 0.42) * M.PI);
+              at.scaleY = +(1 - 0.26 * sq).toFixed(3);
+              at.scaleX = +(1 + 0.26 * sq).toFixed(3);
+              at.rotateRad = +(pDir * 0.08 * sq).toFixed(4);
+              pet.pose = 'squash';
+            } else {
+              const reb = clamp((r - 0.42) / 0.58, 0, 1);
+              const bounce = M.sin(reb * M.PI);
+              at.scaleY = +(1 + 0.07 * bounce).toFixed(3);
+              at.scaleX = +(1 - 0.05 * bounce).toFixed(3);
+              at.offsetY = +(-5 * bounce).toFixed(2);
+              pet.pose = 'happy';
+            }
+            if (ps.landingRemainingSec <= 0) {
+              const resumeTarget = ps.resumeTarget || null;
+              const resumeMode = ps.resumeMode || 'roam';
+              pet.passingState = null;
+              if (!pet.route && resumeTarget && M.hypot(resumeTarget.x - pet.x, resumeTarget.y - pet.y) > 20) {
+                const resumed = terrainPhysics.computeTerrainRoute(
+                  terrain,
+                  { x: pet.x, y: pet.y, surfaceId: pet.surfaceId },
+                  resumeTarget,
+                  pet.species,
+                  { mode: resumeMode }
+                );
+                if (resumed.reachable && resumed.waypoints.length >= 2) {
+                  assignRoute(pet, resumed);
+                }
+              }
+            }
+          } else {
+            // Phase 2: Mid-air vault along bypassRoute!
+            ps.vaultElapsedSec = (ps.vaultElapsedSec || 0) + dt;
+            const vDur = M.max(0.25, ps.vaultDurSec || 0.56);
+            const v = clamp(ps.vaultElapsedSec / vDur, 0, 1);
+            at.phase = 'vault';
+            if (v < 0.22) {
+              const tv = v / 0.22;
+              at.scaleY = +(0.90 + 0.34 * M.sin(tv * M.PI * 0.5)).toFixed(3);
+              at.scaleX = +(1.08 - 0.26 * M.sin(tv * M.PI * 0.5)).toFixed(3);
+            } else {
+              at.scaleY = +(1.05 + 0.14 * M.abs(1 - 2 * v)).toFixed(3);
+              at.scaleX = +(0.95 - 0.10 * M.abs(1 - 2 * v)).toFixed(3);
+            }
+            // Expressive agile 360deg mid-air tuck-flip on cat/clawd!
+            const flipProgress = clamp((v - 0.12) / 0.74, 0, 1);
+            const flipEased = flipProgress * flipProgress * (3 - 2 * flipProgress);
+            at.rotateRad = +(pDir * flipEased * M.PI * 2).toFixed(4);
+            const trailBucket = M.floor(v * 5);
+            if (trailBucket > (ps._fxTrailIdx ?? -1) && trailBucket < 5) {
+              ps._fxTrailIdx = trailBucket;
+              emitInteractionFx('wind', pet.x - pDir * 10, pet.y - 20, { count: 2, dir: -pDir, species: pet.species });
+            }
+            if (pet.route !== ps.bypassRoute || (!pet.inJumpArc && !pet.route)) {
+              const floorBelow = findNearestFloorAtOrBelow(pet.x, pet.y);
+              const targetY = floorBelow ? floorBelow.y1 : terrain.statusBarY;
+              if (pet.y < targetY - 6) {
+                clearPassingWithPeer(pet, { dropIfAirborne: true });
+              } else {
+                ps.phase = 'landing';
+                ps.landingRemainingSec = ps.landingSec || 0.34;
+              }
+            }
+          }
+        } else if (ps.mode === 'swoop_over') {
+          // Variant 3 (Pi Hummingbird): Sharp upward bank ±18deg, sleek stretch & wing-shimmer trail!
+          ps.swoopElapsedSec = (ps.swoopElapsedSec || 0) + dt;
+          const sDur = M.max(0.35, ps.swoopDurSec || 0.75);
+          const v = clamp(ps.swoopElapsedSec / sDur, 0, 1);
+          at.variant = 'aerial_swoop';
+          at.phase = 'swoop';
+          // Sharp bank: -18deg climb -> 0deg apex -> +14deg smooth swoop-down
+          const bankDeg = v < 0.45 ? -18 * M.sin((v / 0.45) * M.PI * 0.5) : 14 * M.sin(((v - 0.45) / 0.55) * M.PI);
+          at.rotateRad = +(pDir * (bankDeg * M.PI / 180)).toFixed(4);
+          at.scaleX = +(1 + 0.12 * M.sin(v * M.PI)).toFixed(3);
+          at.scaleY = +(1 - 0.08 * M.sin(v * M.PI)).toFixed(3);
+          const shimmerBucket = M.floor(v * 6);
+          if (shimmerBucket > (ps._fxTrailIdx ?? -1) && shimmerBucket < 6) {
+            ps._fxTrailIdx = shimmerBucket;
+            emitInteractionFx('wind', pet.x - pDir * 12, pet.y - 18, { count: 2, dir: -pDir, species: 'pi' });
+          }
           if (pet.route !== ps.bypassRoute || (!pet.inJumpArc && !pet.route)) {
             const resumeTarget = ps.resumeTarget || null;
             const resumeMode = ps.resumeMode || 'roam';
@@ -1820,7 +2334,10 @@
 
           const sharedFloor = a.surfaceKind === 'floor' && b.surfaceKind === 'floor' && M.abs(a.y - b.y) <= 8;
           const sharedWall = a.surfaceKind === 'wall' && b.surfaceKind === 'wall' && a.surfaceId && a.surfaceId === b.surfaceId;
-          if (!sharedFloor && !sharedWall) continue;
+          const piLowAirPass =
+            (a.species === 'pi' && a.surfaceKind === 'air' && b.surfaceKind === 'floor' && M.abs(a.y - b.y) <= 28) ||
+            (b.species === 'pi' && b.surfaceKind === 'air' && a.surfaceKind === 'floor' && M.abs(a.y - b.y) <= 28);
+          if (!sharedFloor && !sharedWall && !piLowAirPass) continue;
 
           const boxA = getPetBoundingBox(a);
           const boxB = getPetBoundingBox(b);
@@ -1833,12 +2350,19 @@
             let desiredDir = 1;
             let edgeGap = Infinity;
 
-            if (sharedFloor) {
+            if (sharedFloor || piLowAirPass) {
               const aMovesToB = M.abs(a.vx) > 4 && (b.x - a.x) * a.vx > 0;
               const bMovesToA = M.abs(b.vx) > 4 && (a.x - b.x) * b.vx > 0;
               edgeGap = M.abs(a.x - b.x) - (boxA.w + boxB.w) * 0.5;
-              if (edgeGap <= 24 && (aMovesToB || bMovesToA)) {
-                if (aMovesToB && (!bMovesToA || M.abs(a.vx) >= M.abs(b.vx))) {
+              const trigGap = piLowAirPass ? 32 : 24;
+              if (edgeGap <= trigGap && (aMovesToB || bMovesToA)) {
+                if (piLowAirPass) {
+                  if (a.species === 'pi' && aMovesToB) {
+                    mover = a; blocker = b; desiredDir = a.vx >= 0 ? 1 : -1;
+                  } else if (b.species === 'pi' && bMovesToA) {
+                    mover = b; blocker = a; desiredDir = b.vx >= 0 ? 1 : -1;
+                  }
+                } else if (aMovesToB && (!bMovesToA || M.abs(a.vx) >= M.abs(b.vx))) {
                   mover = a; blocker = b; desiredDir = a.vx >= 0 ? 1 : -1;
                 } else {
                   mover = b; blocker = a; desiredDir = b.vx >= 0 ? 1 : -1;
@@ -1907,21 +2431,92 @@
                 const prevResumeTarget = finalWp ? { x: finalWp.x, y: finalWp.y, surfaceId: finalWp.surfaceId } : null;
                 const prevResumeMode = mover.route?.mode || 'roam';
                 const bypass = planCollisionBypassAdapter(mover, blocker, desiredDir);
-                if (bypass && (bypass.kind === 'leap_over' || bypass.kind === 'swoop_over') && bypass.route) {
-                  assignRoute(mover, bypass.route);
+                if (bypass && bypass.kind === 'leap_over' && bypass.route) {
+                  const profM = terrainPhysics.getSpeciesPhysics(mover.species);
+                  const profB = terrainPhysics.getSpeciesPhysics(blocker.species);
+                  if (!profM.alwaysFaceViewer) mover.facing = mover.x <= blocker.x ? 'right' : 'left';
+                  if (!profB.alwaysFaceViewer) blocker.facing = blocker.x <= mover.x ? 'right' : 'left';
+                  clearGreetingWithPeer(mover);
+                  clearGreetingWithPeer(blocker);
+                  const antSec = 0.20;
+                  const vaultSec = M.max(0.32, Number(bypass.durationSec) || Number(bypass.jumpMeta?.duration) || 0.54);
+                  const landSec = 0.34;
+                  const totalYieldDur = +(antSec + vaultSec + landSec).toFixed(3);
+                  mover.route = null;
+                  mover.vx = 0;
+                  mover.vy = 0;
                   mover.passingState = {
-                    mode: bypass.kind,
+                    mode: 'leap_over',
+                    yieldVariant: 'leapfrog_vault',
+                    phase: 'anticipation',
+                    dir: desiredDir,
                     peerId: blocker.sessionId,
                     bypassRoute: bypass.route,
+                    anticipationSec: antSec,
+                    anticipationRemainingSec: antSec,
+                    vaultDurSec: vaultSec,
+                    vaultElapsedSec: 0,
+                    landingSec: landSec,
+                    landingRemainingSec: landSec,
+                    durationSec: totalYieldDur,
+                    remainingSec: totalYieldDur,
                     resumeTarget: prevResumeTarget,
                     resumeMode: prevResumeMode,
                   };
+                  blocker.vx = 0;
+                  blocker.vy = 0;
+                  blocker.passingState = {
+                    mode: 'polite_pass_yield',
+                    yieldVariant: 'leapfrog_vault',
+                    phase: 'anticipation',
+                    dir: desiredDir,
+                    remainingSec: totalYieldDur,
+                    durationSec: totalYieldDur,
+                    peerId: mover.sessionId,
+                    yieldPose: blocker.species === 'cat' ? 'loaf' : 'squash',
+                  };
                   blocker.cue = { kind: 'leaped_over', pose: 'wow', sym: 'spark', remainingSec: 0.65, durationSec: 0.65 };
+                  passCooldowns.set(pk, simTimeSec + 2.6);
+                  stats.collisionBypasses += 1;
+                  if (callbacks.onPassing) {
+                    try {
+                      callbacks.onPassing({ kind: bypass.kind, yieldVariant: 'leapfrog_vault', moverId: mover.sessionId, blockerId: blocker.sessionId });
+                    } catch {}
+                  }
+                  continue;
+                }
+                if (bypass && bypass.kind === 'swoop_over' && bypass.route) {
+                  assignRoute(mover, bypass.route);
+                  const swoopDur = clamp((Number(bypass.route.totalDistance) || 140) / 170, 0.45, 1.15);
+                  mover.passingState = {
+                    mode: 'swoop_over',
+                    yieldVariant: 'aerial_swoop',
+                    phase: 'swoop',
+                    dir: desiredDir,
+                    peerId: blocker.sessionId,
+                    bypassRoute: bypass.route,
+                    swoopDurSec: swoopDur,
+                    swoopElapsedSec: 0,
+                    durationSec: swoopDur,
+                    remainingSec: swoopDur,
+                    resumeTarget: prevResumeTarget,
+                    resumeMode: prevResumeMode,
+                  };
+                  blocker.passingState = {
+                    mode: 'polite_pass_yield',
+                    yieldVariant: 'aerial_swoop',
+                    phase: 'swoop',
+                    dir: desiredDir,
+                    remainingSec: swoopDur,
+                    durationSec: swoopDur,
+                    peerId: mover.sessionId,
+                    yieldPose: 'wow',
+                  };
                   passCooldowns.set(pk, simTimeSec + 2.4);
                   stats.collisionBypasses += 1;
                   if (callbacks.onPassing) {
                     try {
-                      callbacks.onPassing({ kind: bypass.kind, moverId: mover.sessionId, blockerId: blocker.sessionId });
+                      callbacks.onPassing({ kind: bypass.kind, yieldVariant: 'aerial_swoop', moverId: mover.sessionId, blockerId: blocker.sessionId });
                     } catch {}
                   }
                   continue;
@@ -1970,20 +2565,33 @@
                   continue;
                 }
                 if (bypass && bypass.kind === 'polite_pass') {
-                  const dur = clamp(Number(bypass.durationSec) || 0.72, 0.55, 2.2);
+                  const dur = clamp(Number(bypass.durationSec) || 1.24, 0.55, 2.2);
+                  const yieldVariant = bypass.yieldVariant || ((Number(bypass.archLiftPx) || 0) >= 24 ? 'leapfrog_vault' : 'narrow_sidestep');
+                  const profM = terrainPhysics.getSpeciesPhysics(mover.species);
+                  const profB = terrainPhysics.getSpeciesPhysics(blocker.species);
+                  if (sharedFloor) {
+                    if (!profM.alwaysFaceViewer) mover.facing = mover.x <= blocker.x ? 'right' : 'left';
+                    if (!profB.alwaysFaceViewer) blocker.facing = blocker.x <= mover.x ? 'right' : 'left';
+                  }
                   clearGreetingWithPeer(mover);
                   clearGreetingWithPeer(blocker);
                   blocker.passingState = {
                     mode: 'polite_pass_yield',
+                    yieldVariant,
+                    phase: yieldVariant === 'narrow_sidestep' ? 'bow' : 'anticipation',
+                    dir: desiredDir,
                     remainingSec: dur,
                     durationSec: dur,
                     peerId: mover.sessionId,
-                    yieldPose: bypass.yieldPose || 'lookNod',
+                    yieldPose: bypass.yieldPose || 'squash',
                   };
                   blocker.vx = 0;
                   blocker.vy = 0;
                   mover.passingState = {
                     mode: 'polite_pass_go',
+                    yieldVariant,
+                    phase: 'anticipation',
+                    dir: desiredDir,
                     remainingSec: dur,
                     durationSec: dur,
                     startX: mover.x,
@@ -1991,15 +2599,17 @@
                     endX: isFin(bypass.endX) ? bypass.endX : mover.x,
                     endY: isFin(bypass.endY) ? bypass.endY : mover.y,
                     archLiftPx: Number(bypass.archLiftPx) || 0,
+                    vaultPeakPx: Number(bypass.vaultPeakPx) || (yieldVariant === 'leapfrog_vault' ? 40 : 7.5),
                     archOutPx: Number(bypass.archOutPx) || 0,
+                    surfaceKind: bypass.surfaceKind || mover.surfaceKind,
                     passPose: bypass.passPose || 'lookNod',
                     peerId: blocker.sessionId,
                   };
-                  passCooldowns.set(pk, simTimeSec + 2.4);
+                  passCooldowns.set(pk, simTimeSec + 2.6);
                   stats.collisionBypasses += 1;
                   if (callbacks.onPassing) {
                     try {
-                      callbacks.onPassing({ kind: 'polite_pass', moverId: mover.sessionId, blockerId: blocker.sessionId });
+                      callbacks.onPassing({ kind: 'polite_pass', yieldVariant, moverId: mover.sessionId, blockerId: blocker.sessionId });
                     } catch {}
                   }
                   continue;
@@ -2163,6 +2773,7 @@
         nextStage === LIFECYCLE_STAGES.RETIRING
       ) {
         clearGreetingWithPeer(pet);
+        clearPassingWithPeer(pet, { dropIfAirborne: nextStage !== LIFECYCLE_STAGES.RETIRING });
       }
       if (nextStage === LIFECYCLE_STAGES.WORKING) {
         pet.clipProgress = 0;
@@ -2175,9 +2786,11 @@
         pet.homingPull = 0;
         pet.retireSubphase = null;
         pet.greeting = null;
-        pet.route = null;
-        pet.waypointIdx = 0;
-        pet.segElapsed = 0;
+        if (!pet.inTossFall) {
+          pet.route = null;
+          pet.waypointIdx = 0;
+          pet.segElapsed = 0;
+        }
         pet.workCyclePhase = 'patrol';
         pet.workCycleRemainingSec = randRange(rng, 1.8, 3.2);
         if (pet.pendingAckHop) {
@@ -2190,9 +2803,11 @@
             durationSec: config.ackHopSec,
           };
         }
-        planWorkAnchorRoute(pet);
-        if (!pet.route) {
-          planWorkingPatrolRoute(pet);
+        if (!pet.inTossFall) {
+          planWorkAnchorRoute(pet);
+          if (!pet.route) {
+            planWorkingPatrolRoute(pet);
+          }
         }
       } else if (nextStage === LIFECYCLE_STAGES.ATTENTION) {
         pet.clipProgress = 0;
@@ -2203,7 +2818,9 @@
         pet.siren = pet.attentionKind === 'error';
         pet.pose = pet.siren ? 'siren' : pet.species === 'pi' ? 'tilt' : 'peek';
         pet.sym = pet.siren ? 'bang' : 'q';
-        planAttentionRoute(pet);
+        if (!pet.inTossFall) {
+          planAttentionRoute(pet);
+        }
       } else if (nextStage === LIFECYCLE_STAGES.COMPLETED_UNREAD) {
         pet.clipProgress = 0;
         pet.siren = false;
@@ -2289,7 +2906,9 @@
         pet.siren = false;
         pet.greeting = null;
         pet.homingPull = 1;
-        planHomingRoute(pet);
+        if (!pet.inTossFall) {
+          planHomingRoute(pet);
+        }
       } else if (nextStage === LIFECYCLE_STAGES.RETIRING) {
         pet.route = null;
         pet.waypointIdx = 0;
@@ -2833,26 +3452,40 @@
         }
       }
 
-      // Floor target selection (Stage 10: strictly exclude shallow top tab-bar <56px; allow Dragon/Whale step-up onto composer!)
+      // Floor target selection (Stage 10: strictly exclude shallow top tab-bar <56px; allow exploration across all UI divider ledges!)
       const roamFloors = isFn(terrainPhysics.getRoamableFloors) ? terrainPhysics.getRoamableFloors(terrain) : terrain.floors;
       const floors = roamFloors.filter((f) => f.length >= 48);
       if (floors.length > 0) {
+        const pickWeightedFloor = (pool) => {
+          let totalW = 0;
+          for (let i = 0; i < pool.length; i += 1) {
+            totalW += M.max(0.1, Number(pool[i].roamWeight) || 0.65);
+          }
+          let roll = rng() * totalW;
+          for (let i = 0; i < pool.length; i += 1) {
+            roll -= M.max(0.1, Number(pool[i].roamWeight) || 0.65);
+            if (roll <= 0) return pool[i];
+          }
+          return pool[pool.length - 1];
+        };
+        const dividerFloors = floors.filter((f) => f.role === 'uiDivider' || f.role === 'splitDivider');
         let chosen = null;
         if (prof.species === 'whale') {
-          const wide = floors.filter((f) => f.length >= vw * 0.4 || f.role === 'composer');
+          const wide = floors.filter((f) => f.length >= 110 || f.role === 'composer' || f.role === 'uiDivider');
           const pool = wide.length > 0 ? wide : floors;
-          chosen = pool[M.floor(rng() * pool.length)];
+          chosen = dividerFloors.length > 0 && rng() < 0.45 ? pickWeightedFloor(dividerFloors) : pickWeightedFloor(pool);
         } else if (prof.climbOnlyWhenRequired) {
           const curFloor = floors.find((f) => f.id === pet.surfaceId);
           const reachableFloors = floors.filter(
-            (f) => f.role === 'composer' || f.y1 >= (curFloor ? curFloor.y1 - 8 : terrain.tabBarY)
+            (f) => f.role === 'composer' || f.role === 'uiDivider' || f.y1 >= (curFloor ? curFloor.y1 - 140 : terrain.tabBarY)
           );
           const pool = reachableFloors.length > 0 ? reachableFloors : floors;
-          chosen = curFloor && rng() < 0.65 ? curFloor : pool[M.floor(rng() * pool.length)];
+          chosen = curFloor && dividerFloors.length === 0 && rng() < 0.55 ? curFloor : pickWeightedFloor(pool);
         } else {
-          chosen = floors[M.floor(rng() * floors.length)];
+          chosen = dividerFloors.length > 0 && rng() < 0.62 ? pickWeightedFloor(dividerFloors) : pickWeightedFloor(floors);
         }
-        const rawX = M.round(randRange(rng, chosen.x1 + 24, M.max(chosen.x1 + 24, chosen.x2 - 24)));
+        const padX = M.min(24, M.max(12, M.floor(chosen.length * 0.2)));
+        const rawX = M.round(randRange(rng, chosen.x1 + padX, M.max(chosen.x1 + padX, chosen.x2 - padX)));
         const clear = findClearFloorSpot(rawX, chosen.id, pet.species, new Set([pet.sessionId]));
         return { x: clear.x, y: clear.y, surfaceId: clear.surfaceId };
       }
@@ -2978,6 +3611,8 @@
         lastTurnKey: pet.lastTurnKey,
       };
       if (pet.dragging) cancelDrag(sessionId);
+      clearPassingWithPeer(pet, { dropIfAirborne: false });
+      clearGreetingWithPeer(pet);
       if (pet.stackBelowId || pet.stackAboveId) {
         unstackPet(sessionId, { mode: 'detach_only' });
       }
@@ -3413,6 +4048,7 @@
         homingPortalSnapshot: null,
         greeting: null,
         cue: null,
+        animTransform: createAnimTransform(),
         pendingAckHop: false,
         sidestepping: false,
         sidestepCooldownSec: 0,
@@ -3587,6 +4223,17 @@
           reconcileTargets.push(p);
         }
         terrainPhysics.reconcilePetsWithTerrain(reconcileTargets, prevTerrain, nextTerrain);
+        // Cleanly cancel any active passing/greeting interaction ONLY if a pet's standing ledge genuinely vanished (p.inDrop)
+        // or a non-flying grounded pet became detached without an active jump arc — NEVER abort active leap_over arcs or flying Pi!
+        for (let i = 0; i < reconcileTargets.length; i += 1) {
+          const p = reconcileTargets[i];
+          if (p.inDrop || (p.surfaceKind === 'air' && !p.inJumpArc && p.species !== 'pi')) {
+            if (p.passingState && p.passingState.mode !== 'swoop_over') {
+              clearPassingWithPeer(p, { dropIfAirborne: false });
+            }
+            if (p.greeting) clearGreetingWithPeer(p);
+          }
+        }
       }
       syncAllStacks(0);
       // Re-plan homing routes if portal moved (e.g., left sidebar collapsed -> top tab fallback)
@@ -3757,6 +4404,7 @@
 
       for (const pet of pets.values()) {
         const prof = terrainPhysics.getSpeciesPhysics(pet.species);
+        resetAnimTransform(pet);
         pet.animTime += dt;
         pet.stageTime += dt;
         pet.inJumpArc = false;
@@ -3771,7 +4419,7 @@
           if (pet.cue.remainingSec <= 0) pet.cue = null;
         }
 
-        // Stage 8: Skip autonomous FSM locomotion for dragged pets, tossing/falling pets, stacked riders, and active polite-pass pets
+        // Stage 8: Skip autonomous FSM locomotion for dragged pets, tossing/falling pets, stacked riders, and active passing phases
         if (pet.dragging) {
           pet.pose = 'dangle';
           pet.sym = '';
@@ -3790,7 +4438,9 @@
           (pet.passingState.mode === 'polite_pass_yield' ||
             pet.passingState.mode === 'polite_pass_go' ||
             pet.passingState.mode === 'yield_turn_peer' ||
-            pet.passingState.mode === 'yield_turn_mover')
+            pet.passingState.mode === 'yield_turn_mover' ||
+            (pet.passingState.mode === 'leap_over' &&
+              (pet.passingState.phase === 'anticipation' || pet.passingState.phase === 'landing')))
         ) {
           continue;
         }
@@ -3868,7 +4518,7 @@
           continue;
         }
 
-        // --- Active Encounter Greeting Pause (1.9-2.6s paired choreography, 0-delay yield on urgent stages) ---
+        // --- Active Encounter Greeting Pause (1.9-2.6s expressive multi-phase choreography, 0-delay yield on urgent stages) ---
         if (pet.greeting) {
           if (
             pet.stage !== LIFECYCLE_STAGES.POST_REVIEW_ROAMING &&
@@ -3876,12 +4526,13 @@
           ) {
             clearGreetingWithPeer(pet);
           } else {
-            pet.greeting.remainingSec -= dt;
+            const g = pet.greeting;
+            g.remainingSec -= dt;
             pet.vx = 0;
             pet.vy = 0;
-            pet.pose = pet.greeting.pose;
-            pet.sym = pet.greeting.sym;
-            const peer = pet.greeting.peerId && pets.has(pet.greeting.peerId) ? pets.get(pet.greeting.peerId) : null;
+            pet.pose = g.pose;
+            pet.sym = g.sym;
+            const peer = g.peerId && pets.has(g.peerId) ? pets.get(g.peerId) : null;
             if (peer) {
               if (!prof.alwaysFaceViewer && M.abs(peer.x - pet.x) > 1) {
                 pet.facing = pet.x <= peer.x ? 'right' : 'left';
@@ -3908,9 +4559,163 @@
                 }
               }
             }
-            if (pet.greeting.remainingSec <= 0) {
-              const wasAffiliated = pet.greeting.affiliated;
-              const peerId = pet.greeting.peerId;
+
+            // Expressive Multi-Phase Social Interaction Kinematics (High-Five, Alternating Chat, Cheer/Comfort, Tandem Play)
+            const at = pet.animTransform || resetAnimTransform(pet);
+            const gDur = M.max(0.35, Number(g.durationSec) || 2.1);
+            const u = clamp(1 - g.remainingSec / gDur, 0, 1);
+            const towardSign = peer ? (peer.x >= pet.x ? 1 : -1) : pet.facing === 'left' ? -1 : 1;
+            const cid = String(g.choreography || 'warm_chat');
+
+            if (cid === 'high_five' || cid === 'rally_salute') {
+              // Synchronized prep crouch -> mirror leap toward midpoint -> ~80ms apex hang-time with pixel star-burst -> bouncy squash landing!
+              at.variant = 'high_five';
+              if (u < 0.22) {
+                const p = easeOutCubic(u / 0.22);
+                at.phase = 'prep';
+                at.scaleY = +(1 - 0.26 * p).toFixed(3);
+                at.scaleX = +(1 + 0.22 * p).toFixed(3);
+                at.rotateRad = +(-towardSign * 0.12 * p).toFixed(4);
+                if (!g._fxPrep && u >= 0.06) {
+                  g._fxPrep = true;
+                  emitInteractionFx('dust', pet.x, pet.y, { count: 2, dir: -towardSign, species: pet.species });
+                }
+              } else if (u < 0.72) {
+                const v = clamp((u - 0.22) / 0.50, 0, 1);
+                // Hang-time plateau around v in [0.40, 0.56] (~160ms across 2.0s encounter -> ~80ms true apex hang!)
+                let arcH;
+                if (v < 0.40) {
+                  const up = v / 0.40;
+                  arcH = M.sin(up * M.PI * 0.5);
+                } else if (v <= 0.56) {
+                  arcH = 1.0;
+                } else {
+                  const dn = (v - 0.56) / 0.44;
+                  arcH = M.cos(dn * M.PI * 0.5);
+                }
+                at.phase = v >= 0.40 && v <= 0.56 ? 'apex' : 'leap';
+                at.offsetX = +(towardSign * 11 * arcH).toFixed(2);
+                at.offsetY = +(-28 * arcH).toFixed(2);
+                at.scaleY = +(1 + 0.20 * M.sin(v * M.PI)).toFixed(3);
+                at.scaleX = +(1 - 0.15 * M.sin(v * M.PI)).toFixed(3);
+                at.rotateRad = +(towardSign * 0.22 * arcH).toFixed(4);
+                at.emoteGlyph = at.phase === 'apex' ? '★' : '';
+                if (!g._fxApex && v >= 0.42 && g.role === 'A') {
+                  g._fxApex = true;
+                  const midX = peer ? (pet.x + peer.x) * 0.5 : pet.x + towardSign * 20;
+                  const midY = (peer ? M.min(pet.y, peer.y) : pet.y) - 44;
+                  emitInteractionFx('star', midX, midY, { count: 6, species: pet.species });
+                }
+              } else {
+                const r = clamp((u - 0.72) / 0.28, 0, 1);
+                at.phase = 'landing';
+                if (!g._fxLand) {
+                  g._fxLand = true;
+                  emitInteractionFx('dust', pet.x, pet.y, { count: 3, dir: -towardSign, species: pet.species });
+                }
+                if (r < 0.45) {
+                  const sq = M.sin((r / 0.45) * M.PI);
+                  at.scaleY = +(1 - 0.24 * sq).toFixed(3);
+                  at.scaleX = +(1 + 0.24 * sq).toFixed(3);
+                } else {
+                  const reb = clamp((r - 0.45) / 0.55, 0, 1);
+                  const b = M.sin(reb * M.PI);
+                  at.scaleY = +(1 + 0.08 * b).toFixed(3);
+                  at.scaleX = +(1 - 0.06 * b).toFixed(3);
+                  at.offsetY = +(-4 * b).toFixed(2);
+                }
+              }
+            } else if (cid === 'cheer_wave' || cid === 'groom_rest') {
+              // Supportive pep-hops + rising warm heart/sparkle particles while peer perks up with grateful stretch-bounce!
+              at.variant = 'cheer_comfort';
+              const isSupporter = g.role === 'A';
+              if (isSupporter) {
+                const hopCycle = u * 3.5 * M.PI;
+                const hop = M.abs(M.sin(hopCycle));
+                at.phase = 'cheer';
+                at.offsetY = +(-12 * hop).toFixed(2);
+                at.scaleY = +(0.92 + 0.22 * hop).toFixed(3);
+                at.scaleX = +(1.08 - 0.16 * hop).toFixed(3);
+                at.rotateRad = +(towardSign * M.sin(hopCycle) * 0.20).toFixed(4);
+                at.emoteGlyph = '♥';
+                const waveIdx = M.floor(u * 3);
+                if (waveIdx > (g._fxWaveIdx ?? -1) && waveIdx < 3) {
+                  g._fxWaveIdx = waveIdx;
+                  emitInteractionFx('heart', pet.x + towardSign * 10, pet.y - 38, { count: 2, dir: towardSign, species: pet.species });
+                  emitInteractionFx('spark', pet.x + towardSign * 14, pet.y - 30, { count: 2, dir: towardSign, species: pet.species });
+                }
+              } else if (u < 0.45) {
+                const p = M.sin((u / 0.45) * M.PI * 0.5);
+                at.phase = 'comfort_receive';
+                at.scaleY = +(1 - 0.14 * p).toFixed(3);
+                at.scaleX = +(1 + 0.10 * p).toFixed(3);
+                at.rotateRad = +(towardSign * 0.08 * p).toFixed(4);
+              } else {
+                const perk = clamp((u - 0.45) / 0.55, 0, 1);
+                const lift = M.sin(perk * M.PI);
+                at.phase = 'perk_up';
+                at.offsetY = +(-11 * lift).toFixed(2);
+                at.scaleY = +(0.88 + 0.30 * lift).toFixed(3);
+                at.scaleX = +(1.08 - 0.16 * lift).toFixed(3);
+                at.rotateRad = +(-towardSign * 0.10 * lift).toFixed(4);
+                at.emoteGlyph = '♥';
+                if (!g._fxPerk) {
+                  g._fxPerk = true;
+                  emitInteractionFx('heart', pet.x, pet.y - 40, { count: 3, species: pet.species });
+                }
+              }
+            } else if (cid === 'surprise_hi') {
+              // Playful tandem double-hop rhythm with mirrored banking tilts & sparkle puffs!
+              at.variant = 'tandem_play';
+              const hopPhase = u * 2.5 * M.PI;
+              const hop = M.abs(M.sin(hopPhase));
+              const isContact = hop < 0.16;
+              at.phase = 'tandem';
+              at.offsetY = +(-18 * hop).toFixed(2);
+              at.scaleY = isContact ? 0.80 : +(0.96 + 0.22 * hop).toFixed(3);
+              at.scaleX = isContact ? 1.20 : +(1.04 - 0.14 * hop).toFixed(3);
+              at.rotateRad = +(towardSign * M.sin(hopPhase * 2) * 0.22).toFixed(4);
+              const bounceIdx = M.floor(u * 2.5);
+              if (bounceIdx > (g._fxBounceIdx ?? -1)) {
+                g._fxBounceIdx = bounceIdx;
+                emitInteractionFx('spark', pet.x, pet.y - 36, { count: 2, species: pet.species });
+                emitInteractionFx('dust', pet.x, pet.y, { count: 2, dir: -towardSign, species: pet.species });
+              }
+            } else {
+              // Alternating Huddle Chat (warm_chat, tea_break, co_read, polite_nod, curious_look):
+              // Turn 1 (0..0.48): Role A speaks with lively mini-hops + speech glyphs while Role B gives rhythmic nods;
+              // Turn 2 (0.50..0.96): Roles SWAP cleanly!
+              at.variant = 'huddle_chat';
+              const inTurn1 = u < 0.49;
+              const isSpeaker = inTurn1 ? g.role === 'A' : g.role === 'B';
+              const turnU = inTurn1 ? clamp(u / 0.49, 0, 1) : clamp((u - 0.49) / 0.51, 0, 1);
+              at.turnSpeaker = isSpeaker;
+              if (isSpeaker) {
+                at.phase = 'speak';
+                const talkCycle = turnU * 3 * M.PI;
+                const hop = M.abs(M.sin(talkCycle));
+                at.offsetY = +(-10 * hop).toFixed(2);
+                at.scaleY = +(0.96 + 0.16 * hop).toFixed(3);
+                at.scaleX = +(1.04 - 0.10 * hop).toFixed(3);
+                at.rotateRad = +(towardSign * M.sin(talkCycle * 2) * 0.17).toFixed(4);
+                at.emoteGlyph = '♪';
+                const speakBeat = (inTurn1 ? 0 : 2) + M.floor(turnU * 2);
+                if (speakBeat > (g._fxSpeakBeat ?? -1)) {
+                  g._fxSpeakBeat = speakBeat;
+                  emitInteractionFx('note', pet.x + towardSign * 14, pet.y - 38, { count: 2, dir: towardSign, species: pet.species });
+                }
+              } else {
+                at.phase = 'listen';
+                const nod = M.pow(M.sin(turnU * 2 * M.PI), 2);
+                at.scaleY = +(1 - 0.10 * nod).toFixed(3);
+                at.scaleX = +(1 + 0.07 * nod).toFixed(3);
+                at.rotateRad = +(towardSign * 0.12 * nod).toFixed(4);
+              }
+            }
+
+            if (g.remainingSec <= 0) {
+              const wasAffiliated = g.affiliated;
+              const peerId = g.peerId;
               pet.greeting = null;
               // After affiliated greeting, gently align motion together with guaranteed non-overlapping clearance
               if (wasAffiliated && pet.stage === LIFECYCLE_STAGES.POST_REVIEW_ROAMING && pets.has(peerId)) {
@@ -4156,18 +4961,24 @@
                   if (floorSurf && floorSurf.kind === 'floor') pet.y = floorSurf.y1;
                 }
                 if (finishedBypass) {
-                  pet.passingState = null;
-                  const rt = finishedBypass.resumeTarget;
-                  if (rt && M.hypot(rt.x - pet.x, rt.y - pet.y) > 20) {
-                    const resumed = terrainPhysics.computeTerrainRoute(
-                      terrain,
-                      { x: pet.x, y: pet.y, surfaceId: pet.surfaceId },
-                      rt,
-                      pet.species,
-                      { mode: finishedBypass.resumeMode || 'roam' }
-                    );
-                    if (resumed.reachable && resumed.waypoints.length >= 2) {
-                      assignRoute(pet, resumed);
+                  if (finishedBypass.mode === 'leap_over' && finishedBypass.phase !== 'landing') {
+                    // Transition cleanly into Phase 3 landing squash & rebound!
+                    finishedBypass.phase = 'landing';
+                    finishedBypass.landingRemainingSec = finishedBypass.landingSec || 0.34;
+                  } else {
+                    pet.passingState = null;
+                    const rt = finishedBypass.resumeTarget;
+                    if (rt && M.hypot(rt.x - pet.x, rt.y - pet.y) > 20) {
+                      const resumed = terrainPhysics.computeTerrainRoute(
+                        terrain,
+                        { x: pet.x, y: pet.y, surfaceId: pet.surfaceId },
+                        rt,
+                        pet.species,
+                        { mode: finishedBypass.resumeMode || 'roam' }
+                      );
+                      if (resumed.reachable && resumed.waypoints.length >= 2) {
+                        assignRoute(pet, resumed);
+                      }
                     }
                   }
                 }
@@ -4449,6 +5260,8 @@
         passingState: pet.passingState
           ? {
               mode: pet.passingState.mode,
+              yieldVariant: pet.passingState.yieldVariant || '',
+              phase: pet.passingState.phase || '',
               peerId: pet.passingState.peerId || null,
               remainingSec: isFin(pet.passingState.remainingSec) ? +pet.passingState.remainingSec.toFixed(3) : 0,
               durationSec: isFin(pet.passingState.durationSec) ? +pet.passingState.durationSec.toFixed(3) : 0,
@@ -4458,6 +5271,19 @@
               passPose: pet.passingState.passPose || '',
             }
           : null,
+        animTransform: pet.animTransform
+          ? {
+              scaleX: pet.animTransform.scaleX,
+              scaleY: pet.animTransform.scaleY,
+              rotateRad: pet.animTransform.rotateRad,
+              offsetX: pet.animTransform.offsetX,
+              offsetY: pet.animTransform.offsetY,
+              phase: pet.animTransform.phase,
+              variant: pet.animTransform.variant,
+              turnSpeaker: Boolean(pet.animTransform.turnSpeaker),
+              emoteGlyph: pet.animTransform.emoteGlyph || '',
+            }
+          : { scaleX: 1, scaleY: 1, rotateRad: 0, offsetX: 0, offsetY: 0, phase: '', variant: '', turnSpeaker: false, emoteGlyph: '' },
       };
     }
 
@@ -4579,6 +5405,42 @@
       encounterCooldowns.clear();
       passCooldowns.clear();
       syncSeenStackIds.clear();
+      interactionEffects.length = 0;
+    }
+
+    function computePetViewY(pet) {
+      let hopOffsetY = computeStackWaveOffsetY(pet);
+      if (hopOffsetY === 0 && pet.cue && pet.cue.kind === 'ack_hop' && pet.cue.durationSec > 0) {
+        const u = 1 - clamp(pet.cue.remainingSec / pet.cue.durationSec, 0, 1);
+        hopOffsetY = -M.round(M.sin(u * M.PI) * 24);
+      } else if (pet.stage === LIFECYCLE_STAGES.COMPLETED_UNREAD && !pet.celebrating && pet.greenStar) {
+        if (pet.species === 'pi' && pet.surfaceKind === 'air') {
+          hopOffsetY = M.round(M.sin(pet.animTime * 2.8) * 3.5);
+        } else if (pet.unreadIdleTime >= 3.5) {
+          const cycle = (pet.unreadIdleTime - 3.5) % 4.2;
+          if (cycle < 0.42) {
+            hopOffsetY = -M.round(M.sin((cycle / 0.42) * M.PI) * 6);
+          }
+        }
+      }
+      return pet.y + hopOffsetY;
+    }
+
+    function stepFast(dtSec, ctx = {}) {
+      if (ctx && ctx.terrain && ctx.terrain !== terrain) {
+        setTerrain(ctx.terrain);
+      }
+      const totalDt = M.max(0, Number(dtSec) || 0);
+      if (totalDt <= 0) return;
+      const maxSub = M.max(0.02, Number(config.maxSubstepSec) || 0.1);
+      const maxSteps = M.max(5000, M.ceil(totalDt / maxSub) + 16);
+      let rem = totalDt;
+      let guard = 0;
+      while (rem > 1e-6 && guard++ < maxSteps) {
+        const sub = M.min(rem, maxSub);
+        stepSingleSubstep(sub, ctx);
+        rem -= sub;
+      }
     }
 
     return {
@@ -4594,6 +5456,11 @@
       updateTerrain: setTerrain,
       updateConfig,
       step,
+      stepFast,
+      drainInteractionEffects,
+      computePetViewY,
+      getInternalPetsMap: () => pets,
+      getSimTimeSec: () => simTimeSec,
       // Stage 8 Stacking, Dragging & Volume API
       stackPetOn,
       unstackPet,

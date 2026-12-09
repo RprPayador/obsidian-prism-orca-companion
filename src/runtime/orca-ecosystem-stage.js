@@ -34,7 +34,7 @@
   const SPRITE_SCALE = 1.65; // ~52px logical body size (crisp 48-56px range)
   const CRYSTAL_SCALE = 1.5; // ~21px crisp 14x14 pixel crystal (distinctly larger than 14px satellite mini crystals)
   const MAX_DPR = 1.5; // Stage 12: Crisp HiDPI up to 1.5x (e.g. 1.37x Windows scale) with physical-pixel dirty-rect clears
-  const BITMAP_CACHE_LIMIT = 256; // Stage 15C: bounded 256-entry LRU cache (zero memory bloat with multi-stage story cycles)
+  const BITMAP_CACHE_LIMIT = 384; // Bounded 384-entry LRU cache with evicted canvas pooling (0 steady-state canvas allocations!)
   const PHYSICS_STEP_SEC = 1 / 30; // 30Hz logical physics
   const INTERACTIVE_STEP_SEC = 1 / 60; // Stage 12: 60Hz interactive smooth step during drag/toss/jump/hover
   const INTERACTIVE_MIN_GAP_MS = 16; // Stage 12: ~60fps VSync interactive burst
@@ -43,7 +43,7 @@
   const TYPING_YIELD_WINDOW_MS = 600; // Stage 12: 600ms passive IME/typing yield window
   const CALM_REST_GAP_MS = 84; // ~12fps calm/resting setTimeout pacing in balanced mode
   const ANIM_TICK_HZ = 8; // Stage 5: 8Hz quantized pixel-art frame cadence while (x, y) moves smoothly at 30fps
-  const HITBOX_SYNC_MS = 67; // <= 15Hz hitbox & tooltip transform sync
+  const HITBOX_SYNC_MS = 100; // <= 10Hz hitbox & tooltip transform sync with 6px deadband (low DOM mutation churn!)
   const TERRAIN_DEBOUNCE_MS = 150;
   const COMPOSER_RESIZE_SYNC_MS = 16; // Stage 5: fast next-rAF sync when chat composer grows/shrinks
   const DIRTY_CLEAR_AREA_RATIO = 0.55;
@@ -412,27 +412,44 @@
 
   function createSpriteTileCache(doc, limit = BITMAP_CACHE_LIMIT) {
     const map = new Map();
+    const freeTiles = [];
+    const MAX_FREE_TILES = 32;
     return {
       get(key) {
         if (!map.has(key)) return null;
-        const val = map.get(key);
+        const entry = map.get(key);
         map.delete(key);
-        map.set(key, val);
-        return val;
+        map.set(key, entry);
+        return entry.canvas;
       },
-      set(key, canvas) {
+      set(key, canvasOrTile, ctxOpt) {
         if (map.has(key)) map.delete(key);
-        map.set(key, canvas);
+        const entry =
+          canvasOrTile && canvasOrTile.canvas
+            ? canvasOrTile
+            : { canvas: canvasOrTile, ctx: ctxOpt || null };
+        map.set(key, entry);
         if (map.size > limit) {
-          const oldest = map.keys().next().value;
-          map.delete(oldest);
+          const oldestKey = map.keys().next().value;
+          const evicted = map.get(oldestKey);
+          map.delete(oldestKey);
+          if (evicted && evicted.canvas && evicted.ctx && freeTiles.length < MAX_FREE_TILES) {
+            freeTiles.push(evicted);
+          }
         }
       },
       clear() {
         map.clear();
+        freeTiles.length = 0;
       },
       size: () => map.size,
       createTile() {
+        if (freeTiles.length > 0) {
+          const reused = freeTiles.pop();
+          reused.ctx.clearRect(0, 0, TILE_W, TILE_H);
+          reused.ctx.imageSmoothingEnabled = false;
+          return reused;
+        }
         const c = doc.createElement('canvas');
         c.width = TILE_W;
         c.height = TILE_H;
@@ -440,6 +457,274 @@
         if (ctx) ctx.imageSmoothingEnabled = false;
         return { canvas: c, ctx };
       },
+    };
+  }
+
+  // Zero-GC 96-slot pooled pixel-art interaction micro-particle engine (dust, wind, star, heart, note, spark)
+  function createInteractionFxPool(capacity = 96) {
+    const slots = new Array(capacity);
+    for (let i = 0; i < capacity; i += 1) {
+      slots[i] = {
+        active: false,
+        kind: 'dust',
+        x: 0,
+        y: 0,
+        vx: 0,
+        vy: 0,
+        gravity: 0,
+        age: 0,
+        life: 0.5,
+        size: 2,
+        dir: 1,
+        colorA: '#FFFFFF',
+        colorB: '#E2E8F0',
+        phase: 0,
+      };
+    }
+    let activeCount = 0;
+    let seq = 0;
+
+    function allocSlot() {
+      for (let i = 0; i < capacity; i += 1) {
+        if (!slots[i].active) return slots[i];
+      }
+      let oldest = slots[0];
+      let bestRatio = oldest.life > 0 ? oldest.age / oldest.life : 1;
+      for (let i = 1; i < capacity; i += 1) {
+        const s = slots[i];
+        const r = s.life > 0 ? s.age / s.life : 1;
+        if (r > bestRatio) {
+          bestRatio = r;
+          oldest = s;
+        }
+      }
+      return oldest;
+    }
+
+    function hash01(n) {
+      let x = (n * 2654435761) >>> 0;
+      x ^= x >>> 13;
+      x = M.imul(x, 1274126177) >>> 0;
+      return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
+    }
+
+    function spawnEvent(ev, light) {
+      if (!ev) return;
+      const kind = String(ev.kind || 'dust');
+      const count = M.max(1, M.min(8, M.floor(Number(ev.count) || 3)));
+      const dir = Number(ev.dir) >= 0 ? 1 : -1;
+      const baseX = Number(ev.x) || 0;
+      const baseY = Number(ev.y) || 0;
+
+      for (let i = 0; i < count; i += 1) {
+        const s = allocSlot();
+        const wasActive = s.active;
+        const n = ++seq;
+        const r1 = hash01(n);
+        const r2 = hash01(n + 73);
+        const r3 = hash01(n + 199);
+
+        s.active = true;
+        s.kind = kind;
+        s.age = 0;
+        s.dir = dir;
+        s.phase = r3 * M.PI * 2;
+
+        if (kind === 'dust') {
+          s.x = baseX + (r1 - 0.5) * 10;
+          s.y = baseY - 2 - r2 * 4;
+          s.vx = dir * (16 + r1 * 34) + (r2 - 0.5) * 18;
+          s.vy = -(14 + r3 * 24);
+          s.gravity = 58;
+          s.life = 0.34 + r2 * 0.22;
+          s.size = r3 > 0.45 ? 3 : 2;
+          s.colorA = light ? '#94A3B8' : '#CBD5E1';
+          s.colorB = light ? '#CBD5E1' : '#F8FAFC';
+        } else if (kind === 'wind') {
+          s.x = baseX + (r1 - 0.5) * 8;
+          s.y = baseY + (r2 - 0.5) * 12;
+          s.vx = dir * (38 + r1 * 42);
+          s.vy = (r2 - 0.5) * 14;
+          s.gravity = 0;
+          s.life = 0.28 + r3 * 0.16;
+          s.size = 2;
+          s.colorA = light ? '#38BDF8' : '#E0F2FE';
+          s.colorB = light ? '#0284C7' : '#FFFFFF';
+        } else if (kind === 'star') {
+          const angle = (i / count) * M.PI * 2 + r1 * 0.4;
+          const spd = 28 + r2 * 36;
+          s.x = baseX + M.cos(angle) * 3;
+          s.y = baseY + M.sin(angle) * 3;
+          s.vx = M.cos(angle) * spd;
+          s.vy = M.sin(angle) * spd - 8;
+          s.gravity = 42;
+          s.life = 0.44 + r3 * 0.22;
+          s.size = 2;
+          s.colorA = light ? '#D97706' : '#FDE047';
+          s.colorB = '#FFFFFF';
+        } else if (kind === 'heart') {
+          s.x = baseX + (r1 - 0.5) * 14;
+          s.y = baseY + (r2 - 0.5) * 6;
+          s.vx = dir * (6 + r1 * 12) + (r2 - 0.5) * 10;
+          s.vy = -(24 + r3 * 18);
+          s.gravity = -6;
+          s.life = 0.68 + r2 * 0.26;
+          s.size = 2;
+          s.colorA = light ? '#E11D48' : '#FB7185';
+          s.colorB = '#FFE4E6';
+        } else if (kind === 'note') {
+          s.x = baseX + (r1 - 0.5) * 10;
+          s.y = baseY + (r2 - 0.5) * 6;
+          s.vx = dir * (10 + r1 * 14);
+          s.vy = -(22 + r3 * 16);
+          s.gravity = 0;
+          s.life = 0.56 + r2 * 0.22;
+          s.size = 2;
+          s.colorA = light ? '#2563EB' : '#60A5FA';
+          s.colorB = light ? '#7C3AED' : '#FDE047';
+        } else {
+          // spark
+          const angle = (i / count) * M.PI * 2 + r2 * 0.5;
+          const spd = 22 + r1 * 28;
+          s.x = baseX;
+          s.y = baseY;
+          s.vx = M.cos(angle) * spd;
+          s.vy = M.sin(angle) * spd - 10;
+          s.gravity = 36;
+          s.life = 0.34 + r3 * 0.18;
+          s.size = 2;
+          s.colorA = light ? '#F59E0B' : '#FEF08A';
+          s.colorB = '#FFFFFF';
+        }
+        if (!wasActive) activeCount += 1;
+      }
+    }
+
+    function update(dtSec) {
+      if (activeCount === 0) return;
+      const dt = clamp(Number(dtSec) || 0, 0, 0.12);
+      if (dt <= 0) return;
+      const drag = M.max(0, 1 - 1.8 * dt);
+      for (let i = 0; i < capacity; i += 1) {
+        const s = slots[i];
+        if (!s.active) continue;
+        s.age += dt;
+        if (s.age >= s.life) {
+          s.active = false;
+          activeCount = M.max(0, activeCount - 1);
+          continue;
+        }
+        s.vy += s.gravity * dt;
+        s.vx *= drag;
+        const sway = s.kind === 'heart' || s.kind === 'note' ? M.sin(s.age * 9 + s.phase) * 12 : 0;
+        s.x += (s.vx + sway) * dt;
+        s.y += s.vy * dt;
+      }
+    }
+
+    function draw(ctx, boundsOut, pushRectCb) {
+      if (!ctx || activeCount === 0) return false;
+      const prevAlpha = ctx.globalAlpha;
+      const prevFill = ctx.fillStyle;
+      let minX = Infinity;
+      let minY = Infinity;
+      let maxX = -Infinity;
+      let maxY = -Infinity;
+      const hasPushCb = isFn(pushRectCb);
+
+      for (let i = 0; i < capacity; i += 1) {
+        const s = slots[i];
+        if (!s.active) continue;
+        const t = clamp(s.age / M.max(0.05, s.life), 0, 1);
+        const fade = t < 0.15 ? 0.55 + (t / 0.15) * 0.45 : 1 - (t - 0.15) / 0.85;
+        if (fade <= 0.04) continue;
+        const px = M.round(s.x);
+        const py = M.round(s.y);
+        if (hasPushCb) {
+          pushRectCb(px - 9, py - 9, 18, 18);
+        } else {
+          if (px - 8 < minX) minX = px - 8;
+          if (py - 8 < minY) minY = py - 8;
+          if (px + 10 > maxX) maxX = px + 10;
+          if (py + 10 > maxY) maxY = py + 10;
+        }
+
+        ctx.globalAlpha = +(fade * 0.94).toFixed(3);
+        if (s.kind === 'dust') {
+          const sz = t > 0.6 ? M.max(1, s.size - 1) : s.size;
+          ctx.fillStyle = s.colorA;
+          ctx.fillRect(px, py, sz, sz);
+          if (sz >= 2) {
+            ctx.fillStyle = s.colorB;
+            ctx.fillRect(px, py, 1, 1);
+          }
+        } else if (s.kind === 'wind') {
+          const len = t < 0.5 ? 6 : 4;
+          ctx.fillStyle = s.colorA;
+          ctx.fillRect(px - (s.dir > 0 ? len : 0), py, len, 2);
+          ctx.fillStyle = s.colorB;
+          ctx.fillRect(px - (s.dir > 0 ? 2 : 0), py, 2, 1);
+        } else if (s.kind === 'star') {
+          ctx.fillStyle = s.colorA;
+          ctx.fillRect(px - 3, py, 7, 1);
+          ctx.fillRect(px, py - 3, 1, 7);
+          ctx.fillStyle = s.colorB;
+          ctx.fillRect(px - 1, py - 1, 3, 3);
+        } else if (s.kind === 'heart') {
+          // Crisp 5x4 pixel heart!
+          ctx.fillStyle = s.colorA;
+          ctx.fillRect(px - 2, py - 2, 2, 2);
+          ctx.fillRect(px + 1, py - 2, 2, 2);
+          ctx.fillRect(px - 2, py - 1, 5, 2);
+          ctx.fillRect(px - 1, py + 1, 3, 1);
+          ctx.fillRect(px, py + 2, 1, 1);
+          ctx.fillStyle = s.colorB;
+          ctx.fillRect(px - 1, py - 2, 1, 1);
+        } else if (s.kind === 'note') {
+          // Crisp pixel musical note!
+          ctx.fillStyle = s.colorA;
+          ctx.fillRect(px, py - 4, 1, 5);
+          ctx.fillRect(px + 1, py - 4, 3, 1);
+          ctx.fillRect(px - 2, py, 3, 2);
+          ctx.fillStyle = s.colorB;
+          ctx.fillRect(px + 1, py - 3, 2, 1);
+        } else {
+          // spark cross
+          ctx.fillStyle = s.colorA;
+          ctx.fillRect(px - 2, py, 5, 1);
+          ctx.fillRect(px, py - 2, 1, 5);
+          ctx.fillStyle = s.colorB;
+          ctx.fillRect(px, py, 1, 1);
+        }
+      }
+
+      ctx.globalAlpha = prevAlpha;
+      ctx.fillStyle = prevFill;
+      if (hasPushCb) return true;
+      if (boundsOut && Number.isFinite(minX)) {
+        boundsOut.minX = minX;
+        boundsOut.minY = minY;
+        boundsOut.maxX = maxX;
+        boundsOut.maxY = maxY;
+        return true;
+      }
+      return false;
+    }
+
+    function clear() {
+      for (let i = 0; i < capacity; i += 1) {
+        slots[i].active = false;
+        slots[i].age = 0;
+      }
+      activeCount = 0;
+    }
+
+    return {
+      spawnEvent,
+      update,
+      draw,
+      clear,
+      activeCount: () => activeCount,
     };
   }
 
@@ -997,11 +1282,100 @@
       }
     }
 
-    let terrain = terrainPhysics.extractOrcaTerrain(doc, { width: vw, height: vh, dpr });
     syncCanvasSize();
-    terrain = terrainPhysics.extractOrcaTerrain(doc, { width: vw, height: vh, dpr });
+    let terrain = terrainPhysics.extractOrcaTerrain(doc, { width: vw, height: vh, dpr });
     enrichBotPortals(terrain);
     metrics.terrainRebuilds += 1;
+    const interactionFxPool = createInteractionFxPool(96);
+    const fxDrainScratch = [];
+    const fxBoundsScratch = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+    const scratchVisiblePets = [];
+    const scratchPetViewPool = [];
+    const scratchActiveHitboxIds = new Set();
+    let cachedHourOfDay = new Date().getHours();
+    let lastHourCheckMs = nowPerf();
+    let cachedCrystalBoundsTerrain = null;
+    let cachedCrystalBoundsVw = 0;
+    let cachedCrystalBoundsVh = 0;
+    let cachedCrystalBoundsObj = null;
+
+    function getVisiblePetsZeroAlloc(outArr) {
+      outArr.length = 0;
+      if (isFn(controller.getInternalPetsMap)) {
+        const pMap = controller.getInternalPetsMap();
+        const computeY = isFn(controller.computePetViewY) ? controller.computePetViewY : null;
+        let idx = 0;
+        for (const p of pMap.values()) {
+          if (!p.visible) continue;
+          let view = scratchPetViewPool[idx];
+          if (!view) {
+            view = {};
+            scratchPetViewPool[idx] = view;
+          }
+          idx += 1;
+          view.sessionId = p.sessionId;
+          view.agent = p.agent;
+          view.species = p.species;
+          view.model = p.model;
+          view.projectKey = p.projectKey;
+          view.portalKey = p.portalKey;
+          view.isResident = Boolean(p.isResident);
+          view.stage = p.stage;
+          view.stageTime = p.stageTime;
+          view.visible = p.visible;
+          view.priority = p.priority;
+          view.x = p.x;
+          view.y = computeY ? computeY(p) : p.y;
+          view.baseY = p.y;
+          view.vx = p.vx;
+          view.vy = p.vy;
+          view.facing = p.facing;
+          view.moveDir = p.moveDir;
+          view.sidewaysWalk = p.sidewaysWalk;
+          view.surfaceId = p.surfaceId;
+          view.surfaceKind = p.surfaceKind;
+          view.surfaceOrientation = p.surfaceOrientation;
+          view.inJumpArc = p.inJumpArc;
+          view.inDrop = p.inDrop;
+          view.pose = p.pose;
+          view.sym = p.sym;
+          view.blinkStage = p.blinkStage;
+          view.greenStar = p.greenStar;
+          view.celebrating = p.celebrating;
+          view.siren = p.siren;
+          view.clipProgress = p.clipProgress;
+          view.clipEdge = p.clipEdge;
+          view.retireSubphase = p.retireSubphase;
+          view.subagentCount = p.subagentCount;
+          view.orbitingStars = p.subagentCount;
+          view.affiliation = p.affiliation;
+          view.focused = p.focused;
+          view.reviewed = p.reviewed;
+          view.greeting = p.greeting;
+          view.cue = p.cue;
+          view.dragging = Boolean(p.dragging);
+          view.dragVx = p.dragVx || 0;
+          view.dragVy = p.dragVy || 0;
+          view.inTossFall = Boolean(p.inTossFall);
+          view.stackBelowId = p.stackBelowId || null;
+          view.stackAboveId = p.stackAboveId || null;
+          view.stackBaseId = p.stackBaseId || null;
+          view.stackIndex = p.stackIndex || 0;
+          view.stackWaveElapsedSec = p.stackWaveElapsedSec ?? -1;
+          view.inStackHop = Boolean(p.stackHop);
+          view.passingState = p.passingState;
+          view.animTransform = p.animTransform || null;
+          outArr.push(view);
+        }
+        if (outArr.length > 1) {
+          outArr.sort((a, b) => b.priority - a.priority);
+        }
+        return outArr;
+      }
+      const vis = controller.getVisiblePets();
+      for (let i = 0; i < vis.length; i += 1) outArr.push(vis[i]);
+      return outArr;
+    }
 
     const absorbingSessionIds = new Set();
     const controller = lifecycleMod.createEcosystemController({
@@ -1079,7 +1453,7 @@
             behaviorDirector.triggerInteraction(ev.blockerId, 'leaped_over', { species: bPet.species });
           }
         }
-        if ((ev.kind === 'polite_pass' || ev.kind === 'yield_turn') && ev.moverId && bubbleManager && isFn(bubbleManager.triggerSocialBubble)) {
+        if ((ev.kind === 'polite_pass' || ev.kind === 'yield_turn' || ev.kind === 'leap_over' || ev.kind === 'swoop_over') && ev.moverId && bubbleManager && isFn(bubbleManager.triggerSocialBubble)) {
           const mPet = controller.getPet(ev.moverId);
           if (mPet && mPet.visible) {
             bubbleManager.triggerSocialBubble(
@@ -1089,7 +1463,7 @@
                 affiliated: false,
                 peerId: ev.blockerId || '',
                 role: 'A',
-                holdSec: 1.5,
+                holdSec: 1.25,
               },
               buildBubbleWorldCtx(),
               { ctx }
@@ -1286,6 +1660,12 @@
     }
 
     function hasAnyPetOnComposer() {
+      if (isFn(controller.getInternalPetsMap)) {
+        for (const p of controller.getInternalPetsMap().values()) {
+          if (p.visible && p.surfaceId && String(p.surfaceId).includes('composer')) return true;
+        }
+        return false;
+      }
       const pets = controller.getVisiblePets();
       for (let i = 0; i < pets.length; i += 1) {
         const sid = String(pets[i]?.surfaceId || '');
@@ -1371,11 +1751,11 @@
       if (dragState && dragState.active) return false;
       if (fadingHighlight && fadingHighlight.alpha > 0.01) return false;
       if (hasAnyActiveTrail()) return false;
+      if (interactionFxPool.activeCount() > 0) return false;
       if (bubbleManager && bubbleManager.hasActiveBubbles()) return false;
-      const pets = controller.getVisiblePets();
-      if (pets.length === 0) return true;
-      for (let i = 0; i < pets.length; i += 1) {
-        const p = pets[i];
+      const iter = isFn(controller.getInternalPetsMap) ? controller.getInternalPetsMap().values() : controller.getVisiblePets();
+      for (const p of iter) {
+        if (!p.visible) continue;
         if (
           p.stage === 'working' ||
           p.stage === 'attention' ||
@@ -1388,6 +1768,7 @@
           p.dragging ||
           p.inTossFall ||
           Boolean(p.passingState) ||
+          Boolean(p.greeting) ||
           (p.stackWaveElapsedSec != null && p.stackWaveElapsedSec >= 0) ||
           M.hypot(p.vx, p.vy) > 0.5
         ) {
@@ -1406,14 +1787,16 @@
       if (dragState && dragState.active) return true;
       if (hoveredSessionId) return true;
       if (fadingHighlight && fadingHighlight.alpha > 0.01) return true;
-      const pets = controller.getVisiblePets();
-      for (let i = 0; i < pets.length; i += 1) {
-        const p = pets[i];
+      if (interactionFxPool.activeCount() > 0) return true;
+      const iter = isFn(controller.getInternalPetsMap) ? controller.getInternalPetsMap().values() : controller.getVisiblePets();
+      for (const p of iter) {
+        if (!p.visible) continue;
         if (
           p.dragging ||
           p.inTossFall ||
           p.inJumpArc ||
           Boolean(p.passingState) ||
+          Boolean(p.greeting) ||
           (p.stackWaveElapsedSec != null && p.stackWaveElapsedSec >= 0)
         ) {
           return true;
@@ -2236,9 +2619,22 @@
     }
 
     function getCrystalViewportBounds() {
+      if (
+        cachedCrystalBoundsObj &&
+        cachedCrystalBoundsTerrain === terrain &&
+        cachedCrystalBoundsVw === vw &&
+        cachedCrystalBoundsVh === vh
+      ) {
+        return cachedCrystalBoundsObj;
+      }
       const walls = Array.isArray(terrain?.walls) ? terrain.walls : [];
-      const leftWall = walls.find((w) => w.id === 'wall:left-sidebar' || w.role === 'leftSidebar') || null;
-      const rightWall = walls.find((w) => w.id === 'wall:right-sidebar' || w.role === 'rightSidebar') || null;
+      let leftWall = null;
+      let rightWall = null;
+      for (let i = 0; i < walls.length; i += 1) {
+        const w = walls[i];
+        if (!leftWall && (w.id === 'wall:left-sidebar' || w.role === 'leftSidebar')) leftWall = w;
+        if (!rightWall && (w.id === 'wall:right-sidebar' || w.role === 'rightSidebar')) rightWall = w;
+      }
       const sidebarRightX =
         leftWall && Number.isFinite(leftWall.x1)
           ? leftWall.x1
@@ -2246,12 +2642,16 @@
             ? terrain.anchors.leftBorderX
             : undefined;
       const rightPanelLeftX = rightWall && Number.isFinite(rightWall.x1) ? rightWall.x1 : undefined;
-      return {
+      cachedCrystalBoundsTerrain = terrain;
+      cachedCrystalBoundsVw = vw;
+      cachedCrystalBoundsVh = vh;
+      cachedCrystalBoundsObj = {
         width: vw,
         height: vh,
         ...(sidebarRightX !== undefined ? { sidebarRightX } : {}),
         ...(rightPanelLeftX !== undefined ? { rightPanelLeftX } : {}),
       };
+      return cachedCrystalBoundsObj;
     }
 
     function clampCrystalPointToViewportBounds(x, y, pet, coordsArg) {
@@ -2950,7 +3350,8 @@
     function syncHitboxes(pets, force) {
       if (!force && clockMs - lastHitboxSyncMs < HITBOX_SYNC_MS) return;
       lastHitboxSyncMs = clockMs;
-      const activeIds = new Set();
+      const activeIds = scratchActiveHitboxIds;
+      activeIds.clear();
 
       for (let i = 0; i < pets.length; i += 1) {
         const pet = pets[i];
@@ -3127,7 +3528,7 @@
           bx = M.round(coords.drawX - 52);
           by = M.round(coords.drawY - 28);
         }
-        if (M.abs(bx - rec.lastX) > 1 || M.abs(by - rec.lastY) > 1) {
+        if (force || M.abs(bx - rec.lastX) >= 6 || M.abs(by - rec.lastY) >= 6) {
           rec.lastX = bx;
           rec.lastY = by;
           rec.btn.style.transform = `translate3d(${bx}px, ${by}px, 0)`;
@@ -3145,22 +3546,42 @@
       }
     }
 
-    // --- Physics & Trail Step ---
+    // --- Physics & Trail Step (Zero-GC hot loop!) ---
     function stepSimulationInternal(dtSec, extraCtx) {
       metrics.physicsSteps += 1;
-      controller.step(dtSec, { pointerPos, ...(extraCtx || {}) });
+      if (isFn(controller.stepFast)) {
+        controller.stepFast(dtSec, { pointerPos, ...(extraCtx || {}) });
+      } else {
+        controller.step(dtSec, { pointerPos, ...(extraCtx || {}) });
+      }
       if (liveBridge && !syntheticMode) {
         liveBridge.tickReview(dtSec * 1000);
       }
 
-      const snap = controller.getSnapshot();
       const light = isLightTheme(opts.theme);
       const themeKey = light ? 'light' : 'dark';
-      const nowSec = snap.simTimeSec;
-      latestSimTimeSec = nowSec;
+      // Drain FSM interaction micro-particle events into our pooled zero-GC particle engine
+      if (isFn(controller.drainInteractionEffects)) {
+        fxDrainScratch.length = 0;
+        controller.drainInteractionEffects(fxDrainScratch);
+        for (let fi = 0; fi < fxDrainScratch.length; fi += 1) {
+          interactionFxPool.spawnEvent(fxDrainScratch[fi], light);
+        }
+      }
+      interactionFxPool.update(dtSec);
 
-      for (let i = 0; i < snap.visiblePets.length; i += 1) {
-        const pet = snap.visiblePets[i];
+      const visiblePets = getVisiblePetsZeroAlloc(scratchVisiblePets);
+      const nowSec = isFn(controller.getSimTimeSec) ? controller.getSimTimeSec() : latestSimTimeSec + dtSec;
+      latestSimTimeSec = nowSec;
+      const perfNow = nowPerf();
+      if (perfNow - lastHourCheckMs >= 60000) {
+        cachedHourOfDay = new Date().getHours();
+        lastHourCheckMs = perfNow;
+      }
+      const effHour = typeof extraCtx?.hourOfDay === 'number' ? extraCtx.hourOfDay : cachedHourOfDay;
+
+      for (let i = 0; i < visiblePets.length; i += 1) {
+        const pet = visiblePets[i];
         const meta = petMeta.get(pet.sessionId) || {};
 
         // Stage 3 + R7 P2-4: Drive full-coverage behavior & emotion choreography director (preserving work duration on completion!)
@@ -3181,8 +3602,8 @@
 
           let nearLedgeEdge = false;
           if (pet.surfaceKind === 'floor' && pet.surfaceId) {
-            const fl = terrain.floors.find((f) => f.id === pet.surfaceId);
-            if (fl && fl.role !== 'statusBar' && (pet.x - fl.x1 <= 26 || fl.x2 - pet.x <= 26)) {
+            const fl = terrain.surfaceById?.get(pet.surfaceId) || null;
+            if (fl && fl.kind === 'floor' && fl.role !== 'statusBar' && (pet.x - fl.x1 <= 26 || fl.x2 - pet.x <= 26)) {
               nearLedgeEdge = true;
             }
           }
@@ -3209,7 +3630,7 @@
           const worldCtx = {
             nearLedgeEdge,
             surfaceKind: pet.surfaceKind,
-            hourOfDay: typeof extraCtx?.hourOfDay === 'number' ? extraCtx.hourOfDay : new Date().getHours(),
+            hourOfDay: effHour,
             encounter: pet.greeting?.peerId
               ? {
                   affiliated: Boolean(pet.greeting.affiliated),
@@ -3222,8 +3643,9 @@
                 }
               : null,
           };
+          pet.isMoving = speed > 8 || pet.inJumpArc;
           const dirRes = behaviorDirector.resolveBehavior(
-            { ...pet, isMoving: speed > 8 || pet.inJumpArc },
+            pet,
             actPayload,
             worldCtx,
             dtSec
@@ -3307,10 +3729,10 @@
       }
 
       // Stage 4: Step Pixel Comic Speech-Bubble Engine (0 DOM reads, cached tooltip rect!)
-      if (bubbleManager && snap.visiblePets.length > 0) {
-        const bubblePets = new Array(snap.visiblePets.length);
-        for (let i = 0; i < snap.visiblePets.length; i += 1) {
-          bubblePets[i] = buildBubblePetPayload(snap.visiblePets[i]);
+      if (bubbleManager && visiblePets.length > 0) {
+        const bubblePets = new Array(visiblePets.length);
+        for (let i = 0; i < visiblePets.length; i += 1) {
+          bubblePets[i] = buildBubblePetPayload(visiblePets[i]);
         }
         bubbleManager.step(bubblePets, buildBubbleWorldCtx(), dtSec);
       }
@@ -3429,6 +3851,42 @@
       if (rw > 0 && rh > 0) list.push({ x: x0, y: y0, w: rw, h: rh });
     }
 
+    // Coalesce overlapping / touching dirty rects so clearRect never double-clears pixels or inflates area ratio!
+    function mergeDirtyRects(rects) {
+      if (!rects || rects.length <= 1) return rects || [];
+      const merged = [];
+      for (let i = 0; i < rects.length; i += 1) {
+        let cur = rects[i];
+        let didMerge = true;
+        while (didMerge) {
+          didMerge = false;
+          for (let j = merged.length - 1; j >= 0; j -= 1) {
+            const m = merged[j];
+            const ax2 = cur.x + cur.w;
+            const ay2 = cur.y + cur.h;
+            const bx2 = m.x + m.w;
+            const by2 = m.y + m.h;
+            // Overlap or within 6px margin
+            if (cur.x <= bx2 + 6 && ax2 + 6 >= m.x && cur.y <= by2 + 6 && ay2 + 6 >= m.y) {
+              const ux = M.min(cur.x, m.x);
+              const uy = M.min(cur.y, m.y);
+              const uw = M.max(ax2, bx2) - ux;
+              const uh = M.max(ay2, by2) - uy;
+              const unionArea = uw * uh;
+              const sumArea = cur.w * cur.h + m.w * m.h;
+              if (unionArea <= sumArea + 4096) {
+                cur = { x: ux, y: uy, w: uw, h: uh };
+                merged.splice(j, 1);
+                didMerge = true;
+              }
+            }
+          }
+        }
+        merged.push(cur);
+      }
+      return merged;
+    }
+
     function computeDirtyAreaApprox(rects) {
       let sum = 0;
       for (let i = 0; i < rects.length; i += 1) {
@@ -3478,7 +3936,7 @@
       const dragSig = dragState?.active
         ? `${dragState.sessionId}:${dragState.hoverPreview?.kind || ''}:${dragState.hoverPreview?.x || 0},${dragState.hoverPreview?.y || 0}`
         : '';
-      let key = `${opts.theme}|${opts.renderMode}|${vw}x${vh}@${dpr.toFixed(2)}|${hoveredSessionId || ''}|${lastHoverBeamMeta.sidebarBeamOriginPetId || ''}:${lastHoverBeamMeta.twoHopBotChain ? 1 : 0}|${hlFadeQ}|${dragSig}|${hasAnyActiveTrail() ? latestSimTimeSec.toFixed(3) : '0'}|${bubbleSig}`;
+      let key = `${opts.theme}|${opts.renderMode}|${vw}x${vh}@${dpr.toFixed(2)}|${hoveredSessionId || ''}|${lastHoverBeamMeta.sidebarBeamOriginPetId || ''}:${lastHoverBeamMeta.twoHopBotChain ? 1 : 0}|${hlFadeQ}|${dragSig}|${hasAnyActiveTrail() || interactionFxPool.activeCount() > 0 ? latestSimTimeSec.toFixed(3) : '0'}|${bubbleSig}`;
       scratchEffBehaviors.clear();
       for (let i = 0; i < pets.length; i += 1) {
         const p = pets[i];
@@ -3494,7 +3952,12 @@
         const sp = crystalSprings.get(p.sessionId);
         const cxq = sp ? sp.x.toFixed(1) : '0';
         const cyq = sp ? sp.y.toFixed(1) : '0';
-        key += `;${p.sessionId}:${p.x.toFixed(1)},${p.y.toFixed(1)},${cxq},${cyq},${bPose},${bSym},${p.facing},${p.surfaceKind || ''},${p.surfaceOrientation},${p.stage},${p.clipProgress.toFixed(2)},${p.greenStar ? 1 : 0},${p.subagentCount},${resCnt},${p.stackIndex || 0},${p.inStackHop ? 1 : 0},${p.dragging ? 1 : 0},${p.inTossFall ? 1 : 0},${p.passingState?.mode || ''},${p.greeting?.choreography || ''},${petTick}`;
+        const at = p.animTransform;
+        const atSig =
+          at && (at.scaleX !== 1 || at.scaleY !== 1 || at.rotateRad !== 0 || at.offsetX !== 0 || at.offsetY !== 0)
+            ? `${at.scaleX},${at.scaleY},${at.rotateRad},${at.offsetX},${at.offsetY}`
+            : '';
+        key += `;${p.sessionId}:${p.x.toFixed(1)},${p.y.toFixed(1)},${cxq},${cyq},${bPose},${bSym},${p.facing},${p.surfaceKind || ''},${p.surfaceOrientation},${p.stage},${p.clipProgress.toFixed(2)},${p.greenStar ? 1 : 0},${p.subagentCount},${resCnt},${p.stackIndex || 0},${p.inStackHop ? 1 : 0},${p.dragging ? 1 : 0},${p.inTossFall ? 1 : 0},${p.passingState?.mode || ''},${p.greeting?.choreography || ''},${atSig},${petTick}`;
       }
       return key;
     }
@@ -3503,11 +3966,10 @@
       if (disposed || !ctx) return;
       const perfNow = nowPerf();
       updateHoverFadeState(perfNow);
-      const snap = controller.getSnapshot();
-      const pets = snap.visiblePets;
+      const pets = getVisiblePetsZeroAlloc(scratchVisiblePets);
       const animTick = M.floor((timeMs / 1000) * ANIM_TICK_HZ);
 
-      if (pets.length === 0 && !hasAnyActiveTrail() && !fadingHighlight && !(bubbleManager && bubbleManager.hasActiveBubbles())) {
+      if (pets.length === 0 && !hasAnyActiveTrail() && interactionFxPool.activeCount() === 0 && !fadingHighlight && !(bubbleManager && bubbleManager.hasActiveBubbles())) {
         if (lastSceneKey !== 'EMPTY') {
           ctx.setTransform(1, 0, 0, 1, 0, 0);
           ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -3926,7 +4388,7 @@
         const projectedShadowY = drawDynamicContactShadow(ctx, pet, drawX, drawY, terrain, light);
         if (projectedShadowY !== null) {
           metrics.contactShadowDraws += 1;
-          if (projectedShadowY > drawY + 48) {
+          if (projectedShadowY > drawY + 10) {
             pushDirtyRect(nextDirtyRects, drawX - 30, projectedShadowY - 8, 60, 18);
           }
         }
@@ -4060,7 +4522,7 @@
           if (noShadow) drawOpts.noShadow = true;
           if (pet.species === 'pi') drawOpts.airborne = piAirborne;
           drawVerbatimSpriteToTile(tile.ctx, pet.species, effectivePose, quantizedTick, drawOpts, opts.renderMode, rigs);
-          spriteCache.set(tileKey, tile.canvas);
+          spriteCache.set(tileKey, tile);
           cachedTile = tile.canvas;
         }
 
@@ -4080,20 +4542,34 @@
               if (g.y > maxGy) maxGy = g.y;
             });
             if (Number.isFinite(minGx)) {
-              pushDirtyRect(nextDirtyRects, minGx - 10, minGy - 10, maxGx - minGx + 20, maxGy - minGy + 20);
+              if (maxGx - minGx > 140 || maxGy - minGy > 140) {
+                pool.forEachActive((g) => {
+                  pushDirtyRect(nextDirtyRects, g.x - 6, g.y - 6, 12, 12);
+                });
+              } else {
+                pushDirtyRect(nextDirtyRects, minGx - 6, minGy - 6, maxGx - minGx + 12, maxGy - minGy + 12);
+              }
             }
           }
         }
 
         // Draw verbatim pixel sprite anchored uniformly at true feet baseline (TILE_ANCHOR_Y=50 -> 0.0px sink & 0.0px pop for Pi!)
+        // Apply multi-phase interaction kinematics (feet-anchored scaleX/scaleY squash-stretch + body-center rotateRad tilt/flip + offsetX/offsetY!)
         const anchorY = TILE_ANCHOR_Y;
         const drawW = M.round(TILE_W * SPRITE_SCALE);
         const drawH = M.round(TILE_H * SPRITE_SCALE);
         const offX = -M.round(TILE_ANCHOR_X * SPRITE_SCALE);
         const offY = -M.round(anchorY * SPRITE_SCALE);
+        const at = pet.animTransform;
+        const atOffX = at ? Number(at.offsetX) || 0 : 0;
+        const atOffY = at ? Number(at.offsetY) || 0 : 0;
+        const atScaleX = at && Number.isFinite(at.scaleX) && at.scaleX > 0.2 ? at.scaleX : 1;
+        const atScaleY = at && Number.isFinite(at.scaleY) && at.scaleY > 0.2 ? at.scaleY : 1;
+        const atRot = at && Number.isFinite(at.rotateRad) ? at.rotateRad : 0;
+        const hasAnimTransform = atOffX !== 0 || atOffY !== 0 || atScaleX !== 1 || atScaleY !== 1 || atRot !== 0;
 
         safeTry(() => ctx.save?.());
-        if (isFn(ctx.translate)) ctx.translate(M.round(drawX + mmX), M.round(drawY + mmY));
+        if (isFn(ctx.translate)) ctx.translate(M.round(drawX + mmX + atOffX), M.round(drawY + mmY + atOffY));
         if (rot !== 0 && isFn(ctx.rotate)) ctx.rotate(rot);
         if (isWall && isFn(ctx.beginPath) && isFn(ctx.rect) && isFn(ctx.clip)) {
           // Keep wall-perched props (e.g. write notepad below paw baseline) strictly on the workspace side (0px sidebar spill!)
@@ -4101,16 +4577,65 @@
           ctx.rect(-96, -110, 192, 110);
           ctx.clip();
         }
+        // Pivot interaction tilt/360-flip cleanly around body center (0, -24), then squash/stretch cleanly from feet (0, 0)!
+        if (atRot !== 0 && isFn(ctx.translate) && isFn(ctx.rotate)) {
+          ctx.translate(0, -24);
+          ctx.rotate(atRot);
+          ctx.translate(0, 24);
+        }
+        if ((atScaleX !== 1 || atScaleY !== 1) && isFn(ctx.scale)) {
+          ctx.scale(atScaleX, atScaleY);
+        }
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(cachedTile, 0, 0, TILE_W, TILE_H, offX, offY, drawW, drawH);
         safeTry(() => ctx.restore?.());
 
-        // Track sprite + shadow + halo + stars dirty bounds (covers ±90° rotated wall-left/wall-right sprites, pendulum drag swings, toss trajectories & passing arcs!)
-        if (pet.dragging || pet.inTossFall || pet.inJumpArc || pet.inDrop || pet.passingState) {
-          pushDirtyRect(nextDirtyRects, drawX - 104, drawY - 116, 208, 184);
-          pushDirtyRect(nextDirtyRects, drawX - 38, drawY - 8, 76, M.max(24, (terrain.statusBarY || vh) - drawY + 22));
+        // Tight dirty bounds around actual visual sprite + transform/rotation/shadow footprint (merged cleanly before clear!)
+        const txCenter = drawX + mmX + atOffX;
+        const tyBase = drawY + mmY + atOffY;
+        if (isWall) {
+          pushDirtyRect(nextDirtyRects, txCenter - 96, tyBase - 68, 192, 136);
+        } else if (hasAnimTransform && (M.abs(atRot) > 0.35 || atScaleX > 1.2 || atScaleY > 1.2 || M.abs(rot) > 0.15)) {
+          // Exact 4-corner transformed AABB matching translate(txCenter,tyBase)->rotate(rot)->translate(0,-24)->rotate(atRot)->translate(0,24)->scale(atScaleX,atScaleY)
+          const cosA = atRot !== 0 ? M.cos(atRot) : 1;
+          const sinA = atRot !== 0 ? M.sin(atRot) : 0;
+          const cosR = rot !== 0 ? M.cos(rot) : 1;
+          const sinR = rot !== 0 ? M.sin(rot) : 0;
+          const sx0 = offX * atScaleX;
+          const sx1 = (offX + drawW) * atScaleX;
+          const py0 = offY * atScaleY + 24;
+          const py1 = (offY + drawH) * atScaleY + 24;
+          let minWx = Infinity;
+          let maxWx = -Infinity;
+          let minWy = Infinity;
+          let maxWy = -Infinity;
+          for (let ci = 0; ci < 4; ci += 1) {
+            const sx = (ci & 1) ? sx1 : sx0;
+            const py = (ci & 2) ? py1 : py0;
+            const rx1 = sx * cosA - py * sinA;
+            const ry1 = sx * sinA + py * cosA - 24;
+            const wx = txCenter + (rx1 * cosR - ry1 * sinR);
+            const wy = tyBase + (rx1 * sinR + ry1 * cosR);
+            if (wx < minWx) minWx = wx;
+            if (wx > maxWx) maxWx = wx;
+            if (wy < minWy) minWy = wy;
+            if (wy > maxWy) maxWy = wy;
+          }
+          pushDirtyRect(nextDirtyRects, minWx - 6, minWy - 6, maxWx - minWx + 12, maxWy - minWy + 12);
+          if (projectedShadowY !== null) {
+            pushDirtyRect(nextDirtyRects, drawX - 30, projectedShadowY - 8, 60, 18);
+          }
+        } else if (pet.dragging || pet.inTossFall || pet.inJumpArc || pet.inDrop || pet.passingState || hasAnimTransform) {
+          pushDirtyRect(nextDirtyRects, txCenter - 78, tyBase - 102, 156, 126);
+          if (projectedShadowY !== null) {
+            pushDirtyRect(nextDirtyRects, drawX - 30, projectedShadowY - 8, 60, 18);
+          }
         } else {
-          pushDirtyRect(nextDirtyRects, drawX - 94, drawY - 108, 188, 168);
+          pushDirtyRect(nextDirtyRects, txCenter - 62, tyBase - 90, 124, 108);
+        }
+        if (hasAffiliation && pet.stage !== 'retiring' && (M.abs(atOffX) > 4 || M.abs(atOffY) > 8 || M.abs(atRot) > 0.35)) {
+          // Foot-anchored affiliation halo stays at (drawX+mmX, drawY+mmY) even when animTransform displaces or flips the sprite
+          pushDirtyRect(nextDirtyRects, drawX + mmX - 28, drawY + mmY - 12, 56, 24);
         }
         if (useClip && portal) {
           const glintY = pet.stage === 'spawning' && portal.edge !== 'top' ? drawY - 14 : portal.y;
@@ -4223,6 +4748,13 @@
       }
       drawDropIndicatorNow();
 
+      // Layer 3b: Pooled Pixel-Art Interaction Micro-Particles (dust puffs, wind streaks, star bursts, hearts, musical notes, sparks)
+      if (interactionFxPool.activeCount() > 0) {
+        interactionFxPool.draw(ctx, fxBoundsScratch, (fx, fy, fw, fh) => {
+          pushDirtyRect(nextDirtyRects, fx, fy, fw, fh);
+        });
+      }
+
       // Layer 4: Pixel Comic Speech Bubbles (Canvas2D, rendered AFTER mascots, crystals & affiliation tethers!)
       if (bubbleManager && bubbleManager.hasActiveBubbles()) {
         const drawnBubbles = Number(bubbleManager.render(ctx, opts.theme)) || 0;
@@ -4237,12 +4769,12 @@
             const by = (Number(br.y) || 0) + (Number(b.floatY) || 0);
             const bw = Number(br.width) || 160;
             const bh = Number(br.height) || 34;
-            pushDirtyRect(nextDirtyRects, bx - 24, by - 24, bw + 48, bh + 48);
+            pushDirtyRect(nextDirtyRects, bx - 20, by - 20, bw + 40, bh + 40);
           }
         }
       }
 
-      prevDirtyRects = nextDirtyRects;
+      prevDirtyRects = mergeDirtyRects(nextDirtyRects);
 
       // Update hitboxes (<= 15Hz throttled) & active hover card position (0 layout thrash!)
       if (!renderOpts || !renderOpts.skipHitboxes) {
@@ -4353,14 +4885,18 @@
       }
     }
 
-    // R7 P2-2: Single passive capture scroll listener on document handles dynamic mount/remount of sidebars & tab strips (0 sync layout reads!)
+    // R7 P2-2 + Divider Ledges: Single passive capture scroll listener handles sidebars, tab strips, chat & right-panel scrollers (0 sync layout reads!)
     const DYNAMIC_SCROLLER_SEL =
-      '[data-worktree-sidebar], [data-bot-sidebar-list], [data-tab-strip-scroller], [data-sidebar-content-viewport]';
+      '[data-worktree-sidebar], [data-bot-sidebar-list], [data-tab-strip-scroller], [data-sidebar-content-viewport], [data-native-chat-scroll], [data-right-sidebar-panel], [data-right-sidebar-panel-card]';
     const matchesDynamicScroller = (el) => {
       if (!el) return false;
-      if (isFn(el.matches)) return Boolean(safeTry(() => el.matches(DYNAMIC_SCROLLER_SEL)));
+      if (isFn(el.matches) && safeTry(() => el.matches(DYNAMIC_SCROLLER_SEL))) return true;
       if (isFn(el.matchesSingle)) {
-        return DYNAMIC_SCROLLER_SEL.split(',').some((s) => Boolean(safeTry(() => el.matchesSingle(s.trim()))));
+        if (DYNAMIC_SCROLLER_SEL.split(',').some((s) => Boolean(safeTry(() => el.matchesSingle(s.trim()))))) return true;
+      }
+      // Any non-document element firing a `scroll` event is already scrolling (strictly 0 sync layout reads!)
+      if (el !== doc && el !== doc?.documentElement && el !== doc?.body) {
+        return true;
       }
       return false;
     };
@@ -4554,6 +5090,7 @@
         controller.removeSession(id, { immediate: true });
       }
       trailPools.clear();
+      interactionFxPool.clear();
       crystalSprings.clear();
       petMeta.clear();
       behaviorBySession.clear();
@@ -5054,6 +5591,7 @@
         controller.removeSession(id, { immediate: true });
       }
       trailPools.clear();
+      interactionFxPool.clear();
       crystalSprings.clear();
       petMeta.clear();
       behaviorBySession.clear();
@@ -5242,6 +5780,7 @@
       safeTry(() => bubbleManager?.reset?.());
       safeTry(() => controller.dispose());
       trailPools.clear();
+      interactionFxPool.clear();
       crystalSprings.clear();
       petMeta.clear();
       behaviorBySession.clear();
@@ -5259,6 +5798,7 @@
       hoverHighlightAlpha = 0;
       for (const id of [...hitboxes.keys()]) removeHitbox(id);
       spriteCache.clear();
+      safeTry(() => insignia?.clearCrystalBitmapCache?.());
       safeTry(() => canvas.remove());
       safeTry(() => hitLayer.remove());
       safeTry(() => tooltipEl.remove());

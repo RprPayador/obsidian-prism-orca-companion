@@ -255,30 +255,47 @@
     return null;
   }
 
-  // LRU 60x54 Offscreen Bitmap Cache (max 128 entries)
+  // LRU 60x54 Offscreen Bitmap Cache with evicted canvas pooling (zero steady-state canvas allocations!)
   function createSpriteBitmapCache(doc, limit = BITMAP_CACHE_LIMIT) {
     const map = new Map();
+    const freeTiles = [];
+    const MAX_FREE = 16;
     return {
       get(key) {
         if (!map.has(key)) return null;
-        const val = map.get(key);
+        const entry = map.get(key);
         map.delete(key);
-        map.set(key, val);
-        return val;
+        map.set(key, entry);
+        return entry.canvas;
       },
-      set(key, canvas) {
+      set(key, canvasOrTile, ctxOpt) {
         if (map.has(key)) map.delete(key);
-        map.set(key, canvas);
+        const entry =
+          canvasOrTile && canvasOrTile.canvas
+            ? canvasOrTile
+            : { canvas: canvasOrTile, ctx: ctxOpt || null };
+        map.set(key, entry);
         if (map.size > limit) {
           const oldest = map.keys().next().value;
+          const evicted = map.get(oldest);
           map.delete(oldest);
+          if (evicted && evicted.canvas && evicted.ctx && freeTiles.length < MAX_FREE) {
+            freeTiles.push(evicted);
+          }
         }
       },
       clear() {
         map.clear();
+        freeTiles.length = 0;
       },
       size: () => map.size,
       createTile() {
+        if (freeTiles.length > 0) {
+          const reused = freeTiles.pop();
+          reused.ctx.clearRect(0, 0, TILE_W, TILE_H);
+          reused.ctx.imageSmoothingEnabled = false;
+          return reused;
+        }
         const c = doc.createElement('canvas');
         c.width = TILE_W;
         c.height = TILE_H;
@@ -826,7 +843,7 @@
           if (idleState.breath) drawOpts.breath = true;
           if (sym) drawOpts.sym = sym;
           drawActorToTileCtx(tile.ctx, kind, activePose, effTick, drawOpts, opts.renderMode, rigs);
-          bitmapCache.set(frameKey, tile.canvas);
+          bitmapCache.set(frameKey, tile);
           cachedTile = tile.canvas;
         }
 
