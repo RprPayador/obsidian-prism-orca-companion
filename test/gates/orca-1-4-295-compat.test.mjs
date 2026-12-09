@@ -12,9 +12,10 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { runHtmlStringProbe } from '../../scripts/probe-orca-compat.mjs';
 
@@ -123,13 +124,38 @@ function findBrowserBinary() {
   return null;
 }
 
-async function removeDirWithRetry(dirPath, maxAttempts = 10, delayMs = 150) {
+async function getFreeTcpPort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.unref();
+    srv.on('error', reject);
+    srv.listen(0, '127.0.0.1', () => {
+      const addr = srv.address();
+      const port = typeof addr === 'object' && addr ? addr.port : 0;
+      srv.close((err) => (err ? reject(err) : resolve(port)));
+    });
+  });
+}
+
+function killTreeWin32(pid, timeoutMs = 20000) {
+  if (process.platform !== 'win32' || !Number.isInteger(pid) || pid <= 0) {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    execFile('taskkill.exe', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, timeout: timeoutMs }, () => resolve());
+  });
+}
+
+async function removeDirWithRetry(dirPath, maxAttempts = 40, delayMs = 150, pid = 0) {
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     try {
       if (!fs.existsSync(dirPath)) return true;
       fs.rmSync(dirPath, { recursive: true, force: true });
       if (!fs.existsSync(dirPath)) return true;
     } catch {}
+    if ((attempt === 4 || attempt === 15) && pid > 0) {
+      await killTreeWin32(pid, 20000);
+    }
     await sleep(delayMs);
   }
   return !fs.existsSync(dirPath);
@@ -629,7 +655,7 @@ test('Gate 21.3: Real Blink CSS engine verifies v1.4.295 pane-matched tab strip,
   const httpPort = server.address().port;
 
   const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'orca-295-gate-'));
-  const cdpPort = 9600 + Math.floor(Math.random() * 300);
+  const cdpPort = await getFreeTcpPort();
   const proc = spawn(browser, [
     '--headless=new',
     `--remote-debugging-port=${cdpPort}`,
@@ -644,9 +670,11 @@ test('Gate 21.3: Real Blink CSS engine verifies v1.4.295 pane-matched tab strip,
   let cdp = null;
   try {
     let wsUrl = null;
-    for (let i = 0; i < 40; i += 1) {
+    for (let i = 0; i < 60; i += 1) {
       try {
-        const res = await fetch(`http://127.0.0.1:${cdpPort}/json/list`);
+        const res = await fetch(`http://127.0.0.1:${cdpPort}/json/list`, {
+          signal: AbortSignal.timeout(1500),
+        });
         const list = await res.json();
         const page = list.find((item) => item.type === 'page' && item.webSocketDebuggerUrl);
         if (page) { wsUrl = page.webSocketDebuggerUrl; break; }
@@ -658,7 +686,19 @@ test('Gate 21.3: Real Blink CSS engine verifies v1.4.295 pane-matched tab strip,
     cdp = await orcaCdp.CdpSession.connect(wsUrl);
     await cdp.send('Page.enable');
     await cdp.send('Page.navigate', { url: `http://127.0.0.1:${httpPort}/` });
-    await sleep(250);
+    let domReady = false;
+    for (let i = 0; i < 40; i += 1) {
+      const readyRes = await cdp.send('Runtime.evaluate', {
+        returnByValue: true,
+        expression: `document.readyState === 'complete' && Boolean(document.getElementById('strip-chat') && document.getElementById('probe-card-token') && document.getElementById('sec-danger'))`,
+      }).catch(() => null);
+      if (readyRes && !readyRes.exceptionDetails && readyRes.result?.value === true) {
+        domReady = true;
+        break;
+      }
+      await sleep(100);
+    }
+    assert.equal(domReady, true, 'Gate 21.3 DOM harness failed to load in time');
 
     const matrix = [
       { theme: 'obsidian-dark', hostDark: true },
@@ -715,7 +755,13 @@ test('Gate 21.3: Real Blink CSS engine verifies v1.4.295 pane-matched tab strip,
           };
         })()`,
       });
+      assert.equal(
+        evalRes.exceptionDetails,
+        undefined,
+        `[${tag}] Runtime.evaluate threw: ${evalRes.exceptionDetails?.exception?.description || evalRes.exceptionDetails?.text || 'unknown error'}`
+      );
       const r = evalRes.result.value;
+      assert.ok(r && typeof r === 'object', `[${tag}] Runtime.evaluate must return a computed-style snapshot object`);
       const tv = themeVarsById[theme];
       const baseBg = parseCssColor(tv['--op-base-bg']);
 
@@ -785,15 +831,19 @@ test('Gate 21.3: Real Blink CSS engine verifies v1.4.295 pane-matched tab strip,
     }
   } finally {
     try { cdp?.close(); } catch {}
-    const exited = new Promise((resolve) => {
-      if (proc.exitCode !== null || proc.killed) { resolve(); return; }
-      proc.once('exit', resolve);
-      setTimeout(resolve, 1500);
-    });
-    try { proc.kill(); } catch {}
+    if (process.platform === 'win32' && proc.pid) {
+      await killTreeWin32(proc.pid, 20000);
+    } else {
+      const exited = new Promise((resolve) => {
+        if (proc.exitCode !== null || proc.killed) { resolve(); return; }
+        proc.once('exit', resolve);
+        setTimeout(resolve, 1500);
+      });
+      try { proc.kill('SIGKILL'); } catch {}
+      await exited;
+    }
     try { server.close(); } catch {}
-    await exited;
-    await removeDirWithRetry(profileDir, 10, 150);
+    await removeDirWithRetry(profileDir, 40, 150, proc.pid || 0);
   }
 });
 

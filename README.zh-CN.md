@@ -7,7 +7,7 @@
 <p>
   <a href="package.json"><img src="https://img.shields.io/badge/版本-v1.1.1-7c6cf6?style=flat-square" alt="版本 v1.1.1" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/协议-GPL--3.0--or--later-3b82f6?style=flat-square" alt="开源协议 GPL-3.0-or-later" /></a>
-  <img src="https://img.shields.io/badge/Orca_Desktop-v1.4.287_%E2%80%93_v1.4.297-10b981?style=flat-square" alt="兼容 Orca Desktop v1.4.287 至 v1.4.297" />
+  <img src="https://img.shields.io/badge/Orca_Desktop-v1.4.287_%E2%80%93_v1.4.299-10b981?style=flat-square" alt="兼容 Orca Desktop v1.4.287 至 v1.4.299" />
   <img src="https://img.shields.io/badge/平台-Windows_10_%2F_11-0ea5e9?style=flat-square" alt="支持 Windows 10 和 11" />
   <img src="https://img.shields.io/badge/架构-零改宿主_%C2%B7_零开机自启-f59e0b?style=flat-square" alt="零改宿主与零开机自启" />
 </p>
@@ -37,7 +37,7 @@
 ## 核心亮点
 
 - **原生高清 WebGL2 流动代码场与地平线棱镜极光** — 由独立 `OffscreenCanvas` Worker（`src/runtime/ripple-worker.js`，支持自动回退主线程）渲染流动字符波场与柔和折射极光，**零 `backdrop-filter` 显卡性能税**。
-- **4 套光学主题 + 跟随系统（Auto）** — 内置 `obsidian-dark`、`crystal-light`、`warm-dark`、`alabaster-light` 与 `auto`，兼顾深浅双色高对比度可读性，完整适配 Orca `v1.4.287 – v1.4.294`（含圆角胶囊标签页、自动隐藏侧栏与多仓视图）。
+- **4 套光学主题 + 跟随系统（Auto）** — 内置 `obsidian-dark`、`crystal-light`、`warm-dark`、`alabaster-light` 与 `auto`，兼顾深浅双色高对比度可读性，完整适配 Orca `v1.4.287 – v1.4.299`（含圆角胶囊标签页、自动隐藏侧栏、浮动工作区与多仓视图）。
 - **自适应零浪费性能调度** — 提供 `balanced` / `eco` / `quality` 三档性能模式，支持滚轮滚动瞬时冻结、打字输入法让步、窗口失焦或最小化自动 **0 FPS** 休眠及隐藏释放显存。
 - **五物种像素桌宠自治生态舞台** — 与 Orca 活跃 AI 会话实时联动，内置 **12 大主流模型家族微晶徽记**、微晶落沙尾迹、隐私脱敏漫画气泡、四层拖拽抛投叠叠乐、零瞬移错身通行、10 种同伴社交互动与双分支三线悬浮牵引。
 - **原生控制体验与零自启随行架构** — 直接融入 Orca **设置 → 外观** 与底部状态栏（`△ 棱镜`），仅经由纯 Node.js `.lnk` 快捷方式启动器（`conhost.exe --headless`）随 Orca 自动启停，卸载按字节精确回滚。
@@ -179,7 +179,7 @@
 
 - **操作系统**：Windows 10 / 11
 - **Node.js**：`>= 20.0.0`（**零**第三方运行时与开发依赖）
-- **宿主应用**：Orca Desktop（`v1.4.287 – v1.4.297`）
+- **宿主应用**：Orca Desktop（`v1.4.287 – v1.4.299`）
 
 ### 30 秒快速上手
 
@@ -239,7 +239,7 @@ npm run uninstall:companion
 
 ## 自动化验证与目录结构
 
-运行完整自动化测试套件（基于 Node 内置 `node:test`，共 **148 项测试**，覆盖安全隔离边界、上游资产 SHA-256 一致性、完全可逆性、性能健康度、荷塘水波独立线程 WebGL2 渲染、滚轮与打字零停帧流畅度、通透聊天正文质感、浅色主题跨宿主适配、地形与零瞬移通行物理、四层叠叠乐、气泡脱敏、原生控制中心、零自启启停、三线 Worker 牵引与 Orca `v1.4.287–v1.4.297` 兼容）：
+运行完整自动化测试套件（基于 Node 内置 `node:test`，共 **154 项测试**，覆盖安全隔离边界、上游资产 SHA-256 一致性、完全可逆性、性能健康度、荷塘水波独立线程 WebGL2 渲染、滚轮与打字零停帧流畅度、通透聊天正文质感、浅色主题跨宿主适配、地形与零瞬移通行物理、四层叠叠乐、气泡脱敏、原生控制中心、零自启启停、三线 Worker 牵引与 Orca `v1.4.287–v1.4.299` 兼容）：
 
 ```bash
 npm run test:gates
@@ -260,7 +260,7 @@ src/runtime/    WebGL2 流动代码宿主、通透玻璃样式、模型微晶、
 src/utils/      拒绝符号链接的安全原子文件读写工具
 vendor/         上游 WebGL2 流动代码引擎与高保真 32px 像素桌宠骨骼资源
 scripts/        离线桌宠检视台构建脚本、兼容性探测与视觉验证工具
-test/gates/     完整的 148 项自动化验证测试套件
+test/gates/     完整的 154 项自动化验证测试套件
 docs/media/     动态演示 GIF、五物种像素桌宠动图与深浅主题 / 原生 UI 实机截图
 ```
 

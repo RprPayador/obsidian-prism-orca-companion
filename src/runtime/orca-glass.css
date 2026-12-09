@@ -1,5 +1,5 @@
-/* Obsidian Prism Route B-CDP — Zero-Veil Obsidian/Crystal Glass Surface System for Orca Desktop v1.4.287-v1.4.295
- * Calibrated directly against installed Orca v1.4.287, v1.4.294 and v1.4.295 renderer CSS/JSX (shell-card, pane-matched rounded pill tabs, auto-hide app rail, split terminal status pills, media viewer scrim, Settings card).
+/* Obsidian Prism Route B-CDP — Zero-Veil Obsidian/Crystal Glass Surface System for Orca Desktop v1.4.287-v1.4.299
+ * Calibrated directly against Orca v1.4.287, v1.4.294, v1.4.295, v1.4.297 and v1.4.299 renderer CSS/JSX (shell-card data attributes, floating workspace shared tab strips & splits, pane-matched rounded pill tabs, auto-hide app rail, split terminal status pills, composer-surface question cards & worker dock pill, media viewer scrim, Settings card).
  * Performance Iron Law: ZERO blur filters on scrolling or full-window containers.
  * Security Iron Law: NEVER touches security-dialog custom properties or .plugin-security-chrome; modals and popovers stay opaque.
  */
@@ -535,7 +535,7 @@ html[data-orca-prism="1"][data-orca-prism-theme="crystal-light"] body > :is([rol
   --callout-important: #7C3AED;
   --agent-question: #C2410C;
   --agent-question-text: #9A3412;
-  --agent-working-text: #B45309;
+  --agent-working-text: #92400E;
   --ai-action-accent: #6D28D9;
   --annotation-highlight: #D97706;
   --activity-bell-dot: #2563EB;
@@ -619,7 +619,7 @@ html[data-orca-prism="1"][data-orca-prism-theme="alabaster-light"] body > :is([r
   --callout-important: #7C3AED;
   --agent-question: #B54D28;
   --agent-question-text: #9A3412;
-  --agent-working-text: #A16207;
+  --agent-working-text: #92400E;
   --ai-action-accent: #6D28D9;
   --annotation-highlight: #B45309;
   --activity-bell-dot: #B54D28;
@@ -761,7 +761,7 @@ html[data-orca-prism="1"] #root {
 html[data-orca-prism="1"] .native-chat-pane-shell,
 html[data-orca-prism="1"] .native-chat-pane-shell.bg-chat-canvas,
 html[data-orca-prism="1"] [data-terminal-chat-pane] .native-chat-pane-shell,
-html[data-orca-prism="1"] [data-native-chat-root] .bg-chat-canvas,
+html[data-orca-prism="1"] [data-native-chat-root] .bg-chat-canvas:not(.native-chat-question-card-surface):not([data-worker-dock-pill]):not([data-native-chat-worker-dock] *):where(:not([data-worker-dock-chip]):not([data-worker-dock-panel])),
 html[data-orca-prism="1"] [data-native-chat-root] .bg-chat-pane,
 html[data-orca-prism="1"] [data-native-chat-root] [data-composer-field] {
   background-color: transparent !important;
@@ -835,10 +835,18 @@ html[data-orca-prism="1"] [data-shell-card] [data-workspace-shell-content] {
 }
 
 html[data-orca-prism="1"] [data-shell-card] [data-workspace-shell-content]::before,
+html[data-orca-prism="1"] [data-shell-card] [data-workspace-shell-content][data-shell-card-settings]::before,
 html[data-orca-prism="1"] .tab-group-canvas,
 html[data-orca-prism="1"] [data-shell-card] .tab-group-canvas,
 html[data-orca-prism="1"] [data-shell-card] [data-creation-surface] {
   background-color: transparent !important;
+}
+
+/* Orca v1.4.294-v1.4.299 (#59985): clear tinted left-sidebar box-shadow bleed behind rounded workspace corners */
+html[data-orca-prism="1"] [data-shell-card] [data-sidebar-content-shell][data-sidebar-tinted],
+html[data-orca-prism="1"] [data-shell-card] [data-app-left-column][data-sidebar-tinted] .titlebar-left:not(.titlebar-left-floating),
+html[data-orca-prism="1"] [data-shell-card] [data-app-left-column]:has([data-sidebar-tinted]) .titlebar-left:not(.titlebar-left-floating) {
+  box-shadow: none !important;
 }
 
 /* Real Orca v1.4.294 Settings card & sidebar shell (translucent glass without double-stacking) */
@@ -929,17 +937,20 @@ html[data-orca-prism="1"] [data-shell-card] [data-creation-tab-strip] {
   border-bottom: 1px solid var(--op-hairline) !important;
 }
 
-/* v1.4.295 pane-matched tab strips ([data-active-chat-surface] / [data-active-terminal-surface]) keep unified translucent glass tokens above host (0,8,0) rules */
+/* v1.4.295-v1.4.299 pane-matched tab strips ([data-active-chat-surface] / [data-active-terminal-surface]) and v1.4.299 floating workspace shared strips (#57500) keep unified glass tokens above host (0,8,0) rules */
 html[data-orca-prism="1"] #root [data-shell-card] .tab-group-canvas :is([data-active-chat-surface], [data-active-terminal-surface]) > [data-tab-group-strip-id],
-html[data-orca-prism="1"] #root [data-shell-card] [data-tab-group-strip-id] {
+html[data-orca-prism="1"] #root [data-shell-card] [data-tab-group-strip-id],
+html[data-orca-prism="1"] [data-floating-terminal-panel] :is([data-active-chat-surface], [data-active-terminal-surface]) > [data-tab-group-strip-id],
+html[data-orca-prism="1"] [data-floating-terminal-panel] [data-tab-group-strip-id] {
   background-color: var(--op-tab-bar) !important;
   --tab-active-base: var(--op-tab-bar);
   --tab-active: var(--op-tab-active);
   --strip-bg-unfocused-group: var(--op-shell-bg);
 }
 
-/* v1.4.294-v1.4.295 sticky active tab dock backing matches translucent tab strip */
-html[data-orca-prism="1"] [data-shell-card] .terminal-tab-strip > [data-active-tab-dock] {
+/* v1.4.294-v1.4.299 sticky active tab dock backing matches translucent tab strip (both main shell-card & floating workspace) */
+html[data-orca-prism="1"] [data-shell-card] .terminal-tab-strip > [data-active-tab-dock],
+html[data-orca-prism="1"] [data-floating-terminal-panel] .terminal-tab-strip > [data-active-tab-dock] {
   --tab-dock-fill: var(--op-tab-bar);
 }
 
@@ -1042,6 +1053,32 @@ html[data-orca-prism="1"] [data-native-chat-root] .bg-chat-composer-surface {
   border-color: var(--op-hairline);
   border-radius: 14px;
   box-shadow: inset 0 1px 0 var(--op-specular-top), var(--op-card-shadow);
+  text-shadow: none;
+}
+
+/* Orca v1.4.296-v1.4.299 (#59397) question cards paint via bg-chat-canvas + linear-gradient(var(--chat-composer-surface)):
+ * align cleanly to --op-composer across all 4 themes & cross-host polarity (zero 96%-transparent veil loss). */
+html[data-orca-prism="1"] [data-native-chat-root] .native-chat-question-card-surface:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  background-color: var(--op-composer) !important;
+  background-image: none !important;
+  border-color: var(--op-hairline);
+  color: var(--op-fg);
+  text-shadow: none;
+}
+
+/* Orca v1.4.296-v1.4.299 (#59397) worker dock chip & floating roster sit above the scrolling transcript:
+ * keep backing surfaces strictly opaque (--op-modal-solid) so transcript lines never bleed through,
+ * while preserving native hover:bg-accent and expanded bg-accent feedback on <button data-worker-dock-pill>. */
+html[data-orca-prism="1"] [data-native-chat-root] :is(
+  [data-worker-dock-chip],
+  [data-worker-dock-panel],
+  [data-native-chat-worker-dock] .bg-chat-canvas:not([data-worker-dock-pill]),
+  [data-worker-dock-pill].bg-chat-canvas:not(:hover):not([aria-expanded="true"]):not(.bg-accent)
+):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  background-color: var(--op-modal-solid) !important;
+  background-image: none !important;
+  border-color: var(--op-hairline);
+  color: var(--op-fg);
   text-shadow: none;
 }
 
@@ -1426,6 +1463,28 @@ html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca
   .data-\[border\=success\]\:border-status-success-border[data-border="success"]
 ):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
   border-color: var(--op-success-border);
+}
+
+/* Scoped light-mode destructive & bot needs-you utilities (v1.4.296-v1.4.299 #58809/#59122) — strictly excludes .plugin-security-chrome */
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .text-destructive:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: var(--op-danger);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .bg-destructive:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  background-color: var(--op-danger);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .text-destructive-foreground:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: #FFFFFF;
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .dark\:text-agent-question:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: var(--agent-question-text);
+}
+
+/* Floating workspace panel light-mode elevation under dark host (v1.4.299 #57500) */
+html.dark[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) [data-floating-terminal-panel]:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.14), 0 24px 64px rgba(15, 23, 42, 0.22);
 }
 
 /* Titlebar brand logo polarity over light glass titlebar when host carries .dark */

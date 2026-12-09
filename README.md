@@ -7,7 +7,7 @@
 <p>
   <a href="package.json"><img src="https://img.shields.io/badge/version-v1.1.1-7c6cf6?style=flat-square" alt="Version v1.1.1" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-3b82f6?style=flat-square" alt="License GPL-3.0-or-later" /></a>
-  <img src="https://img.shields.io/badge/Orca_Desktop-v1.4.287_%E2%80%93_v1.4.297-10b981?style=flat-square" alt="Orca Desktop v1.4.287 to v1.4.297" />
+  <img src="https://img.shields.io/badge/Orca_Desktop-v1.4.287_%E2%80%93_v1.4.299-10b981?style=flat-square" alt="Orca Desktop v1.4.287 to v1.4.299" />
   <img src="https://img.shields.io/badge/platform-Windows_10_%2F_11-0ea5e9?style=flat-square" alt="Windows 10 and 11" />
   <img src="https://img.shields.io/badge/architecture-Zero--Patch_%C2%B7_Zero--Autostart-f59e0b?style=flat-square" alt="Zero-Patch and Zero-Autostart" />
 </p>
@@ -37,7 +37,7 @@
 ## Highlights
 
 - **Native HiDPI WebGL2 Flowing Code & Prism Aurora** — Driven by an isolated `OffscreenCanvas` worker (`src/runtime/ripple-worker.js`, with automatic main-thread fallback), rendering flowing alphanumeric code fields and a gentle horizon prism aurora with **zero `backdrop-filter` GPU tax**.
-- **4 Curated Optical Themes + Auto** — Switch live between `obsidian-dark`, `crystal-light`, `warm-dark`, `alabaster-light`, and `auto` (system-synced), tuned for high-contrast readability and full dual-version support across Orca `v1.4.287 – v1.4.294` (including rounded pill tabs, auto-hide rail, and multi-repo sidebars).
+- **4 Curated Optical Themes + Auto** — Switch live between `obsidian-dark`, `crystal-light`, `warm-dark`, `alabaster-light`, and `auto` (system-synced), tuned for high-contrast readability and full dual-version support across Orca `v1.4.287 – v1.4.299` (including rounded pill tabs, auto-hide rail, floating workspaces, and multi-repo sidebars).
 - **Adaptive Zero-Waste Performance** — Includes `balanced`, `eco`, and `quality` profiles, scroll-wheel instant freeze, typing-yield throttling, automatic **0 FPS** sleep on window blur/minimize, and hidden-window VRAM release.
 - **Autonomous 5-Mascot Pixel Ecosystem** — Live-bound to active Orca AI sessions with **12 mainstream model-family micro-crystal insignia**, crystal-emitted falling-sand trails, privacy-redacted comic bubbles, drag/toss 4-tier stacking, zero-teleport passing, 10 social encounters, and 2-branch 3-line worker hover tethers.
 - **Native-Feel Controls & Zero-Autostart Lifecycle** — Embeds directly into Orca's **Settings → Appearance** page and bottom status bar (`△ 棱镜`), starts automatically with Orca via a pure Node.js `.lnk` launcher (`conhost.exe --headless`), exits the moment Orca closes, and rolls back byte-for-byte on uninstall.
@@ -179,7 +179,7 @@ Everyday controls integrate natively into Orca Desktop — no terminal needed on
 
 - **OS**: Windows 10 / 11
 - **Node.js**: `>= 20.0.0` (**zero** third-party runtime or dev dependencies)
-- **Host App**: Orca Desktop (`v1.4.287 – v1.4.297`)
+- **Host App**: Orca Desktop (`v1.4.287 – v1.4.299`)
 
 ### 30-Second Setup
 
@@ -239,7 +239,7 @@ npm run uninstall:companion
 
 ## Verification & Project Layout
 
-Run the complete automated test suite (**148 tests** on Node's built-in `node:test` — covering security isolation, upstream asset SHA-256 fidelity, reversibility, performance fitness, Lotus Pond autonomous OffscreenCanvas WebGL2 rendering, non-pausing scroll/typing fluidity, seamless chat typography, cross-host light theme adaptation, terrain & passing physics, 4-tier stacking, bubble redaction, native controls, zero-autostart lifecycle, 3-line worker tethers, and Orca `v1.4.287–v1.4.297` compatibility):
+Run the complete automated test suite (**154 tests** on Node's built-in `node:test` — covering security isolation, upstream asset SHA-256 fidelity, reversibility, performance fitness, Lotus Pond autonomous OffscreenCanvas WebGL2 rendering, non-pausing scroll/typing fluidity, seamless chat typography, cross-host light theme adaptation, terrain & passing physics, 4-tier stacking, bubble redaction, native controls, zero-autostart lifecycle, 3-line worker tethers, and Orca `v1.4.287–v1.4.299` compatibility):
 
 ```bash
 npm run test:gates
@@ -260,7 +260,7 @@ src/runtime/    WebGL2 background host, glass CSS, model insignia, terrain physi
 src/utils/      Symlink-safe atomic file I/O helpers
 vendor/         Upstream WebGL2 flowing code engine & faithful 32px pixel mascot rigs
 scripts/        Offline mascot HTML inspector builder, compatibility probe & visual harnesses
-test/gates/     Complete 148-test automated verification suite
+test/gates/     Complete 154-test automated verification suite
 docs/media/     Visual showcase GIFs, animated pixel mascots & theme/UI screenshots
 ```
 

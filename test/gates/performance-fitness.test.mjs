@@ -794,10 +794,14 @@ test('Gate 2.6 (P0-3, P2-1, P2-2): Real Orca agentStatus paneKey schema, metadat
   ];
 
   // Add real Orca PetOverlay structure (<div aria-hidden="true" class="pointer-events-none fixed z-40"><canvas/></div>)
+  const petRect = { left: 1480, top: 880, right: 1552, bottom: 952, width: 72, height: 72, x: 1480, y: 880 };
   const petDiv = doc.createElement('div');
   petDiv.setAttribute('aria-hidden', 'true');
   petDiv.setAttribute('class', 'pointer-events-none fixed z-40');
-  petDiv.appendChild(doc.createElement('canvas'));
+  petDiv.getBoundingClientRect = () => petRect;
+  const petCanvas = doc.createElement('canvas');
+  petCanvas.getBoundingClientRect = () => petRect;
+  petDiv.appendChild(petCanvas);
   body.appendChild(petDiv);
   assert.equal(mascotDockMod.findOrcaPetOverlay(doc), petDiv, 'P2-2: must detect real Orca PetOverlay');
 
