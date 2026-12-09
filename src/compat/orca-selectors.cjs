@@ -1,4 +1,4 @@
-// Centralized 3-tier resilient selector registry for Orca Desktop v1.4.287-v1.4.299 (L0 readonly data + evaluator, zero deps)
+// Centralized 3-tier resilient selector registry for Orca Desktop v1.4.287-v1.4.301 (L0 readonly data + evaluator, zero deps)
 'use strict';
 
 const CONTRACT_TIERS = Object.freeze({

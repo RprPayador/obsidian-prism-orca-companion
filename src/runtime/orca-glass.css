@@ -1,7 +1,7 @@
-/* Obsidian Prism Route B-CDP — Zero-Veil Obsidian/Crystal Glass Surface System for Orca Desktop v1.4.287-v1.4.299
- * Calibrated directly against Orca v1.4.287, v1.4.294, v1.4.295, v1.4.297 and v1.4.299 renderer CSS/JSX (shell-card data attributes, floating workspace shared tab strips & splits, pane-matched rounded pill tabs, auto-hide app rail, split terminal status pills, composer-surface question cards & worker dock pill, media viewer scrim, Settings card).
+/* Obsidian Prism Route B-CDP — Zero-Veil Obsidian/Crystal Glass Surface System for Orca Desktop v1.4.287-v1.4.301
+ * Calibrated directly against Orca v1.4.287, v1.4.294, v1.4.295, v1.4.297, v1.4.299 and v1.4.300-v1.4.301 renderer CSS/JSX (shell-card data attributes, floating workspace shared tab strips & splits, pane-matched rounded pill tabs, auto-hide app rail, split terminal status pills, composer-surface question cards & worker dock pill, unified browser import modal, redesigned workspace cleanup settings & review dialog, grouped resumed-agents toast, media viewer scrim, Settings card).
  * Performance Iron Law: ZERO blur filters on scrolling or full-window containers.
- * Security Iron Law: NEVER touches security-dialog custom properties or .plugin-security-chrome; modals and popovers stay opaque.
+ * Security Iron Law: NEVER touches security-dialog custom properties, --discord-mention*, or .plugin-security-chrome; modals and popovers stay opaque.
  */
 
 /* ============================================================================
@@ -1480,6 +1480,36 @@ html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca
 
 html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .dark\:text-agent-question:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
   color: var(--agent-question-text);
+}
+
+/* Scoped light-mode warning utilities (v1.4.300-v1.4.301 #59880/#59881/#60959/#59823/#60582):
+ * fixes 1.92:1 dark-host yellow-on-white contrast in Browser Data Import results, Workspace Cleanup
+ * review notices/dots & Resumed-Agents toasts while strictly excluding .plugin-security-chrome. */
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .text-status-warning:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: var(--op-warning);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) :is(
+  .text-status-warning-text,
+  .text-status-warning-foreground
+):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: var(--op-warning-text);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .bg-status-warning:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  background-color: var(--op-warning);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .bg-status-warning-background:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  background-color: var(--op-warning-bg);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .border-status-warning:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  border-color: var(--op-warning);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .border-status-warning-border:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  border-color: var(--op-warning-border);
 }
 
 /* Floating workspace panel light-mode elevation under dark host (v1.4.299 #57500) */
