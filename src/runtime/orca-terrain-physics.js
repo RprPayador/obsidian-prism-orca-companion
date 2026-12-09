@@ -438,9 +438,9 @@
     return { x, y, dist: M.hypot(pt.x - x, pt.y - y) };
   }
 
-  const SHALLOW_TOP_FLOOR_Y = 56;
+  const SHALLOW_TOP_FLOOR_Y = 64;
   const MIN_DIVIDER_LEDGE_WIDTH = 60;
-  const MIN_DIVIDER_LEDGE_TOP_Y = 28;
+  const MIN_DIVIDER_LEDGE_TOP_Y = 64;
   const MAX_TOTAL_FLOOR_LEDGES = 48;
   const DIVIDER_SCAN_BUDGET_MS = 2.6;
   const DIVIDER_SCAN_MIN_NODES = 64;
@@ -818,11 +818,13 @@
 
     // --- 3.3 Right Sidebar Left Border ---
     let rightSidebarRect = null;
+    let rightSidebarEl = null;
     for (const el of safeQsa(doc, RIGHT_SIDEBAR_SEL)) {
       const r = readRect(el, vw, vh);
       if (r && r.width > 16 && r.height >= 100 && r.left >= vw * 0.5) {
         if (!rightSidebarRect || r.left < rightSidebarRect.left) {
           rightSidebarRect = r;
+          rightSidebarEl = el;
         }
       }
     }
@@ -1424,8 +1426,8 @@
       let segs = [[x1, x2]];
       for (let i = 0; i < securityChromeRects.length; i += 1) {
         const sr = securityChromeRects[i];
-        // Never allow a ledge on top of or passing through a security chrome box (with 6px safety pad)
-        if (y < sr.top - 8 || y > sr.bottom + 8) continue;
+        // Never allow a ledge on top of, through, or within standing mascot+crystal height (56px) below .plugin-security-chrome!
+        if (y < sr.top - 8 || y > sr.bottom + 56) continue;
         const nextSegs = [];
         const sx1 = sr.left - 6;
         const sx2 = sr.right + 6;
@@ -1444,12 +1446,40 @@
       return segs;
     }
 
+    function subtractComposerInteriors(segsIn, y) {
+      if (!composerFloors.length || !segsIn.length) return segsIn;
+      let segs = segsIn;
+      for (let i = 0; i < composerFloors.length; i += 1) {
+        const cf = composerFloors[i];
+        if (!cf) continue;
+        const compLeft = (cf.rect ? M.min(cf.x1, cf.rect.x) : cf.x1) - 10;
+        const compRight = (cf.rect ? M.max(cf.x2, cf.rect.x + cf.rect.width) : cf.x2) + 10;
+        const compBottom = cf.rect && isFin(cf.rect.height) ? cf.rect.y + cf.rect.height : cf.y1 + 96;
+        if (y <= cf.y1 - 8 || y > compBottom + 52) continue;
+        const nextSegs = [];
+        for (let k = 0; k < segs.length; k += 1) {
+          const [a, b] = segs[k];
+          if (b <= compLeft || a >= compRight) {
+            nextSegs.push([a, b]);
+          } else {
+            if (compLeft - a >= MIN_DIVIDER_LEDGE_WIDTH) nextSegs.push([a, compLeft]);
+            if (b - compRight >= MIN_DIVIDER_LEDGE_WIDTH) nextSegs.push([compRight, b]);
+          }
+        }
+        segs = nextSegs;
+        if (segs.length === 0) break;
+      }
+      return segs;
+    }
+
     const rawDividerCandidates = [];
     const inspectedDividerEls = new Set();
+    const zoneVertBuckets = { left: new Set(), center: new Set(), right: new Set() };
+    const minDividerTopY = M.max(MIN_DIVIDER_LEDGE_TOP_Y, tabBarY + 28);
 
     function emitDividerLine(el, yRaw, x1Raw, x2Raw, clip, scrollKey, isExplicitSep, r, isBottomEdge) {
       const y = M.round(yRaw);
-      if (y < MIN_DIVIDER_LEDGE_TOP_Y || y > statusBarY - 12) return;
+      if (y < minDividerTopY || y > statusBarY - 12) return;
       // Strict vertical visibility inside scroll/overflow clipping ancestor!
       if (y < clip.top + 2 || y > clip.bottom - 2) return;
       // Keep raw clipped bounds during co-linear merging so adjacent horizontal segments (gap <= 12px) merge cleanly,
@@ -1458,7 +1488,9 @@
       const cx2 = M.round(M.min(clip.right - 2, x2Raw));
       if (cx2 - cx1 < MIN_DIVIDER_LEDGE_WIDTH) return;
 
-      const cleanSegs = subtractSecurityChrome(cx1, cx2, y);
+      const secCleanSegs = subtractSecurityChrome(cx1, cx2, y);
+      if (secCleanSegs.length === 0) return;
+      const cleanSegs = subtractComposerInteriors(secCleanSegs, y);
       if (cleanSegs.length === 0) return;
 
       for (let sIdx = 0; sIdx < cleanSegs.length; sIdx += 1) {
@@ -1472,6 +1504,7 @@
         else if (ledgeTag === 'chat-card') priority = isBottomEdge ? 0.54 : 0.66;
         else if (ledgeTag === 'right-panel-card') priority = isBottomEdge ? 0.54 : 0.64;
         else if (ledgeTag === 'sidebar-divider') priority = 0.62;
+        zoneVertBuckets[zone].add(M.floor(y / DIVIDER_MIN_VERTICAL_SPACING));
         rawDividerCandidates.push({
           x1: sx1,
           x2: sx2,
@@ -1574,20 +1607,66 @@
       return true;
     }
 
-    // Pass A: Explicit separators & known semantic landmarks (always scanned first, budgeted after MIN_NODES!)
+    // Pass A: Region-partitioned & round-robin interleaved semantic scan so a deep left sidebar (e.g. 2,000 rows)
+    // can NEVER starve center chat or right-panel divider discovery!
+    function isDescendantOf(el, ancestor) {
+      if (!el || !ancestor) return false;
+      if (el === ancestor) return true;
+      if (isFn(ancestor.contains)) {
+        try { return ancestor.contains(el); } catch {}
+      }
+      let cur = el.parentElement || el.parentNode || null;
+      let hops = 0;
+      while (cur && hops < 16) {
+        if (cur === ancestor) return true;
+        cur = cur.parentElement || cur.parentNode || null;
+        hops += 1;
+      }
+      return false;
+    }
+
     const semanticEls = safeQsa(doc, DIVIDER_SEMANTIC_SEL);
+    const zoneQueues = { center: [], right: [], left: [] };
+    for (let i = 0; i < semanticEls.length; i += 1) {
+      const el = semanticEls[i];
+      if (leftSidebarEl && isDescendantOf(el, leftSidebarEl)) {
+        zoneQueues.left.push(el);
+      } else if (rightSidebarEl && isDescendantOf(el, rightSidebarEl)) {
+        zoneQueues.right.push(el);
+      } else {
+        zoneQueues.center.push(el);
+      }
+    }
+
+    const zoneHeads = { center: 0, right: 0, left: 0 };
+    const zoneScanned = { center: 0, right: 0, left: 0 };
+    const zoneScanCap = { center: 96, right: 64, left: 64 };
+    const zoneSatBuckets = { center: 28, right: 16, left: 16 };
+    const zoneOrder = ['center', 'right', 'left'];
+
     let dividerScannedNodes = 0;
     let budgetExceeded = false;
-    for (let i = 0; i < semanticEls.length; i += 1) {
-      if (dividerScannedNodes >= DIVIDER_SCAN_MIN_NODES && (i & 15) === 0) {
-        const elapsed = (typeof performance !== 'undefined' && isFn(performance.now) ? performance.now() : Date.now()) - scanStartMs;
-        if (elapsed >= DIVIDER_SCAN_BUDGET_MS) {
-          budgetExceeded = true;
-          break;
+    while (!budgetExceeded) {
+      let advancedAny = false;
+      for (let zi = 0; zi < zoneOrder.length; zi += 1) {
+        const zk = zoneOrder[zi];
+        const q = zoneQueues[zk];
+        if (zoneHeads[zk] >= q.length) continue;
+        if (zoneScanned[zk] >= zoneScanCap[zk] || zoneVertBuckets[zk].size >= zoneSatBuckets[zk]) continue;
+        const el = q[zoneHeads[zk]++];
+        advancedAny = true;
+        inspectDividerElement(el);
+        zoneScanned[zk] += 1;
+        dividerScannedNodes += 1;
+        if (dividerScannedNodes >= DIVIDER_SCAN_MIN_NODES && (dividerScannedNodes & 15) === 0) {
+          const elapsed = (typeof performance !== 'undefined' && isFn(performance.now) ? performance.now() : Date.now()) - scanStartMs;
+          if (elapsed >= DIVIDER_SCAN_BUDGET_MS) {
+            budgetExceeded = true;
+            break;
+          }
         }
       }
-      inspectDividerElement(semanticEls[i]);
-      dividerScannedNodes += 1;
+      if (!advancedAny) break;
     }
 
     // Pass B: Budgeted BFS structural DOM walk so Left, Center, and Right UI panels are scanned evenly!
@@ -2534,7 +2613,7 @@
 
     // 2. Floor <-> Wall corner junctions / T-intersections
     const blockShallowTopEntry =
-      (mode === 'roam' || mode === 'rest') &&
+      (mode === 'roam' || mode === 'rest' || mode === 'work' || mode === 'attention') &&
       terrain.floors.some((fl) => fl && !isShallowTopFloor(fl));
     if (canClimb || startWallSurface) {
       const wallsToConnect = canClimb ? terrain.walls : [startWallSurface];
@@ -2986,7 +3065,7 @@
     if (profile.canFly) {
       const destSurf = toPt && toPt.surfaceId ? terrain?.surfaceById?.get(toPt.surfaceId) || null : null;
       const hasSafeFloor = Array.isArray(terrain?.floors) && terrain.floors.some((f) => f && !isShallowTopFloor(f));
-      if ((mode === 'roam' || mode === 'rest') && hasSafeFloor && isShallowTopFloor(destSurf)) {
+      if ((mode === 'roam' || mode === 'rest' || mode === 'work' || mode === 'attention') && hasSafeFloor && isShallowTopFloor(destSurf)) {
         return {
           species,
           mode,
@@ -4030,22 +4109,28 @@
       }
     }
 
-    // Case A — Aerial Swoop-Over (Pi Hummingbird / canFly) — Variant 3: steep upward bank +42..54px over peer
+    // Compute real headroom above blocker (respects BOTH top tabBar AND overhead UI divider ledges for ALL variants!)
+    const tabHeadroom = boxB.top - tabBarY;
+    const dividerHeadroom = computeHeadroomAbove(terrain, blocker.x, boxB.top, surface ? surface.id : null);
+    const headroomPx = M.max(0, M.min(tabHeadroom, dividerHeadroom));
+    const overheadY = M.max(tabBarY, boxB.top - headroomPx);
+
+    // Case A — Aerial Swoop-Over (Pi Hummingbird / canFly) — Variant 3: steep upward bank +40..54px over peer (head-safe!)
     if (profile.canFly) {
-      const minSafeY = tabBarY + 24;
+      const minSafeY = M.max(tabBarY + boxA.h + 8, overheadY + boxA.h + 6);
       const landOnFloor = Boolean(surface && canLandFarSide);
       const swoopEndX = landOnFloor
         ? clamp(landX, minX, maxX)
         : clamp(blocker.x - dir * 16, minX, maxX);
       const swoopEndY = landOnFloor
         ? floorY
-        : clamp(boxB.top - 42, minSafeY, M.max(minSafeY, (surface ? floorY : mover.y) - 42));
+        : clamp(boxB.top - 42, minSafeY, M.max(minSafeY, (surface ? floorY : mover.y) - 20));
       const desiredClimb = M.min(54, M.max(40, (surface ? floorY : mover.y) - boxB.top + 14));
-      const apexY = clamp(
-        M.min(boxB.top - 32, M.min(mover.y, swoopEndY) - desiredClimb),
-        minSafeY,
-        M.max(minSafeY, M.min(mover.y, swoopEndY) - 24)
-      );
+      const lowRefY = M.min(mover.y, swoopEndY);
+      const rawApexTarget = M.min(boxB.top - 32, lowRefY - desiredClimb);
+      const apexY = minSafeY >= lowRefY
+        ? lowRefY
+        : clamp(rawApexTarget, minSafeY, M.max(minSafeY, lowRefY - 24));
       const midX = (mover.x + swoopEndX) * 0.5;
       const cpx = midX;
       const cpy = 2 * apexY - 0.5 * (mover.y + swoopEndY);
@@ -4078,6 +4163,7 @@
       return {
         kind: 'swoop_over',
         yieldVariant: 'aerial_swoop',
+        headroomPx: M.round(headroomPx),
         startX: mover.x,
         startY: mover.y,
         endX: M.round(swoopEndX),
@@ -4096,23 +4182,18 @@
       };
     }
 
-    // Compute real headroom above blocker (respects BOTH top tabBar AND overhead UI divider ledges!)
-    const tabHeadroom = boxB.top - tabBarY;
-    const dividerHeadroom = computeHeadroomAbove(terrain, blocker.x, boxB.top, surface ? surface.id : null);
-    const headroomPx = M.max(0, M.min(tabHeadroom, dividerHeadroom));
-
-    // Case B — Parabolic Leap-Over (Cat & Clawd) when headroom >= 46px, far-side landing valid, and span realistic
+    // Case B — Parabolic Leap-Over (Cat & Clawd) with strict head-safe ceiling clearance (minHeadY >= overheadY + 10!)
     const canSpeciesLeap = profile.species === 'cat' || profile.species === 'clawd';
     const leapEndX = M.round(clamp(landX, minX, maxX));
-    if (canSpeciesLeap && headroomPx >= 46 && canLandFarSide && M.abs(leapEndX - mover.x) <= 185) {
+    const minSafeFeetY = overheadY + boxA.h + 10;
+    const maxAllowedRise = M.max(0, mover.y - minSafeFeetY);
+    const blockerH = M.max(0, mover.y - boxB.top);
+    const baseRise = M.max(46, blockerH + 26);
+    if (canSpeciesLeap && headroomPx >= 46 && maxAllowedRise >= baseRise && canLandFarSide && M.abs(leapEndX - mover.x) <= 185) {
       const endX = leapEndX;
       const dx = endX - mover.x;
       const dy = floorY - mover.y;
       const g = M.max(200, Number(profile.gravity) || 520);
-      const ceilingY = M.max(tabBarY + 20, boxB.top - headroomPx + 14);
-      const maxAllowedRise = M.max(46, mover.y - ceilingY);
-      const blockerH = M.max(0, mover.y - boxB.top);
-      const baseRise = M.max(46, blockerH + 26);
       const spanX = M.max(1, M.abs(dx));
       const halfSumW = (boxA.w + boxB.w) * 0.5;
       const uExit = clamp((dir * ((blocker.x + dir * halfSumW) - mover.x)) / spanX, 0.5, 0.99);
@@ -4130,7 +4211,10 @@
       const riseNeeded = M.min(maxAllowedRise, M.min(148, M.max(baseRise, exitRise, enterRise)));
       const vy0 = -M.sqrt(2 * g * riseNeeded);
       const disc = M.max(0, vy0 * vy0 + 2 * g * dy);
-      const dur = M.max(0.18, (-vy0 + M.sqrt(disc)) / g, spanX / 220);
+      // Enforce maxSafeDur so spanX/220 can NEVER inflate parabolic peakHeight above maxAllowedRise!
+      const vyMax = -M.sqrt(2 * g * maxAllowedRise);
+      const maxSafeDur = M.max(0.18, (-vyMax + M.sqrt(M.max(0, vyMax * vyMax + 2 * g * dy))) / g);
+      const dur = M.min(M.max(0.18, (-vy0 + M.sqrt(disc)) / g, spanX / 220), maxSafeDur);
       const exactVy0 = (dy - 0.5 * g * dur * dur) / dur;
       const midT = dur * 0.5;
       const apexY = mover.y + exactVy0 * midT + 0.5 * g * midT * midT;
@@ -4198,16 +4282,19 @@
     const politeEndX = M.round(clamp(landX, minX, maxX));
     const passDist = M.hypot(politeEndX - mover.x, floorY - mover.y);
     const passSpeed = clamp((Number(profile.speed) || 65) * 1.35, 56, 115);
-    const isNarrowClearance = headroomPx < 44;
+    // P2-4: Account for mover vs blocker height delta (tall-over-short pairs like dragon over pi!) so head never grazes ceiling!
+    const headSafeClearance = M.max(0, (mover.y - overheadY) - boxA.h - 6);
+    const tallDelta = M.max(0, boxA.h - boxB.h);
+    const isNarrowClearance = headroomPx < 44 + tallDelta || headSafeClearance < 36;
     const minPhaseDur = isNarrowClearance ? 1.08 : 1.24;
     const passDurationSec = +clamp(M.max(minPhaseDur, passDist / passSpeed), 0.55, 2.2).toFixed(3);
-    // For Variant 1 (leapfrog_vault): expressive gravity-curved 38-44px vault arc calibrated so 60fps peak step <= 4.3px!
-    // For Variant 2 (narrow_sidestep): brisk 7.5px tiptoe scurry micro-hops!
+    // For Variant 1 (leapfrog_vault): expressive gravity-curved 36-44px vault arc calibrated for BOTH 60fps <= 4.3px step AND >=6px head clearance!
+    // For Variant 2 (narrow_sidestep): brisk <=7.5px tiptoe scurry micro-hops (head-safe under tight ceilings!)
     const vaultWindowSec = passDurationSec * 0.58;
     const stepSafeMaxLift = M.floor((4.05 * 60 * vaultWindowSec) / 4);
     const vaultLiftPx = isNarrowClearance
-      ? 7.5
-      : clamp(M.min(44, M.max(36, M.floor(headroomPx - 4)), stepSafeMaxLift), 36, 44);
+      ? M.min(7.5, M.max(3, M.floor(headSafeClearance)))
+      : clamp(M.min(44, M.floor(headSafeClearance), stepSafeMaxLift), 36, 44);
 
     return {
       kind: 'polite_pass',

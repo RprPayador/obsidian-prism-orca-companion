@@ -613,13 +613,28 @@ test('Gate 3.4 (P0-1 & P1-2): Standalone daemon stays alive >2s with no CDP open
     windowsHide: true,
   });
 
+  const spawnedAt = Date.now();
   try {
-    // Wait 2.2s and prove daemon did NOT exit prematurely (~450ms bug fixed!)
-    await new Promise((r) => setTimeout(r, 2200));
+    // Poll deterministically for .daemon.pid under parallel CPU load while asserting daemon never exits prematurely (~450ms bug)
+    let lockRec = null;
+    const pidDeadline = spawnedAt + 8000;
+    while (Date.now() < pidDeadline) {
+      assert.equal(child.exitCode, null, 'P0-1: standalone daemon must not exit prematurely when no CDP port is open');
+      lockRec = readPidLockRecord(pidFile);
+      if (lockRec && lockRec.pid === child.pid) break;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    assert.ok(lockRec && lockRec.pid === child.pid, '.daemon.pid must hold live daemon PID');
+
+    // Ensure at least 2.2s continuous liveness since spawn (proving standalone daemon stays alive >2s with no CDP open)
+    const remainingMs = 2200 - (Date.now() - spawnedAt);
+    if (remainingMs > 0) {
+      await new Promise((r) => setTimeout(r, remainingMs));
+    }
     assert.equal(child.exitCode, null, 'P0-1: standalone daemon must remain alive >2s when no CDP port is open');
     assert.equal(isPidAlive(child.pid), true, 'P0-1: standalone daemon PID must still be running');
 
-    const lockRec = readPidLockRecord(pidFile);
+    lockRec = readPidLockRecord(pidFile);
     assert.ok(lockRec && lockRec.pid === child.pid, '.daemon.pid must hold live daemon PID');
 
     // Run uninstall -> must persist enabled:false, stop daemon, wait until exited, and remove .daemon.pid

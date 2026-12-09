@@ -75,13 +75,96 @@ function killTreeWin32(pid, timeoutMs = 20000) {
   });
 }
 
+const SIBLING_BROWSER_PREFIXES = [
+  'orca-issue1-gate-',
+  'orca-item41-blink-',
+  'orca-item41-scroll-',
+  'orca-light-gate-',
+  'orca-lotus-edge-gate-',
+  'orca-lotus-s3b-gate-',
+  'orca-295-gate-',
+  'orca-299-gate-',
+  'orca-gate60-',
+];
+
+function isBrowserProfileActivelyLocked(dirPath, now) {
+  try {
+    const st = fs.statSync(dirPath);
+    if (!st.isDirectory() || now - st.mtimeMs > 25000) return false;
+    const lockFile = path.join(dirPath, 'lockfile');
+    if (fs.existsSync(lockFile)) {
+      try {
+        const fd = fs.openSync(lockFile, 'r+');
+        fs.closeSync(fd);
+      } catch (err) {
+        if (err && (err.code === 'EBUSY' || err.code === 'EPERM' || err.code === 'EACCES')) return true;
+      }
+    }
+    const dtp = path.join(dirPath, 'DevToolsActivePort');
+    if (fs.existsSync(dtp)) {
+      const dst = fs.statSync(dtp);
+      if (now - dst.mtimeMs < 20000) return true;
+    }
+    // Newly created profile dir (< 4s old) whose browser is still booting
+    if (now - st.birthtimeMs < 4000) return true;
+  } catch {}
+  return false;
+}
+
+function countActiveSiblingBrowserProfiles() {
+  const tmpDir = os.tmpdir();
+  const now = Date.now();
+  let active = 0;
+  try {
+    for (const name of fs.readdirSync(tmpDir)) {
+      if (!SIBLING_BROWSER_PREFIXES.some((p) => name.startsWith(p))) continue;
+      if (isBrowserProfileActivelyLocked(path.join(tmpDir, name), now)) active += 1;
+    }
+  } catch {}
+  return active;
+}
+
+async function acquireBrowserGateSlot(maxWaitMs = 24000) {
+  const inFullGateSuite = process.env.npm_lifecycle_event === 'test:gates';
+  if (inFullGateSuite) {
+    // Allow fast pure-Node gates (e.g. Gate 3.4, Gate 5.10) and initial sibling browsers to settle first
+    await sleep(2500);
+  }
+  const lockPath = path.join(os.tmpdir(), 'orca-gate60-browser.lock');
+  const startMs = Date.now();
+  const deadline = startMs + maxWaitMs;
+  while (Date.now() < deadline) {
+    const elapsed = Date.now() - startMs;
+    const maxAllowedSiblings = inFullGateSuite && elapsed < 14000 ? 0 : 1;
+    if (countActiveSiblingBrowserProfiles() <= maxAllowedSiblings) {
+      try {
+        const fd = fs.openSync(lockPath, 'wx');
+        fs.writeSync(fd, `${process.pid}:${Date.now()}`);
+        fs.closeSync(fd);
+        return () => {
+          try { fs.unlinkSync(lockPath); } catch {}
+        };
+      } catch (err) {
+        if (err && err.code === 'EEXIST') {
+          try {
+            const st = fs.statSync(lockPath);
+            if (Date.now() - st.mtimeMs > 45000) fs.unlinkSync(lockPath);
+          } catch {}
+        }
+      }
+    }
+    await sleep(200);
+  }
+  return () => {};
+}
+
 async function removeDirWithRetry(dir, pid = 0) {
   for (let i = 0; i < 100; i += 1) {
     try {
       fs.rmSync(dir, { recursive: true, force: true });
       if (!fs.existsSync(dir)) return true;
     } catch {}
-    if ((i === 8 || i === 24 || i === 50) && pid > 0) await killTreeWin32(pid, 10000);
+    if ((i === 4 || i === 15 || i === 35 || i === 65) && pid > 0) await killTreeWin32(pid, 10000);
     await sleep(150);
   }
   return !fs.existsSync(dir);
@@ -244,14 +327,19 @@ function makeRichMockDom(opts = {}) {
     style: { borderTopWidth: '1px', borderTopStyle: 'solid', borderTopColor: 'rgba(129,140,248,0.4)' },
     rect: { x: 300, y: 220 + chatScrollOffset, width: 680, height: 110 },
   }));
-  // Card 3: co-linear adjacent horizontal segments (gap = 8px, dy = 3px -> MUST MERGE into one walkable ledge!)
+  // Card 2b: divider directly beneath .plugin-security-chrome (y=400 <= sr.bottom(370)+56 -> MUST BE CARVED OUT by P1-6!)
   chatScroll.appendChild(makeEl('div', {
     style: { borderTopWidth: '1px', borderTopStyle: 'solid', borderTopColor: 'rgba(148,163,184,0.35)' },
-    rect: { x: 300, y: 410, width: 220, height: 32 },
+    rect: { x: 528, y: 400, width: 240, height: 24 },
+  }));
+  // Card 3: co-linear adjacent horizontal segments (gap = 8px, dy = 3px, safely below .plugin-security-chrome clearance -> MUST MERGE into one walkable ledge!)
+  chatScroll.appendChild(makeEl('div', {
+    style: { borderTopWidth: '1px', borderTopStyle: 'solid', borderTopColor: 'rgba(148,163,184,0.35)' },
+    rect: { x: 300, y: 450, width: 220, height: 32 },
   }));
   chatScroll.appendChild(makeEl('div', {
     style: { borderTopWidth: '1px', borderTopStyle: 'solid', borderTopColor: 'rgba(148,163,184,0.35)' },
-    rect: { x: 528, y: 413, width: 240, height: 32 },
+    rect: { x: 528, y: 453, width: 240, height: 32 },
   }));
   // Card 4: explicit <hr> separator
   chatScroll.appendChild(makeEl('hr', {
@@ -798,8 +886,8 @@ test('Gate 60.3: Full-UI horizontal divider-line extraction, co-linear merge, sc
   assert.ok(zones.has('left') && zones.has('center') && zones.has('right'), 'Ledges must cover left, center, and right zones');
   assert.ok(t0.floors.length <= 48, `Total floors must stay capped <= 48 (got ${t0.floors.length})`);
 
-  // Co-linear adjacent segments (300..520 @ y=410 + 528..768 @ y=413) MUST merge into a single >= 450px walkable ledge!
-  const mergedRow = t0.floors.find((f) => Math.abs(f.y1 - 410) <= 6 && f.zone === 'center');
+  // Co-linear adjacent segments (300..520 @ y=450 + 528..768 @ y=453) MUST merge into a single >= 450px walkable ledge!
+  const mergedRow = t0.floors.find((f) => Math.abs(f.y1 - 450) <= 6 && f.zone === 'center');
   assert.ok(mergedRow && mergedRow.length >= 440, `Co-linear segments must merge cleanly (got len=${mergedRow?.length})`);
 
   // Scrolled-out cards (y=50 above chatScroll top=96, y=820 below chatScroll bottom=790) MUST NOT emit ledges!
@@ -809,10 +897,10 @@ test('Gate 60.3: Full-UI horizontal divider-line extraction, co-linear merge, sc
   // Narrow stub (< 60px) MUST be excluded!
   assert.equal(t0.floors.some((f) => f.length < 60), false, 'Every extracted ledge must satisfy min width >= 60px');
 
-  // .plugin-security-chrome (x=520..780, y=310..370), [inert] (y=650), [aria-hidden] (y=710), hidden floating (y=750), opacity 0.05 (y=710) MUST be strictly excluded!
+  // .plugin-security-chrome (x=520..780, y=310..370 + 56px standing mascot clearance -> y<=426), [inert] (y=650), [aria-hidden] (y=710), hidden floating (y=750), opacity 0.05 (y=710) MUST be strictly excluded!
   for (const f of t0.floors) {
-    const hitsSec = f.y1 >= 302 && f.y1 <= 378 && f.x2 > 514 && f.x1 < 786;
-    assert.equal(hitsSec, false, `Ledge ${f.id} must NEVER overlap .plugin-security-chrome`);
+    const hitsSec = f.y1 >= 302 && f.y1 <= 426 && f.x2 > 514 && f.x1 < 786;
+    assert.equal(hitsSec, false, `Ledge ${f.id} (y=${f.y1}) must NEVER overlap .plugin-security-chrome or its 56px vertical mascot clearance`);
     assert.notEqual(f.y1, 650, 'Inert element must never generate a ledge');
     assert.notEqual(f.y1, 710, 'aria-hidden / opacity<=0.1 elements must never generate a ledge');
     assert.notEqual(f.y1, 750, 'Hidden floating panel must never generate a ledge');
@@ -859,19 +947,17 @@ test('Gate 60.3: Full-UI horizontal divider-line extraction, co-linear merge, sc
   fsm.dispose();
 });
 
-test('Gate 60.4: Real Blink performance gate — <= 4ms extractOrcaTerrain, 0 steady-state layout reads, sprite & crystal caching, merged dirty-rect clears & 5/5 frozen SHA-256', async () => {
+test('Gate 60.4: Real Blink performance, P1-5 0-ghost-pixel rotated dirty-rect & P2-3 crystal cache dispose gate', async () => {
   // 1) Verify 5/5 frozen core files SHA-256 verbatim unchanged
   for (const [rel, expected] of Object.entries(FROZEN_HASHES)) {
     assert.equal(sha256File(rel), expected, `Frozen core file ${rel} SHA-256 must remain 100% unchanged`);
   }
 
-  // Under full parallel `npm run test:gates` (7+ headless browsers + 24 workers), stagger Edge boot past the t=0..5s startup storm
-  if (process.env.npm_lifecycle_event === 'test:gates') {
-    await sleep(5500);
-  }
-
   const browser = findBrowserBinary();
   assert.ok(browser, 'Headless Edge/Chrome binary must be available for Blink performance gate');
+
+  // Deterministic cross-process browser slot coordination (replaces brittle fixed sleep)
+  const releaseSlot = await acquireBrowserGateSlot(24000);
 
   const bundle = bundleMod.buildCompanionBundle({
     config: { enabled: true, theme: 'obsidian-dark', bgMode: 'off', dockMode: 'ecosystem', renderMode: 'faithful32' },
@@ -954,7 +1040,7 @@ test('Gate 60.4: Real Blink performance gate — <= 4ms extractOrcaTerrain, 0 st
     proc.once('exit', () => resolve(true));
   });
   try {
-    for (let i = 0; i < 80; i += 1) {
+    for (let i = 0; i < 100; i += 1) {
       try {
         const res = await fetch(`http://127.0.0.1:${cdpPort}/json/list`);
         const pages = await res.json();
@@ -970,7 +1056,7 @@ test('Gate 60.4: Real Blink performance gate — <= 4ms extractOrcaTerrain, 0 st
     await cdp.send('Runtime.enable');
 
     // Deterministic DOM-ready polling
-    for (let i = 0; i < 50; i += 1) {
+    for (let i = 0; i < 60; i += 1) {
       const ready = await cdp.evaluate(`document.readyState === 'complete' && Boolean(document.querySelector('[data-orca-status-bar]'))`);
       if (ready === true) break;
       await sleep(60);
@@ -992,6 +1078,7 @@ test('Gate 60.4: Real Blink performance gate — <= 4ms extractOrcaTerrain, 0 st
       `(() => {
         const terrainMod = window.__ORCA_PRISM_TERRAIN__;
         const stage = window.__ORCA_PRISM_ECOSYSTEM__;
+        const insignia = window.__ORCA_PRISM_MODEL_INSIGNIA__;
         stage.stop();
 
         // 1) Measure extractOrcaTerrain() budget on dense multi-divider DOM (25 scans)
@@ -1055,6 +1142,67 @@ test('Gate 60.4: Real Blink performance gate — <= 4ms extractOrcaTerrain, 0 st
         Document.prototype.querySelectorAll = origQSA;
         CanvasRenderingContext2D.prototype.clearRect = origClear;
 
+        // 3) P1-5 Real Blink Canvas2D pixel-occupancy diff for rotated/scaled animTransform + foot-anchored affiliation halo!
+        stage.setSyntheticSessions([
+          {
+            sessionId: 'ghost-drg',
+            agent: 'codex',
+            species: 'dragon',
+            model: 'gpt-5.2-codex',
+            status: 'resting',
+            forcedPose: 'cheerSticks',
+            groupId: 'grp-halo',
+            affiliation: { ownerKind: 'bot', groupId: 'grp-halo' },
+          },
+        ], { rebuildTerrain: false });
+        const ctrl = stage.controller;
+        const pMap = ctrl.getInternalPetsMap();
+        const ghostCases = [
+          { name: 'rot_pi_1.24', offsetX: 0, offsetY: -12, scaleX: 1.0, scaleY: 1.24, rotateRad: Math.PI, phase: 'vault', variant: 'leapfrog_360' },
+          { name: 'rot_pi_1.18_halo', offsetX: 10, offsetY: -16, scaleX: 1.0, scaleY: 1.18, rotateRad: Math.PI, phase: 'vault', variant: 'leapfrog_360' },
+          { name: 'rot_90_0.82x1.24', offsetX: -8, offsetY: -14, scaleX: 0.82, scaleY: 1.24, rotateRad: Math.PI * 0.5, phase: 'vault', variant: 'leapfrog_360' },
+          { name: 'high_five_apex', offsetX: 8, offsetY: -28, scaleX: 1.12, scaleY: 1.18, rotateRad: -0.22, phase: 'apex', variant: 'high_five' },
+        ];
+        const stageCtx = stageCanvas.getContext('2d');
+        const dpr = stageCanvas.width / Math.max(1, window.innerWidth);
+        const ghostResults = {};
+        const floor0 = lastT.floors.find((f) => f.role === 'composer') || lastT.floors[0];
+        for (const gc of ghostCases) {
+          ctrl.stagePetForVerification('ghost-drg', {
+            x: 620,
+            y: 520,
+            vx: 0,
+            vy: 0,
+            surfaceId: floor0.id,
+            surfaceKind: 'floor',
+            surfaceOrientation: 'floor',
+            stage: 'post_review_resting',
+            modeRemainingSec: 30,
+            route: null,
+          });
+          const pRef = pMap.get('ghost-drg');
+          pRef.sym = 'note';
+          pRef.animTransform = { ...gc };
+          // Render frame 1 with transformed sprite at (620, 520)
+          stage.renderNow();
+          // Relocate far away with identity transform and render frame 2 (dirty-rect clear ONLY — must erase 100% of old footprint!)
+          pRef.x = 1280;
+          pRef.y = 520;
+          pRef.animTransform = { offsetX: 0, offsetY: 0, scaleX: 1, scaleY: 1, rotateRad: 0, phase: 'idle', variant: '' };
+          stage.renderNow();
+          // Inspect 320x340 CSS px region centered around old (620, 520)
+          const rx = Math.max(0, Math.floor((620 - 160) * dpr));
+          const ry = Math.max(0, Math.floor((520 - 170) * dpr));
+          const rw = Math.min(stageCanvas.width - rx, Math.ceil(320 * dpr));
+          const rh = Math.min(stageCanvas.height - ry, Math.ceil(340 * dpr));
+          const img = stageCtx.getImageData(rx, ry, rw, rh).data;
+          let nonZero = 0;
+          for (let i = 3; i < img.length; i += 4) {
+            if (img[i] > 0) nonZero += 1;
+          }
+          ghostResults[gc.name] = nonZero;
+        }
+
         const hits = (m1.cacheHits || 0) - (m0.cacheHits || 0);
         const misses = (m1.cacheMisses || 0) - (m0.cacheMisses || 0);
         const avgFrameMs = frameTimes.reduce((s, v) => s + v, 0) / frameTimes.length;
@@ -1062,9 +1210,11 @@ test('Gate 60.4: Real Blink performance gate — <= 4ms extractOrcaTerrain, 0 st
         const p10FrameMs = sortedFrames[Math.floor(sortedFrames.length * 0.1)] || 0;
         const p50FrameMs = sortedFrames[Math.floor(sortedFrames.length * 0.5)] || 0;
         const avgClearRatio = (clearedPxTotal / Math.max(1, (m1.drawCalls || 0) - (m0.drawCalls || 0))) / Math.max(1, canvasArea);
-        const secHits = (lastT.floors || []).filter((f) => f.y1 >= 112 && f.y1 <= 188 && f.x2 > 494 && f.x1 < 726).length;
+        const secHits = (lastT.floors || []).filter((f) => f.y1 >= 112 && f.y1 <= 236 && f.x2 > 494 && f.x1 < 726).length;
+        const crystalCacheBeforeDispose = insignia?.getCrystalBitmapCacheSize?.() ?? -1;
 
         window.__orcaPrismCompanion?.dispose?.();
+        const crystalCacheAfterDispose = insignia?.getCrystalBitmapCacheSize?.() ?? -1;
         return {
           avgScanMs: +avgScanMs.toFixed(3),
           p10ScanMs: +p10ScanMs.toFixed(3),
@@ -1085,36 +1235,722 @@ test('Gate 60.4: Real Blink performance gate — <= 4ms extractOrcaTerrain, 0 st
           vh: window.innerHeight,
           avgClearRatio: +avgClearRatio.toFixed(4),
           clearCallsPerFrame: +(clearCalls / Math.max(1, (m1.drawCalls || 0) - (m0.drawCalls || 0))).toFixed(2),
+          ghostResults,
+          crystalCacheBeforeDispose,
+          crystalCacheAfterDispose,
         };
       })()`,
       false,
       20000
     );
 
-    assert.ok(res.p10ScanMs <= 4.0 && res.p50ScanMs <= 9.0, `extractOrcaTerrain() must stay fast on dense DOM (p10=${res.p10ScanMs}ms, p50=${res.p50ScanMs}ms, avg=${res.avgScanMs}ms)`);
+    assert.ok(res.p10ScanMs <= 3.0 && res.p50ScanMs <= 4.0, `extractOrcaTerrain() must stay <= 4ms on dense DOM (p10=${res.p10ScanMs}ms, p50=${res.p50ScanMs}ms, avg=${res.avgScanMs}ms)`);
     assert.ok(res.floorsCount >= 14, `Must discover rich UI divider ledges across dense DOM (got ${res.floorsCount})`);
-    assert.equal(res.secHits, 0, 'ZERO divider ledges may ever overlap .plugin-security-chrome');
+    assert.equal(res.secHits, 0, 'ZERO divider ledges may ever overlap .plugin-security-chrome or its 56px vertical clearance');
     assert.equal(res.layoutReads, 0, `Steady-state animation ticks must perform strictly 0 layout reads (got ${res.layoutReads})`);
     assert.ok(res.cacheHitRate >= 0.85, `Sprite cache hit rate must be >= 85% (got ${(res.cacheHitRate * 100).toFixed(1)}%)`);
     assert.ok(res.dirtyClears >= 80, `Dirty-rect clearing must stay active (got ${res.dirtyClears})`);
     assert.ok(res.avgClearRatio <= 0.30, `Merged dirty-rect clear ratio must stay <= 30% of viewport (got ${(res.avgClearRatio * 100).toFixed(1)}%, vw=${res.vw}x${res.vh}, canvas=${res.canvasW}x${res.canvasH}, fullClears=${res.fullClears}, clearCalls/f=${res.clearCallsPerFrame})`);
-    assert.ok(res.p10FrameMs <= 4.5 && res.p50FrameMs <= 10.0, `Step+render CPU frame work must stay smooth under software Blink (p10=${res.p10FrameMs}ms, p50=${res.p50FrameMs}ms, avg=${res.avgFrameMs}ms)`);
+    assert.ok(res.p10FrameMs <= 4.5 && res.p50FrameMs <= 8.0, `Step+render CPU frame work must stay smooth under software Blink (p10=${res.p10FrameMs}ms, p50=${res.p50FrameMs}ms, avg=${res.avgFrameMs}ms)`);
+    for (const [caseName, ghostPx] of Object.entries(res.ghostResults || {})) {
+      assert.equal(ghostPx, 0, `P1-5 dirty-rect rotated/scaled sprite (${caseName}) must leave strictly 0 ghost pixels (got ${ghostPx})`);
+    }
+    assert.ok(res.crystalCacheBeforeDispose > 0, `Crystal bitmap cache must populate during rendering (got ${res.crystalCacheBeforeDispose})`);
+    assert.equal(res.crystalCacheAfterDispose, 0, `P2-3 stage.dispose() must clear CRYSTAL_BITMAP_CACHE to 0 (got ${res.crystalCacheAfterDispose})`);
   } finally {
-    try {
-      if (cdp && target?.id) {
-        await Promise.race([cdp.send('Target.closeTarget', { targetId: target.id }), sleep(1200)]);
-      }
-    } catch {}
     try { cdp?.close(); } catch {}
-    await Promise.race([exitPromise, sleep(1500)]);
     if (process.platform === 'win32' && proc.pid) {
       await killTreeWin32(proc.pid, 20000);
     } else if (proc.exitCode === null) {
       try { proc.kill('SIGKILL'); } catch {}
     }
-    await Promise.race([exitPromise, sleep(1500)]);
+    await Promise.race([exitPromise, sleep(2000)]);
     try { server.close(); } catch {}
     const cleaned = await removeDirWithRetry(profileDir, proc.pid || 0);
+    releaseSlot();
     assert.equal(cleaned, true, 'Temp Gate 60 browser profile directory must be completely removed');
+  }
+});
+
+test('Gate 60.5 (P1-1, P1-3, P1-6): Top headroom >=64px & work/attention shallow-top guard, composer-interior divider exclusion & dense 2000-row left sidebar Pass A fairness', () => {
+  // --- P1-1 & P1-3: Shallow top divider (y=36, y=54), work/attention shallowTop block, and composer-interior divider (y=900 inside y=854..1025) ---
+  const doc = makeRichMockDom({ width: 1600, height: 1080 });
+  const root = doc.body;
+  const makeNode = (tag, { attrs = {}, className = '', style = {}, rect = null } = {}) => {
+    const attrMap = new Map(Object.entries(attrs));
+    const el = {
+      nodeType: 1,
+      tagName: tag.toUpperCase(),
+      id: attrs.id || '',
+      className,
+      style: { ...style },
+      children: [],
+      parentNode: null,
+      parentElement: null,
+      _rect: rect,
+      getAttribute(k) { return k === 'class' ? this.className : k === 'id' ? (this.id || null) : (attrMap.has(k) ? String(attrMap.get(k)) : null); },
+      hasAttribute(k) { return k === 'class' ? Boolean(this.className) : k === 'id' ? Boolean(this.id) : attrMap.has(k); },
+      appendChild(c) { c.parentNode = this; c.parentElement = this; this.children.push(c); return c; },
+      getBoundingClientRect() {
+        if (!this._rect) return { x: 0, y: 0, left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
+        const { x, y, width, height } = this._rect;
+        return { x, y, left: x, top: y, width, height, right: x + width, bottom: y + height };
+      },
+      matchesSingle: root.matchesSingle,
+      querySelectorAll: root.querySelectorAll,
+      querySelector: root.querySelector,
+    };
+    return el;
+  };
+
+  // Add shallow top right-panel header divider at y=36 and another at y=54 (both < 64px!)
+  const rightPanel = root.querySelector('[data-right-sidebar-panel]');
+  rightPanel.appendChild(makeNode('header', {
+    style: { borderBottomWidth: '1px', borderBottomStyle: 'solid', borderBottomColor: 'rgba(148,163,184,0.35)' },
+    rect: { x: 1286, y: 0, width: 308, height: 36 },
+  }));
+  rightPanel.appendChild(makeNode('div', {
+    style: { borderTopWidth: '1px', borderTopStyle: 'solid', borderTopColor: 'rgba(148,163,184,0.35)' },
+    rect: { x: 1286, y: 54, width: 308, height: 24 },
+  }));
+
+  // Add composer-interior horizontal divider at y=876 inside composer (y=830..940, x=310..1190)
+  root.appendChild(makeNode('header', {
+    style: { borderTopWidth: '1px', borderTopStyle: 'solid', borderTopColor: 'rgba(148,163,184,0.4)' },
+    rect: { x: 324, y: 876, width: 850, height: 32 },
+  }));
+
+  const t1 = terrainMod.extractOrcaTerrain(doc);
+  assert.equal(
+    t1.floors.some((f) => f.role === 'uiDivider' && f.y1 < 64),
+    false,
+    `P1-1: ZERO uiDivider ledges may be emitted at y < 64 (found: ${JSON.stringify(t1.floors.filter((f) => f.role === 'uiDivider' && f.y1 < 64).map((f) => ({ id: f.id, y1: f.y1 })))})`
+  );
+
+  // P1-1: mode === 'work' and mode === 'attention' must NEVER enter shallow top floor (floor:tab-bar @ y=38 < 64)
+  const tabFloor = t1.floors.find((f) => f.role === 'tabBar');
+  const compFloor = t1.floors.find((f) => f.role === 'composer');
+  assert.ok(tabFloor && tabFloor.shallowTop === true, 'Tab bar at y=38 must be tagged shallowTop=true');
+  const workToShallow = terrainMod.computeTerrainRoute(
+    t1,
+    { x: compFloor.x1 + 120, y: compFloor.y1, surfaceId: compFloor.id },
+    { x: tabFloor.x1 + 120, y: tabFloor.y1, surfaceId: tabFloor.id },
+    'cat',
+    { mode: 'work' }
+  );
+  assert.equal(workToShallow.reachable, false, 'P1-1: mode="work" must block entry onto shallow top tab bar (y < 64)');
+  const attnToShallow = terrainMod.computeTerrainRoute(
+    t1,
+    { x: compFloor.x1 + 120, y: compFloor.y1, surfaceId: compFloor.id },
+    { x: tabFloor.x1 + 120, y: tabFloor.y1, surfaceId: tabFloor.id },
+    'dragon',
+    { mode: 'attention' }
+  );
+  assert.equal(attnToShallow.reachable, false, 'P1-1: mode="attention" must block entry onto shallow top tab bar (y < 64)');
+
+  // P1-3: ZERO uiDivider ledges may be emitted inside composer interior (y=830..940)
+  const insideComposerDivs = t1.floors.filter(
+    (f) => f.role === 'uiDivider' && f.y1 > compFloor.y1 - 8 && f.y1 <= compFloor.y1 + 110 + 52 && f.x2 > compFloor.x1 - 10 && f.x1 < compFloor.x2 + 10
+  );
+  assert.equal(
+    insideComposerDivs.length,
+    0,
+    `P1-3: ZERO composer-interior divider ledges permitted (found: ${JSON.stringify(insideComposerDivs.map((f) => ({ id: f.id, y1: f.y1 })))})`
+  );
+
+  // --- P1-6: Dense 2,000-row left sidebar must NEVER starve center or right panel Pass A discovery! ---
+  const stressDoc = makeRichMockDom({ width: 1600, height: 1000 });
+  const stressRoot = stressDoc.body;
+  const stressLeft = stressRoot.querySelector('[data-app-left-column]');
+  for (let i = 0; i < 2000; i += 1) {
+    stressLeft.appendChild(makeNode('div', {
+      className: 'border-b',
+      style: { borderBottomWidth: '1px', borderBottomStyle: 'solid', borderBottomColor: 'rgba(148,163,184,0.28)' },
+      rect: { x: 4, y: 76 + (i % 24) * 34, width: 256, height: 32 },
+    }));
+  }
+  const stressChat = stressRoot.querySelector('[data-native-chat-scroll]');
+  for (let i = 0; i < 6; i += 1) {
+    stressChat.appendChild(makeNode('div', {
+      className: 'border-t',
+      style: { borderTopWidth: '1px', borderTopStyle: 'solid', borderTopColor: 'rgba(148,163,184,0.34)' },
+      rect: { x: 290, y: 120 + i * 105, width: 880, height: 80 },
+    }));
+  }
+  const stressRight = stressRoot.querySelector('[data-right-sidebar-panel]');
+  for (let i = 0; i < 5; i += 1) {
+    stressRight.appendChild(makeNode('div', {
+      className: 'border-t',
+      style: { borderTopWidth: '1px', borderTopStyle: 'solid', borderTopColor: 'rgba(148,163,184,0.34)' },
+      rect: { x: 1290, y: 120 + i * 110, width: 294, height: 84 },
+    }));
+  }
+  // Security chrome at (500..740, 300..380) + divider directly underneath at y=392 (sr.bottom + 12 <= sr.bottom + 56!)
+  stressRoot.appendChild(makeNode('div', {
+    className: 'plugin-security-chrome',
+    style: { borderTopWidth: '2px', borderTopStyle: 'solid', borderTopColor: '#ef4444' },
+    rect: { x: 500, y: 300, width: 240, height: 80 },
+  }));
+  stressChat.appendChild(makeNode('div', {
+    className: 'border-t',
+    style: { borderTopWidth: '1px', borderTopStyle: 'solid', borderTopColor: 'rgba(148,163,184,0.4)' },
+    rect: { x: 505, y: 392, width: 230, height: 30 },
+  }));
+
+  const tStress = terrainMod.extractOrcaTerrain(stressDoc);
+  const centerDivs = tStress.floors.filter((f) => f.role === 'uiDivider' && f.zone === 'center');
+  const rightDivs = tStress.floors.filter((f) => f.role === 'uiDivider' && f.zone === 'right');
+  assert.ok(centerDivs.length >= 4, `P1-6: 2,000-row left sidebar must not starve center dividers (got ${centerDivs.length})`);
+  assert.ok(rightDivs.length >= 4, `P1-6: 2,000-row left sidebar must not starve right dividers (got ${rightDivs.length})`);
+  const secVertViolation = tStress.floors.some((f) => f.y1 >= 292 && f.y1 <= 436 && f.x2 > 494 && f.x1 < 746);
+  assert.equal(secVertViolation, false, 'P1-6: Divider at y=392 (12px below .plugin-security-chrome bottom=380) must be carved out by 56px vertical clearance');
+});
+
+test('Gate 60.6 (P1-2 & P2-4): Head-safe ceiling clearance for leap_over, Pi aerial_swoop & tall-over-short polite_pass (0px ceiling/tab-bar clip)', () => {
+  function makeCeilingTerrain(floorY, overheadY, tabBarY = 36) {
+    const floors = [
+      {
+        id: 'floor:tab-bar',
+        kind: 'floor',
+        role: 'tabBar',
+        ledgeTag: 'tab-bar',
+        zone: 'center',
+        x1: 268,
+        x2: 1280,
+        y1: tabBarY,
+        y2: tabBarY,
+        length: 1012,
+        normalX: 0,
+        normalY: -1,
+        priority: 0.72,
+        roamWeight: 0.2,
+        shallowTop: tabBarY < 64,
+        roamable: tabBarY >= 64,
+      },
+      {
+        id: 'floor:test-main',
+        kind: 'floor',
+        role: 'composer',
+        ledgeTag: 'composer',
+        zone: 'center',
+        x1: 280,
+        x2: 1200,
+        y1: floorY,
+        y2: floorY,
+        length: 920,
+        normalX: 0,
+        normalY: -1,
+        priority: 0.9,
+        roamWeight: 1.0,
+        shallowTop: false,
+        roamable: true,
+      },
+    ];
+    if (overheadY != null) {
+      floors.push({
+        id: 'floor:overhead-div',
+        kind: 'floor',
+        role: 'uiDivider',
+        ledgeTag: 'chat-card',
+        zone: 'center',
+        x1: 280,
+        x2: 1200,
+        y1: overheadY,
+        y2: overheadY,
+        length: 920,
+        normalX: 0,
+        normalY: -1,
+        priority: 0.7,
+        roamWeight: 0.7,
+        shallowTop: false,
+        roamable: true,
+      });
+    }
+    floors.sort((a, b) => a.y1 - b.y1);
+    return {
+      viewport: { width: 1600, height: 1000 },
+      layout: { tabBarY, sidebarX: 268, statusBarY: 972, workspaceLeftX: 268, workspaceRightX: 1280 },
+      floors,
+      floorsByY: floors,
+      walls: [],
+      surfaces: floors,
+      surfaceById: new Map(floors.map((s) => [s.id, s])),
+      portals: new Map(),
+      securityChromeRects: [],
+      composerRects: [],
+      composerFloors: [],
+    };
+  }
+
+  // --- P1-2: Cat & Clawd leap_over Dragon across headroom = 46, 58, 70, 90 AND near-top floorY = 130 (tabBarY = 36) ---
+  const drgVol = terrainMod.SPECIES_VOLUME.dragon;
+  const headroomCases = [
+    { label: 'headroom=46', floorY: 500, overheadY: 500 - drgVol.h - 46 },
+    { label: 'headroom=58', floorY: 500, overheadY: 500 - drgVol.h - 58 },
+    { label: 'headroom=70', floorY: 500, overheadY: 500 - drgVol.h - 70 },
+    { label: 'headroom=90', floorY: 500, overheadY: 500 - drgVol.h - 90 },
+    { label: 'nearTop_y130', floorY: 130, overheadY: null },
+  ];
+
+  for (const jumper of [
+    { species: 'cat', agent: 'antigravity', id: 'cat-c' },
+    { species: 'clawd', agent: 'claude', id: 'clw-c' },
+  ]) {
+    const jumperVol = terrainMod.SPECIES_VOLUME[jumper.species];
+    for (const hc of headroomCases) {
+      const t = makeCeilingTerrain(hc.floorY, hc.overheadY, 36);
+      const effectiveCeilY = hc.overheadY != null ? hc.overheadY : 36;
+      const fsm = lifecycleMod.createEcosystemController({
+        terrain: t,
+        seed: 6060,
+        config: { roamPhaseEndSec: 600, homingFullSec: 700, baseEncounterProb: 0 },
+      });
+      fsm.upsertSession({ sessionId: jumper.id, agent: jumper.agent, status: 'roaming', projectKey: 'p1' });
+      fsm.upsertSession({ sessionId: 'drg-c', agent: 'codex', status: 'resting', projectKey: 'p2' });
+      fsm.step(0.75);
+      const route = {
+        species: jumper.species,
+        mode: 'roam',
+        reachable: true,
+        isAerial: false,
+        totalDistance: 360,
+        waypoints: [
+          { x: 400, y: hc.floorY, surfaceId: 'floor:test-main', surfaceKind: 'floor', edgeType: 'start' },
+          { x: 760, y: hc.floorY, surfaceId: 'floor:test-main', surfaceKind: 'floor', edgeType: 'walk' },
+        ],
+      };
+      fsm.stagePetForVerification('drg-c', {
+        x: 520,
+        y: hc.floorY,
+        vx: 0,
+        vy: 0,
+        surfaceId: 'floor:test-main',
+        surfaceKind: 'floor',
+        surfaceOrientation: 'floor',
+        stage: 'post_review_resting',
+        modeRemainingSec: 30,
+        route: null,
+      });
+      fsm.stagePetForVerification(jumper.id, {
+        x: 430,
+        y: hc.floorY,
+        vx: 60,
+        vy: 0,
+        surfaceId: 'floor:test-main',
+        surfaceKind: 'floor',
+        surfaceOrientation: 'floor',
+        stage: 'post_review_roaming',
+        modeRemainingSec: 30,
+        route,
+      });
+
+      let minHeadY = Infinity;
+      for (let f = 0; f < 220; f += 1) {
+        fsm.step(1 / 60);
+        const c = fsm.getPet(jumper.id);
+        const headY = c.y - jumperVol.h;
+        if (headY < minHeadY) minHeadY = headY;
+      }
+      assert.ok(
+        minHeadY >= effectiveCeilY + 6,
+        `P1-2 (${jumper.species} ${hc.label}): head (minHeadY=${minHeadY.toFixed(1)}) must stay >= overheadY+6 (${effectiveCeilY + 6})`
+      );
+      fsm.dispose();
+    }
+  }
+
+  // --- P1-2: Pi Hummingbird aerial_swoop under low overhead divider & near-top floor ---
+  const piVol = terrainMod.SPECIES_VOLUME.pi;
+  for (const pc of [
+    { label: 'pi_overhead_y100', floorY: 200, overheadY: 100 },
+    { label: 'pi_nearTop_y120', floorY: 120, overheadY: null },
+  ]) {
+    const t = makeCeilingTerrain(pc.floorY, pc.overheadY, 36);
+    const effectiveCeilY = pc.overheadY != null ? pc.overheadY : 36;
+    const bypass = terrainMod.planCollisionBypass(
+      { sessionId: 'pi-a', species: 'pi', x: 450, y: pc.floorY, surfaceId: 'floor:test-main', surfaceKind: 'floor', surfaceOrientation: 'floor' },
+      { sessionId: 'drg-a', species: 'dragon', x: 520, y: pc.floorY, surfaceId: 'floor:test-main', surfaceKind: 'floor', surfaceOrientation: 'floor' },
+      t,
+      1
+    );
+    assert.equal(bypass.kind, 'swoop_over');
+    const minWaypointY = Math.min(...bypass.route.waypoints.map((w) => w.y));
+    assert.ok(
+      minWaypointY - piVol.h >= effectiveCeilY + 5,
+      `P1-2 (${pc.label}): Pi swoop apex head (${(minWaypointY - piVol.h).toFixed(1)}) must stay >= overheadY+5 (${effectiveCeilY + 5})`
+    );
+  }
+
+  // --- P2-4: polite_pass tall-over-short (Dragon h=42 over Pi h=34) at headroom=44px above Pi ---
+  const piH = piVol.h;
+  const overheadTallShort = 500 - piH - 44; // 44px above Pi top -> only 36px above Dragon top!
+  const tTallShort = makeCeilingTerrain(500, overheadTallShort, 36);
+  const tallOverShort = terrainMod.planCollisionBypass(
+    { sessionId: 'drg-ts', species: 'dragon', x: 460, y: 500, surfaceId: 'floor:test-main', surfaceKind: 'floor', surfaceOrientation: 'floor' },
+    { sessionId: 'pi-ts', species: 'pi', x: 520, y: 500, surfaceId: 'floor:test-main', surfaceKind: 'floor', surfaceOrientation: 'floor' },
+    tTallShort,
+    1
+  );
+  assert.equal(tallOverShort.kind, 'polite_pass');
+  assert.equal(
+    tallOverShort.yieldVariant,
+    'narrow_sidestep',
+    `P2-4: Dragon (h=${drgVol.h}) passing Pi (h=${piH}) at headroom=44px must choose narrow_sidestep (got ${tallOverShort.yieldVariant})`
+  );
+  assert.ok(Number.isFinite(tallOverShort.vaultPeakPx) && tallOverShort.vaultPeakPx <= 7.5, `P2-4: narrow_sidestep vaultPeakPx must be <= 7.5px (got ${tallOverShort.vaultPeakPx})`);
+  const drgMinHead = 500 - tallOverShort.vaultPeakPx - drgVol.h;
+  assert.ok(
+    drgMinHead >= overheadTallShort + 6,
+    `P2-4: Dragon tall-over-short head (${drgMinHead.toFixed(1)}) must stay >= overheadY+6 (${overheadTallShort + 6})`
+  );
+});
+
+test('Gate 60.7 (P1-4): passingState survives unrelated setTerrain(), cleans up cleanly on WORKING/ATTENTION/RETIRING, beginDrag() & immediate removeSession()', () => {
+  const terrain = terrainMod.extractOrcaTerrain(makeRichMockDom());
+  const compFloor = terrain.floors.find((f) => f.role === 'composer');
+
+  function setupMidLeapOver() {
+    const fsm = lifecycleMod.createEcosystemController({
+      terrain,
+      seed: 6001,
+      config: { roamPhaseEndSec: 600, homingFullSec: 700, baseEncounterProb: 0 },
+    });
+    fsm.upsertSession({ sessionId: 'cat-p', agent: 'antigravity', status: 'roaming', projectKey: 'p1' });
+    fsm.upsertSession({ sessionId: 'drg-p', agent: 'codex', status: 'resting', projectKey: 'p2' });
+    fsm.step(0.75);
+    const route = terrainMod.computeTerrainRoute(
+      terrain,
+      { x: compFloor.x1 + 90, y: compFloor.y1, surfaceId: compFloor.id },
+      { x: compFloor.x1 + 420, y: compFloor.y1, surfaceId: compFloor.id },
+      'cat',
+      { mode: 'roam' }
+    );
+    fsm.stagePetForVerification('drg-p', {
+      x: compFloor.x1 + 190,
+      y: compFloor.y1,
+      vx: 0,
+      vy: 0,
+      surfaceId: compFloor.id,
+      surfaceKind: 'floor',
+      surfaceOrientation: 'floor',
+      stage: 'post_review_resting',
+      modeRemainingSec: 30,
+      route: null,
+    });
+    fsm.stagePetForVerification('cat-p', {
+      x: compFloor.x1 + 90,
+      y: compFloor.y1,
+      vx: 0,
+      vy: 0,
+      surfaceId: compFloor.id,
+      surfaceKind: 'floor',
+      surfaceOrientation: 'floor',
+      stage: 'post_review_roaming',
+      modeRemainingSec: 30,
+      route,
+    });
+    // Advance until Cat is genuinely airborne mid-vault (y < floor - 20)
+    for (let f = 0; f < 140; f += 1) {
+      fsm.step(1 / 60);
+      const c = fsm.getPet('cat-p');
+      if (c.passingState?.mode === 'leap_over' && c.y < compFloor.y1 - 20) break;
+    }
+    const cNow = fsm.getPet('cat-p');
+    const dNow = fsm.getPet('drg-p');
+    assert.equal(
+      cNow.passingState?.mode,
+      'leap_over',
+      `Setup must reach mid-air leap_over (cat x=${cNow.x.toFixed(1)}, y=${cNow.y.toFixed(1)}, floor=${compFloor.y1}, ps=${JSON.stringify(cNow.passingState)}, drg x=${dNow.x.toFixed(1)}, dps=${JSON.stringify(dNow.passingState)})`
+    );
+    assert.ok(cNow.y < compFloor.y1 - 15, 'Setup Cat must be airborne mid-vault');
+    assert.equal(dNow.passingState?.mode, 'polite_pass_yield', 'Setup Dragon must be yielding');
+    return fsm;
+  }
+
+  // 1) Unrelated DOM mutation setTerrain(identicalTerrain) MUST NOT abort active leap_over or peer yield!
+  {
+    const fsm = setupMidLeapOver();
+    const identicalTerrain = terrainMod.extractOrcaTerrain(makeRichMockDom());
+    fsm.setTerrain(identicalTerrain);
+    fsm.setTerrain(terrainMod.extractOrcaTerrain(makeRichMockDom()));
+    assert.equal(fsm.getPet('cat-p').passingState?.mode, 'leap_over', 'P1-4: Unrelated setTerrain() must NOT abort active leap_over');
+    assert.equal(fsm.getPet('drg-p').passingState?.mode, 'polite_pass_yield', 'P1-4: Unrelated setTerrain() must NOT abort peer yield');
+    for (let f = 0; f < 140; f += 1) fsm.step(1 / 60);
+    assert.ok(fsm.getPet('cat-p').x > fsm.getPet('drg-p').x + 30, 'Cat must complete vault past Dragon cleanly after unrelated setTerrain()');
+    fsm.dispose();
+  }
+
+  // 2) Urgent WORKING transition mid-vault MUST clear both passingStates, reset peer animTransform, and drop Cat smoothly to floor (ZERO mid-air freeze or mid-air landing squash!)
+  {
+    const fsm = setupMidLeapOver();
+    fsm.upsertSession({ sessionId: 'cat-p', agent: 'antigravity', status: 'working', projectKey: 'p1' });
+    const cAfter = fsm.getPet('cat-p');
+    const dAfter = fsm.getPet('drg-p');
+    assert.equal(cAfter.passingState, null, 'P1-4: Urgent WORKING must clear Cat passingState');
+    assert.equal(dAfter.passingState, null, 'P1-4: Urgent WORKING must clear peer Dragon passingState');
+    assert.equal(dAfter.animTransform.scaleY, 1, 'P1-4: Peer Dragon animTransform must reset immediately to identity');
+    assert.notEqual(cAfter.animTransform.phase, 'landing', 'P1-4: Airborne Cat must NOT enter mid-air landing squash');
+    for (let f = 0; f < 90; f += 1) fsm.step(1 / 60);
+    const cLanded = fsm.getPet('cat-p');
+    assert.equal(cLanded.surfaceKind, 'floor', 'P1-4: Cancelled airborne Cat must gravity-drop onto a solid floor');
+    assert.ok(Math.abs(cLanded.y - compFloor.y1) <= 4, `Cat must land solidly on composer floor (got y=${cLanded.y})`);
+    fsm.dispose();
+  }
+
+  // 3A) Urgent ATTENTION mid-yield MUST immediately clear passingState & allow urgent stage
+  {
+    const fsm = setupMidLeapOver();
+    fsm.upsertSession({ sessionId: 'drg-p', agent: 'codex', status: 'attention', projectKey: 'p2' });
+    assert.equal(fsm.getPet('drg-p').stage, 'attention', 'P1-4: Dragon must transition immediately to attention');
+    assert.equal(fsm.getPet('drg-p').passingState, null, 'P1-4: ATTENTION must clear Dragon passingState');
+    assert.equal(fsm.getPet('cat-p').passingState, null, 'P1-4: ATTENTION on yielder must clear paired passer passingState');
+    fsm.dispose();
+  }
+
+  // 3B) Non-immediate removeSession (HOMING / RETIRING) mid-yield MUST immediately clear passingState on both peers!
+  {
+    const fsm = setupMidLeapOver();
+    fsm.removeSession('drg-p', { immediate: false });
+    assert.ok(
+      fsm.getPet('drg-p').stage === 'homing' || fsm.getPet('drg-p').stage === 'retiring',
+      `P1-4: removeSession must transition Dragon to homing/retiring immediately (got ${fsm.getPet('drg-p').stage})`
+    );
+    assert.equal(fsm.getPet('drg-p').passingState, null, 'P1-4: removeSession must clear Dragon passingState');
+    assert.equal(fsm.getPet('cat-p').passingState, null, 'P1-4: removeSession on yielder must clear paired passer passingState');
+    fsm.dispose();
+  }
+
+  // 4) beginDrag() MUST clear both passingStates and reset both animTransforms to identity
+  {
+    const fsm = setupMidLeapOver();
+    fsm.beginDrag('cat-p', 500, 780);
+    assert.equal(fsm.getPet('cat-p').passingState, null, 'P1-4: beginDrag must clear dragged pet passingState');
+    assert.equal(fsm.getPet('drg-p').passingState, null, 'P1-4: beginDrag must clear paired yielding peer passingState');
+    assert.equal(fsm.getPet('drg-p').animTransform.scaleY, 1, 'P1-4: beginDrag must reset peer animTransform to identity');
+    assert.equal(fsm.getPet('cat-p').animTransform.scaleY, 1, 'P1-4: beginDrag must reset dragged pet animTransform to identity');
+    fsm.dispose();
+  }
+
+  // 5) Immediate removeSession() MUST clear paired yielding peer passingState & animTransform
+  {
+    const fsm = setupMidLeapOver();
+    fsm.removeSession('cat-p', { immediate: true });
+    assert.equal(fsm.getPet('cat-p'), null, 'Immediate removeSession must remove Cat');
+    assert.equal(fsm.getPet('drg-p').passingState, null, 'P1-4: Immediate retire must clear paired peer passingState');
+    assert.equal(fsm.getPet('drg-p').animTransform.scaleY, 1, 'P1-4: Immediate retire must reset paired peer animTransform');
+    fsm.dispose();
+  }
+
+  // 6) Urgent ATTENTION on yielder mid-polite_pass_go (Dragon vaulting over Whale) MUST clear both AND gravity-drop airborne Dragon onto floor!
+  {
+    const fsm = lifecycleMod.createEcosystemController({
+      terrain,
+      seed: 6009,
+      config: { roamPhaseEndSec: 600, homingFullSec: 700, baseEncounterProb: 0 },
+    });
+    fsm.upsertSession({ sessionId: 'drg-v', agent: 'codex', status: 'roaming', projectKey: 'p1' });
+    fsm.upsertSession({ sessionId: 'whl-v', agent: 'cursor', status: 'resting', projectKey: 'p2' });
+    fsm.step(0.75);
+    const route = terrainMod.computeTerrainRoute(
+      terrain,
+      { x: compFloor.x1 + 90, y: compFloor.y1, surfaceId: compFloor.id },
+      { x: compFloor.x1 + 420, y: compFloor.y1, surfaceId: compFloor.id },
+      'dragon',
+      { mode: 'roam' }
+    );
+    fsm.stagePetForVerification('whl-v', {
+      x: compFloor.x1 + 190,
+      y: compFloor.y1,
+      vx: 0,
+      vy: 0,
+      surfaceId: compFloor.id,
+      surfaceKind: 'floor',
+      surfaceOrientation: 'floor',
+      stage: 'post_review_resting',
+      modeRemainingSec: 30,
+      route: null,
+    });
+    fsm.stagePetForVerification('drg-v', {
+      x: compFloor.x1 + 90,
+      y: compFloor.y1,
+      vx: 0,
+      vy: 0,
+      surfaceId: compFloor.id,
+      surfaceKind: 'floor',
+      surfaceOrientation: 'floor',
+      stage: 'post_review_roaming',
+      modeRemainingSec: 30,
+      route,
+    });
+    for (let f = 0; f < 160; f += 1) {
+      fsm.step(1 / 60);
+      const d = fsm.getPet('drg-v');
+      if (d.passingState?.mode === 'polite_pass_go' && d.y < compFloor.y1 - 16) break;
+    }
+    const dAir = fsm.getPet('drg-v');
+    assert.equal(dAir.passingState?.mode, 'polite_pass_go', 'Setup must reach mid-air polite_pass_go');
+    assert.ok(dAir.y < compFloor.y1 - 14, 'Setup Dragon must be airborne mid-polite_pass_go');
+    fsm.upsertSession({ sessionId: 'whl-v', agent: 'cursor', status: 'attention', projectKey: 'p2' });
+    assert.equal(fsm.getPet('whl-v').passingState, null, 'ATTENTION on Whale must clear Whale passingState');
+    assert.equal(fsm.getPet('drg-v').passingState, null, 'ATTENTION on Whale must clear Dragon passingState');
+    for (let f = 0; f < 90; f += 1) fsm.step(1 / 60);
+    const dLanded = fsm.getPet('drg-v');
+    assert.equal(dLanded.surfaceKind, 'floor', 'Airborne Dragon interrupted by yielder ATTENTION must drop onto floor');
+    assert.ok(Math.abs(dLanded.y - compFloor.y1) <= 4, `Dragon must land cleanly on composer floor (got y=${dLanded.y})`);
+    fsm.dispose();
+  }
+});
+
+test('Gate 60.8 (P2-2 & P2-3): Zero sync layout reads in capture scroll handler & CRYSTAL_BITMAP_CACHE LRU + explicit drawImage(dw,dh) + clearCrystalBitmapCache()', () => {
+  // --- P2-2: Capture scroll listener performs strictly 0 scrollHeight/clientHeight layout reads ---
+  const scrollListeners = [];
+  const docEl = { nodeType: 1, tagName: 'HTML', clientWidth: 1600, clientHeight: 1000, style: {} };
+  const bodyEl = {
+    nodeType: 1,
+    tagName: 'BODY',
+    style: {},
+    children: [],
+    appendChild(c) { this.children.push(c); return c; },
+    removeChild(c) { const idx = this.children.indexOf(c); if (idx >= 0) this.children.splice(idx, 1); },
+    querySelectorAll: () => [],
+    querySelector: () => null,
+    getBoundingClientRect: () => ({ x: 0, y: 0, left: 0, top: 0, right: 1600, bottom: 1000, width: 1600, height: 1000 }),
+  };
+  const makeStubCanvas = () => ({
+    width: 1600,
+    height: 1000,
+    style: {},
+    setAttribute() {},
+    remove() {},
+    getContext: () => ({
+      imageSmoothingEnabled: false,
+      globalAlpha: 1,
+      fillStyle: '#000',
+      clearRect() {},
+      fillRect() {},
+      drawImage() {},
+      save() {},
+      restore() {},
+      translate() {},
+      rotate() {},
+      scale() {},
+      setTransform() {},
+      beginPath() {},
+      rect() {},
+      clip() {},
+      fillText() {},
+      measureText: () => ({ width: 20 }),
+    }),
+  });
+  const mockDoc = {
+    documentElement: docEl,
+    body: bodyEl,
+    hidden: false,
+    visibilityState: 'visible',
+    addEventListener(type, fn) { if (type === 'scroll') scrollListeners.push(fn); },
+    removeEventListener() {},
+    createElement(tag) {
+      if (tag === 'canvas') return makeStubCanvas();
+      return { style: {}, setAttribute() {}, remove() {}, appendChild() {}, addEventListener() {}, removeEventListener() {}, children: [] };
+    },
+    getElementById: () => null,
+    querySelectorAll: () => [],
+    querySelector: () => null,
+  };
+  const mockWin = {
+    innerWidth: 1600,
+    innerHeight: 1000,
+    devicePixelRatio: 1,
+    document: mockDoc,
+    addEventListener() {},
+    removeEventListener() {},
+    setTimeout,
+    clearTimeout,
+    requestAnimationFrame: () => 1,
+    cancelAnimationFrame() {},
+    getComputedStyle: () => ({ display: 'block', visibility: 'visible', opacity: '1' }),
+    performance,
+  };
+  mockDoc.defaultView = mockWin;
+
+  const stage = stageMod.mountOrcaEcosystemStage({
+    document: mockDoc,
+    window: mockWin,
+    config: { enabled: true, dockMode: 'ecosystem', renderMode: 'faithful32', theme: 'obsidian-dark' },
+    rigs: { dualRig, piRig, faithful32 },
+    modules: { terrainMod, lifecycleMod, directorMod, insigniaMod, bubblesMod },
+  });
+  assert.ok(scrollListeners.length >= 1, 'Ecosystem stage must attach capture scroll listener');
+
+  let scrollLayoutReads = 0;
+  const fakeScroller = { tagName: 'DIV', nodeType: 1, matches: () => false };
+  Object.defineProperty(fakeScroller, 'scrollHeight', { get() { scrollLayoutReads += 1; return 2400; } });
+  Object.defineProperty(fakeScroller, 'clientHeight', { get() { scrollLayoutReads += 1; return 600; } });
+  for (const fn of scrollListeners) fn({ target: fakeScroller });
+  assert.equal(scrollLayoutReads, 0, `P2-2: Capture scroll listener must perform strictly 0 scrollHeight/clientHeight reads (got ${scrollLayoutReads})`);
+  stage.dispose();
+
+  // --- P2-3: Explicit drawImage(canvas, ox, oy, dw, dh), true LRU promotion & clearCrystalBitmapCache() ---
+  const prevDoc = globalThis.document;
+  const createdCanvases = [];
+  globalThis.document = {
+    createElement(tag) {
+      if (tag === 'canvas') {
+        const c = {
+          width: 0,
+          height: 0,
+          getContext() {
+            return { imageSmoothingEnabled: false, fillStyle: '', clearRect() {}, fillRect() {} };
+          },
+        };
+        createdCanvases.push(c);
+        return c;
+      }
+      return {};
+    },
+  };
+  try {
+    insigniaMod.clearCrystalBitmapCache();
+    assert.equal(insigniaMod.getCrystalBitmapCacheSize(), 0, 'clearCrystalBitmapCache() must empty cache to 0');
+
+    const drawCalls = [];
+    const targetCtx = {
+      canvas: { getContext() { return targetCtx; } },
+      imageSmoothingEnabled: false,
+      globalAlpha: 1,
+      fillStyle: '',
+      fillRect() {},
+      drawImage(...args) { drawCalls.push(args); },
+    };
+
+    // Non-0.05-aligned scale 1.37 -> explicit (dw, dh) must equal Math.round(GRID_SIZE * 1.37)
+    insigniaMod.drawModelCrystal(targetCtx, 'claude', 100, 100, { scale: 1.37, theme: 'dark', timeMs: 0 });
+    assert.equal(drawCalls.length, 1, 'drawModelCrystal must render via cached bitmap drawImage');
+    assert.equal(drawCalls[0].length, 5, 'P2-3: drawImage must pass explicit 5-arg (canvas, ox, oy, dw, dh)');
+    const expectedSize = Math.round(insigniaMod.GRID_SIZE * 1.37);
+    assert.equal(drawCalls[0][3], expectedSize, `P2-3: explicit dw must match Math.round(GRID_SIZE * 1.37) = ${expectedSize}`);
+    assert.equal(drawCalls[0][4], expectedSize, `P2-3: explicit dh must match Math.round(GRID_SIZE * 1.37) = ${expectedSize}`);
+
+    // True LRU check: populate 96 unique scales, re-touch first key (scale 1.00), then insert 1 more -> scale 1.00 MUST NOT be evicted!
+    insigniaMod.clearCrystalBitmapCache();
+    drawCalls.length = 0;
+    for (let i = 0; i < 96; i += 1) {
+      insigniaMod.drawModelCrystal(targetCtx, 'claude', 100, 100, { scale: 1.0 + i * 0.05, theme: 'dark', timeMs: 0 });
+    }
+    const firstCanvas = drawCalls[0][0];
+    // Touch scale=1.00 again so LRU moves it to MRU!
+    insigniaMod.drawModelCrystal(targetCtx, 'claude', 100, 100, { scale: 1.0, theme: 'dark', timeMs: 0 });
+    // Insert 97th distinct entry -> should evict scale=1.05 (oldest), NOT scale=1.00!
+    insigniaMod.drawModelCrystal(targetCtx, 'claude', 100, 100, { scale: 6.5, theme: 'dark', timeMs: 0 });
+    drawCalls.length = 0;
+    insigniaMod.drawModelCrystal(targetCtx, 'claude', 100, 100, { scale: 1.0, theme: 'dark', timeMs: 0 });
+    assert.equal(drawCalls[0][0], firstCanvas, 'P2-3: True LRU must keep recently-hit crystal bitmap cached on eviction');
+
+    // Clear releases all offscreen canvases (zeroes dimensions and empties map)
+    insigniaMod.clearCrystalBitmapCache();
+    assert.equal(insigniaMod.getCrystalBitmapCacheSize(), 0, 'P2-3: clearCrystalBitmapCache() must reset cache size to 0');
+    assert.equal(firstCanvas.width, 0, 'P2-3: clearCrystalBitmapCache() must zero canvas backing width');
+  } finally {
+    globalThis.document = prevDoc;
   }
 });

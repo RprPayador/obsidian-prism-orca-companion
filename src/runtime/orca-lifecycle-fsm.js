@@ -402,12 +402,89 @@
       if (!pet || !pet.greeting) return;
       const peerId = pet.greeting.peerId;
       pet.greeting = null;
+      resetAnimTransform(pet);
       if (peerId && pets.has(peerId)) {
         const peer = pets.get(peerId);
         if (peer && peer.greeting && peer.greeting.peerId === pet.sessionId) {
           peer.greeting = null;
+          resetAnimTransform(peer);
         }
       }
+    }
+
+    function dropAirbornePetToFloorIfNeeded(targetPet) {
+      if (
+        !targetPet ||
+        targetPet.species === 'pi' ||
+        targetPet.dragging ||
+        targetPet.inTossFall ||
+        targetPet.stage === LIFECYCLE_STAGES.RETIRING ||
+        targetPet.stage === LIFECYCLE_STAGES.RETIRED
+      ) {
+        return;
+      }
+      const floorBelow = findNearestFloorAtOrBelow(targetPet.x, targetPet.y);
+      const targetY = floorBelow ? floorBelow.y1 : terrain.statusBarY;
+      if (targetPet.y < targetY - 2) {
+        startGravityDropForPet(targetPet, {
+          vx: clamp(targetPet.vx || 0, -90, 90),
+          vy: M.max(12, targetPet.vy || 0),
+          gravity: 680,
+          targetFloorId: floorBelow ? floorBelow.id : 'floor:status-bar',
+          targetFloorY: targetY,
+        });
+      } else if (floorBelow && targetPet.surfaceKind === 'air') {
+        targetPet.y = floorBelow.y1;
+        targetPet.surfaceId = floorBelow.id;
+        targetPet.surfaceKind = 'floor';
+        targetPet.surfaceOrientation = 'floor';
+        targetPet.inJumpArc = false;
+        targetPet.inDrop = false;
+      }
+    }
+
+    function clearPassingWithPeer(pet, opts = {}) {
+      if (!pet) return false;
+      const ps = pet.passingState;
+      const hadPassing = Boolean(ps);
+      const peerId = ps?.peerId || null;
+      const wasAirbornePass = Boolean(
+        ps &&
+        (ps.mode === 'leap_over' || ps.mode === 'polite_pass_go') &&
+        pet.species !== 'pi'
+      );
+      pet.passingState = null;
+      resetAnimTransform(pet);
+
+      const clearedPeers = [];
+      if (peerId && pets.has(peerId)) {
+        const peer = pets.get(peerId);
+        if (peer && peer.passingState && peer.passingState.peerId === pet.sessionId) {
+          clearedPeers.push({ peer, prevMode: peer.passingState.mode, bypassRoute: peer.passingState.bypassRoute || null });
+          peer.passingState = null;
+          resetAnimTransform(peer);
+        }
+      } else {
+        for (const other of pets.values()) {
+          if (other !== pet && other.passingState && other.passingState.peerId === pet.sessionId) {
+            clearedPeers.push({ peer: other, prevMode: other.passingState.mode, bypassRoute: other.passingState.bypassRoute || null });
+            other.passingState = null;
+            resetAnimTransform(other);
+          }
+        }
+      }
+
+      if (wasAirbornePass && opts.dropIfAirborne !== false) {
+        dropAirbornePetToFloorIfNeeded(pet);
+      }
+      for (let i = 0; i < clearedPeers.length; i += 1) {
+        const { peer, prevMode, bypassRoute } = clearedPeers[i];
+        const hasActiveJumpArc = Boolean(prevMode === 'leap_over' && bypassRoute && peer.route === bypassRoute);
+        if ((prevMode === 'polite_pass_go' || (prevMode === 'leap_over' && !hasActiveJumpArc)) && peer.species !== 'pi') {
+          dropAirbornePetToFloorIfNeeded(peer);
+        }
+      }
+      return hadPassing;
     }
 
     // ============================================================================
@@ -1388,7 +1465,7 @@
       pet.tossRestackTargetId = null;
       pet.inJumpArc = false;
       pet.inDrop = false;
-      pet.passingState = null;
+      clearPassingWithPeer(pet, { dropIfAirborne: false });
       pet.stackHop = null;
       clearGreetingWithPeer(pet);
       pet.route = null;
@@ -1689,7 +1766,7 @@
         if (!pet.passingState) continue;
         const ps = pet.passingState;
         if (pet.dragging || pet.inTossFall || pet.stackBelowId || (ps.peerId && isInSameStack(pet.sessionId, ps.peerId))) {
-          pet.passingState = null;
+          clearPassingWithPeer(pet, { dropIfAirborne: false });
           continue;
         }
         const at = pet.animTransform || resetAnimTransform(pet);
@@ -1954,7 +2031,7 @@
               const v = clamp((u - 0.18) / 0.64, 0, 1);
               const smooth = v * v * (3 - 2 * v);
               const hopPhase = v * 5 * M.PI;
-              const hopLift = M.abs(M.sin(hopPhase)) * clamp(Number(ps.archLiftPx) || 7.5, 5.5, 8.5);
+              const hopLift = M.abs(M.sin(hopPhase)) * clamp(Number(ps.vaultPeakPx) || Number(ps.archLiftPx) || 7.5, 2.5, 8.5);
               nextX = ps.startX + (ps.endX - ps.startX) * smooth;
               nextY = ps.startY + (ps.endY - ps.startY) * smooth - hopLift;
               at.phase = 'scurry';
@@ -2191,8 +2268,14 @@
               emitInteractionFx('wind', pet.x - pDir * 10, pet.y - 20, { count: 2, dir: -pDir, species: pet.species });
             }
             if (pet.route !== ps.bypassRoute || (!pet.inJumpArc && !pet.route)) {
-              ps.phase = 'landing';
-              ps.landingRemainingSec = ps.landingSec || 0.34;
+              const floorBelow = findNearestFloorAtOrBelow(pet.x, pet.y);
+              const targetY = floorBelow ? floorBelow.y1 : terrain.statusBarY;
+              if (pet.y < targetY - 6) {
+                clearPassingWithPeer(pet, { dropIfAirborne: true });
+              } else {
+                ps.phase = 'landing';
+                ps.landingRemainingSec = ps.landingSec || 0.34;
+              }
             }
           }
         } else if (ps.mode === 'swoop_over') {
@@ -2690,6 +2773,7 @@
         nextStage === LIFECYCLE_STAGES.RETIRING
       ) {
         clearGreetingWithPeer(pet);
+        clearPassingWithPeer(pet, { dropIfAirborne: nextStage !== LIFECYCLE_STAGES.RETIRING });
       }
       if (nextStage === LIFECYCLE_STAGES.WORKING) {
         pet.clipProgress = 0;
@@ -2702,9 +2786,11 @@
         pet.homingPull = 0;
         pet.retireSubphase = null;
         pet.greeting = null;
-        pet.route = null;
-        pet.waypointIdx = 0;
-        pet.segElapsed = 0;
+        if (!pet.inTossFall) {
+          pet.route = null;
+          pet.waypointIdx = 0;
+          pet.segElapsed = 0;
+        }
         pet.workCyclePhase = 'patrol';
         pet.workCycleRemainingSec = randRange(rng, 1.8, 3.2);
         if (pet.pendingAckHop) {
@@ -2717,9 +2803,11 @@
             durationSec: config.ackHopSec,
           };
         }
-        planWorkAnchorRoute(pet);
-        if (!pet.route) {
-          planWorkingPatrolRoute(pet);
+        if (!pet.inTossFall) {
+          planWorkAnchorRoute(pet);
+          if (!pet.route) {
+            planWorkingPatrolRoute(pet);
+          }
         }
       } else if (nextStage === LIFECYCLE_STAGES.ATTENTION) {
         pet.clipProgress = 0;
@@ -2730,7 +2818,9 @@
         pet.siren = pet.attentionKind === 'error';
         pet.pose = pet.siren ? 'siren' : pet.species === 'pi' ? 'tilt' : 'peek';
         pet.sym = pet.siren ? 'bang' : 'q';
-        planAttentionRoute(pet);
+        if (!pet.inTossFall) {
+          planAttentionRoute(pet);
+        }
       } else if (nextStage === LIFECYCLE_STAGES.COMPLETED_UNREAD) {
         pet.clipProgress = 0;
         pet.siren = false;
@@ -2816,7 +2906,9 @@
         pet.siren = false;
         pet.greeting = null;
         pet.homingPull = 1;
-        planHomingRoute(pet);
+        if (!pet.inTossFall) {
+          planHomingRoute(pet);
+        }
       } else if (nextStage === LIFECYCLE_STAGES.RETIRING) {
         pet.route = null;
         pet.waypointIdx = 0;
@@ -3519,6 +3611,8 @@
         lastTurnKey: pet.lastTurnKey,
       };
       if (pet.dragging) cancelDrag(sessionId);
+      clearPassingWithPeer(pet, { dropIfAirborne: false });
+      clearGreetingWithPeer(pet);
       if (pet.stackBelowId || pet.stackAboveId) {
         unstackPet(sessionId, { mode: 'detach_only' });
       }
@@ -4129,17 +4223,13 @@
           reconcileTargets.push(p);
         }
         terrainPhysics.reconcilePetsWithTerrain(reconcileTargets, prevTerrain, nextTerrain);
-        // Cleanly cancel any active passing/greeting interaction if a pet's ledge vanished mid-interaction
+        // Cleanly cancel any active passing/greeting interaction ONLY if a pet's standing ledge genuinely vanished (p.inDrop)
+        // or a non-flying grounded pet became detached without an active jump arc — NEVER abort active leap_over arcs or flying Pi!
         for (let i = 0; i < reconcileTargets.length; i += 1) {
           const p = reconcileTargets[i];
-          if (p.inDrop || p.surfaceKind === 'air') {
+          if (p.inDrop || (p.surfaceKind === 'air' && !p.inJumpArc && p.species !== 'pi')) {
             if (p.passingState && p.passingState.mode !== 'swoop_over') {
-              const peerId = p.passingState.peerId;
-              p.passingState = null;
-              if (peerId && pets.has(peerId)) {
-                const peer = pets.get(peerId);
-                if (peer.passingState && peer.passingState.peerId === p.sessionId) peer.passingState = null;
-              }
+              clearPassingWithPeer(p, { dropIfAirborne: false });
             }
             if (p.greeting) clearGreetingWithPeer(p);
           }

@@ -4595,6 +4595,36 @@
         const tyBase = drawY + mmY + atOffY;
         if (isWall) {
           pushDirtyRect(nextDirtyRects, txCenter - 96, tyBase - 68, 192, 136);
+        } else if (hasAnimTransform && (M.abs(atRot) > 0.35 || atScaleX > 1.2 || atScaleY > 1.2 || M.abs(rot) > 0.15)) {
+          // Exact 4-corner transformed AABB matching translate(txCenter,tyBase)->rotate(rot)->translate(0,-24)->rotate(atRot)->translate(0,24)->scale(atScaleX,atScaleY)
+          const cosA = atRot !== 0 ? M.cos(atRot) : 1;
+          const sinA = atRot !== 0 ? M.sin(atRot) : 0;
+          const cosR = rot !== 0 ? M.cos(rot) : 1;
+          const sinR = rot !== 0 ? M.sin(rot) : 0;
+          const sx0 = offX * atScaleX;
+          const sx1 = (offX + drawW) * atScaleX;
+          const py0 = offY * atScaleY + 24;
+          const py1 = (offY + drawH) * atScaleY + 24;
+          let minWx = Infinity;
+          let maxWx = -Infinity;
+          let minWy = Infinity;
+          let maxWy = -Infinity;
+          for (let ci = 0; ci < 4; ci += 1) {
+            const sx = (ci & 1) ? sx1 : sx0;
+            const py = (ci & 2) ? py1 : py0;
+            const rx1 = sx * cosA - py * sinA;
+            const ry1 = sx * sinA + py * cosA - 24;
+            const wx = txCenter + (rx1 * cosR - ry1 * sinR);
+            const wy = tyBase + (rx1 * sinR + ry1 * cosR);
+            if (wx < minWx) minWx = wx;
+            if (wx > maxWx) maxWx = wx;
+            if (wy < minWy) minWy = wy;
+            if (wy > maxWy) maxWy = wy;
+          }
+          pushDirtyRect(nextDirtyRects, minWx - 6, minWy - 6, maxWx - minWx + 12, maxWy - minWy + 12);
+          if (projectedShadowY !== null) {
+            pushDirtyRect(nextDirtyRects, drawX - 30, projectedShadowY - 8, 60, 18);
+          }
         } else if (pet.dragging || pet.inTossFall || pet.inJumpArc || pet.inDrop || pet.passingState || hasAnimTransform) {
           pushDirtyRect(nextDirtyRects, txCenter - 78, tyBase - 102, 156, 126);
           if (projectedShadowY !== null) {
@@ -4602,6 +4632,10 @@
           }
         } else {
           pushDirtyRect(nextDirtyRects, txCenter - 62, tyBase - 90, 124, 108);
+        }
+        if (hasAffiliation && pet.stage !== 'retiring' && (M.abs(atOffX) > 4 || M.abs(atOffY) > 8 || M.abs(atRot) > 0.35)) {
+          // Foot-anchored affiliation halo stays at (drawX+mmX, drawY+mmY) even when animTransform displaces or flips the sprite
+          pushDirtyRect(nextDirtyRects, drawX + mmX - 28, drawY + mmY - 12, 56, 24);
         }
         if (useClip && portal) {
           const glintY = pet.stage === 'spawning' && portal.edge !== 'top' ? drawY - 14 : portal.y;
@@ -4860,8 +4894,8 @@
       if (isFn(el.matchesSingle)) {
         if (DYNAMIC_SCROLLER_SEL.split(',').some((s) => Boolean(safeTry(() => el.matchesSingle(s.trim()))))) return true;
       }
-      // Also allow any scrollable workspace container with overflow scroll/auto when scrolling (debounced 150ms, 0 sync reads!)
-      if (el !== doc && el !== doc?.documentElement && el !== doc?.body && el.scrollHeight > el.clientHeight + 2) {
+      // Any non-document element firing a `scroll` event is already scrolling (strictly 0 sync layout reads!)
+      if (el !== doc && el !== doc?.documentElement && el !== doc?.body) {
         return true;
       }
       return false;
@@ -5764,6 +5798,7 @@
       hoverHighlightAlpha = 0;
       for (const id of [...hitboxes.keys()]) removeHitbox(id);
       spriteCache.clear();
+      safeTry(() => insignia?.clearCrystalBitmapCache?.());
       safeTry(() => canvas.remove());
       safeTry(() => hitLayer.remove());
       safeTry(() => tooltipEl.remove());

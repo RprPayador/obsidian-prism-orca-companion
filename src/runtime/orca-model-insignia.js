@@ -1486,7 +1486,12 @@
     const qScale = M.round(scale * 20) / 20;
     const key = `${family.id}|${isLight ? 1 : 0}|${qScale}|${isMini ? 1 : 0}`;
     let entry = CRYSTAL_BITMAP_CACHE.get(key);
-    if (entry) return entry;
+    if (entry) {
+      // Promote hit to MRU for true LRU eviction instead of FIFO
+      CRYSTAL_BITMAP_CACHE.delete(key);
+      CRYSTAL_BITMAP_CACHE.set(key, entry);
+      return entry;
+    }
 
     const gridSz = isMini ? MINI_GRID_SIZE : GRID_SIZE;
     const w = M.max(1, M.round(gridSz * qScale));
@@ -1543,6 +1548,32 @@
     return entry;
   }
 
+  function clearCrystalBitmapCache() {
+    for (const entry of CRYSTAL_BITMAP_CACHE.values()) {
+      if (entry && entry.canvas) {
+        try {
+          entry.canvas.width = 0;
+          entry.canvas.height = 0;
+        } catch {}
+      }
+    }
+    CRYSTAL_BITMAP_CACHE.clear();
+    for (let i = 0; i < CRYSTAL_BITMAP_FREE.length; i += 1) {
+      const tile = CRYSTAL_BITMAP_FREE[i];
+      if (tile && tile.canvas) {
+        try {
+          tile.canvas.width = 0;
+          tile.canvas.height = 0;
+        } catch {}
+      }
+    }
+    CRYSTAL_BITMAP_FREE.length = 0;
+  }
+
+  function getCrystalBitmapCacheSize() {
+    return CRYSTAL_BITMAP_CACHE.size;
+  }
+
   function drawModelCrystal(ctx, familyInput, x, y, opts) {
     if (!ctx) return null;
     const family = coerceFamily(familyInput);
@@ -1572,7 +1603,8 @@
 
     const cachedBmp = canUseCrystalBitmapCache(ctx) ? getCachedCrystalBitmap(family, isLight, scale, false) : null;
     if (cachedBmp) {
-      ctx.drawImage(cachedBmp.canvas, ox, oy);
+      const targetSize = M.max(1, M.round(GRID_SIZE * scale));
+      ctx.drawImage(cachedBmp.canvas, ox, oy, targetSize, targetSize);
     } else {
       const runs = family._runs;
       let lastFill = '';
@@ -1665,7 +1697,8 @@
 
     const cachedMiniBmp = canUseCrystalBitmapCache(ctx) ? getCachedCrystalBitmap(family, isLight, scale, true) : null;
     if (cachedMiniBmp) {
-      ctx.drawImage(cachedMiniBmp.canvas, ox, oy);
+      const targetSize = M.max(1, M.round(MINI_GRID_SIZE * scale));
+      ctx.drawImage(cachedMiniBmp.canvas, ox, oy, targetSize, targetSize);
     } else {
       const runs = family._miniRuns;
       let lastFill = '';
@@ -2910,6 +2943,8 @@
     computeCrystalAnchor,
     drawModelCrystal,
     drawMiniModelCrystal,
+    clearCrystalBitmapCache,
+    getCrystalBitmapCacheSize,
     createTrailPool,
     createModelTrailPool,
     emitFromCrystal,
