@@ -1,4 +1,4 @@
-// Gate 22 (Item 50): Cross-Host Light Theme Adaptation Regression Suite (crystal-light & alabaster-light on html.dark)
+// Gate 22: Cross-Host Light Theme Adaptation Regression Suite (crystal-light & alabaster-light on html.dark)
 // Verifies zero residual dark blocks (luma < 140), zero dark pseudo-element/gradient veils,
 // WCAG AA/AAA text & syntax legibility across real Orca v1.4.297 DOM components (left active Bot chat row,
 // right sticky Item Detail header + worker capsules + bottom comment fade/composer, worktree hover/sticky rows,
