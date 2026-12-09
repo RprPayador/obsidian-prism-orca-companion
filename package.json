@@ -1,6 +1,6 @@
 {
   "name": "obsidian-prism-orca-companion",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Zero-patch, reversible Route B-CDP companion for Orca Desktop v1.4.x — native HiDPI WebGL2 flowing code, zero-veil obsidian/crystal glass surfaces, and global 5-mascot stage.",
   "private": true,
   "license": "GPL-3.0-or-later",
