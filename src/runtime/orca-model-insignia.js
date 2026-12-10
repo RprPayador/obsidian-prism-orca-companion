@@ -421,7 +421,7 @@
       displayName: 'MiniMax',
       shortBadge: 'MM',
       regex: /mini[-_\s]?max|abab|(?:mini[-_\s]?max|mm)[-_\s./:]?m[123](?:$|[^a-z0-9])/i,
-      agentHintRegex: /\b(?:minimax|abab)\b/i,
+      agentHintRegex: /\b(?:minimax|minimax-code|mcode|abab)\b/i,
       crystalShape: 'Crimson-coral acoustic wave crystal',
       shimmerStyle: 'acousticPulse',
       trailStyle: 'acousticPulseSand',

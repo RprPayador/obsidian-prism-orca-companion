@@ -1,7 +1,7 @@
-/* Obsidian Prism Route B-CDP — Zero-Veil Obsidian/Crystal Glass Surface System for Orca Desktop v1.4.287-v1.4.299
- * Calibrated directly against Orca v1.4.287, v1.4.294, v1.4.295, v1.4.297 and v1.4.299 renderer CSS/JSX (shell-card data attributes, floating workspace shared tab strips & splits, pane-matched rounded pill tabs, auto-hide app rail, split terminal status pills, composer-surface question cards & worker dock pill, media viewer scrim, Settings card).
+/* Obsidian Prism Route B-CDP — Zero-Veil Obsidian/Crystal Glass Surface System for Orca Desktop v1.4.287-v1.4.301
+ * Calibrated directly against Orca v1.4.287, v1.4.294, v1.4.295, v1.4.297, v1.4.299 and v1.4.300-v1.4.301 renderer CSS/JSX (shell-card data attributes, floating workspace shared tab strips & splits, pane-matched rounded pill tabs, auto-hide app rail, split terminal status pills, composer-surface question cards & worker dock pill, unified browser import modal, redesigned workspace cleanup settings & review dialog, grouped resumed-agents toast, media viewer scrim, Settings card).
  * Performance Iron Law: ZERO blur filters on scrolling or full-window containers.
- * Security Iron Law: NEVER touches security-dialog custom properties or .plugin-security-chrome; modals and popovers stay opaque.
+ * Security Iron Law: NEVER touches security-dialog custom properties, --discord-mention*, or .plugin-security-chrome; modals and popovers stay opaque.
  */
 
 /* ============================================================================
@@ -1422,6 +1422,18 @@ html:not(.dark)[data-orca-prism="1"] #root .plugin-security-chrome {
   --git-graph-lane-3: #994f00;
 }
 
+/* Re-evaluate host-native warning text/foreground tokens on .plugin-security-chrome across all mount
+ * points (#root, body, Radix portal, dialog) so companion --foreground on <html> never shifts host color-mix(). */
+html.dark[data-orca-prism="1"] .plugin-security-chrome {
+  --status-warning-text: var(--status-warning);
+  --status-warning-foreground: color-mix(in srgb, var(--status-warning) 70%, var(--foreground));
+}
+
+html:not(.dark)[data-orca-prism="1"] .plugin-security-chrome {
+  --status-warning-text: color-mix(in srgb, var(--status-warning) 70%, var(--foreground));
+  --status-warning-foreground: color-mix(in srgb, var(--status-warning) 70%, var(--foreground));
+}
+
 /* Scoped light-mode success utilities via --op-success* (never overriding host success variables on <html>) */
 html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) :is(
   .text-status-success,
@@ -1480,6 +1492,64 @@ html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca
 
 html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .dark\:text-agent-question:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
   color: var(--agent-question-text);
+}
+
+/* Scoped light-mode warning utilities (v1.4.300-v1.4.301 #59880/#59881/#60959/#59823/#60582):
+ * fixes 1.92:1 dark-host yellow-on-white contrast in Browser Data Import results, Workspace Cleanup
+ * review notices/dots, StatusBar/Plugin warning tones & Resumed-Agents toasts, plus pairs
+ * .bg-status-warning.text-black badges with #FFFFFF (5.02:1 WCAG AA) while strictly excluding .plugin-security-chrome. */
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) :is(
+  .text-status-warning,
+  .data-\[tone\=warning\]\:text-status-warning[data-tone="warning"]
+):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: var(--op-warning);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .text-status-warning\/70:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: color-mix(in srgb, var(--op-warning-text) 88%, transparent);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) :is(
+  .text-status-warning-text,
+  .text-status-warning-foreground,
+  .hover\:text-status-warning-text:hover,
+  .data-\[tone\=warning\]\:text-status-warning-text[data-tone="warning"]
+):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: var(--op-warning-text);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .bg-status-warning:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  background-color: var(--op-warning);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .bg-status-warning.text-black:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: #FFFFFF;
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .bg-status-warning-text:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  background-color: var(--op-warning-text);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .bg-status-warning-background:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  background-color: var(--op-warning-bg);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) :is(
+  .border-status-warning,
+  .data-\[border\=warning\]\:border-status-warning[data-border="warning"]
+):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  border-color: var(--op-warning);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) :is(
+  .border-status-warning\/45,
+  .data-\[tone\=warning\]\:border-status-warning\/45[data-tone="warning"]
+):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  border-color: color-mix(in oklab, var(--op-warning) 45%, transparent);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .border-status-warning-border:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  border-color: var(--op-warning-border);
 }
 
 /* Floating workspace panel light-mode elevation under dark host (v1.4.299 #57500) */

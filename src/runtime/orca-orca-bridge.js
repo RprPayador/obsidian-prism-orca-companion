@@ -1,4 +1,4 @@
-// Obsidian Prism Orca Companion — Verified Orca Desktop v1.4.287-v1.4.299 Live Data & Interaction Bridge
+// Obsidian Prism Orca Companion — Verified Orca Desktop v1.4.287-v1.4.301 Live Data & Interaction Bridge
 // Zero external dependencies. Dual Node (CommonJS module.exports) + Browser/Electron (window.__ORCA_PRISM_BRIDGE__).
 // Event-driven subscriptions ONLY (zero per-frame DOM polling). Never calls popout-gated revealAgent.
 (function (root) {
@@ -59,6 +59,8 @@
     'activeView',
     'activeWorktreeId',
     'activeTabId',
+    'activeGroupIdByWorktree',
+    'activeTabIdByWorktree',
     'groupsByWorktree',
     'acknowledgedAgentsByPaneKey',
     'manuallyUnreadTurnsByPaneKey',
@@ -550,13 +552,113 @@
     ) || null;
   }
 
-  function classifyWorkPhase(entry, mountedContainerEl = null) {
+  // Orca v1.4.300 (#60760 withApprovalTitle): terminal approval-wait title signals that outrank hook state.
+  // Matches upstream Gemini permission glyph (\u270b) at start, pipe, tmux prefix, or two-space prefix,
+  // Pi/OMP `π !` / `Pi !` / `OMP !` (upstream hnt), Grok/Pi/OMP `- action required`,
+  // and MiniMax Code `Needs approval|input|login | <session> | MCode`.
+  const APPROVAL_TITLE_GEMINI_RE =
+    /(?:^\s*\u270b(?:\s|$)|\|\s*\u270b(?:\s|$)|^\s*[^\s|]+:\s*\u270b(?:\s|$)|["'\s]\u270b  )/u;
+  const APPROVAL_TITLE_PI_SEP_RE = /(?:^|[\s|])(?:\u03c0|Pi|OMP)[ \t]+!(?=\s|$)/u;
+  const APPROVAL_TITLE_SYNTH_RE = /^\s*(?:grok|pi|omp)\s*-\s*action\s+required\s*$/i;
+  const APPROVAL_TITLE_MCODE_RE = /^\s*Needs\s+(?:approval|input|login)\s+\|\s+.+\s+\|\s+MCode\s*$/;
+
+  function hasApprovalWaitTerminalTitle(rawTitle) {
+    if (typeof rawTitle !== 'string') return false;
+    const title = rawTitle.trim();
+    if (!title) return false;
+    return (
+      APPROVAL_TITLE_GEMINI_RE.test(title) ||
+      APPROVAL_TITLE_PI_SEP_RE.test(title) ||
+      APPROVAL_TITLE_SYNTH_RE.test(title) ||
+      APPROVAL_TITLE_MCODE_RE.test(title)
+    );
+  }
+
+  // Real Orca stores runtimePaneTitlesByTabId as Record<tabId, Record<paneIdOrLeafId, title>>
+  // (while older/flat test shapes may pass Record<tabId, title>). Resolve strictly per pane to prevent split bleed.
+  function resolveRuntimeTerminalTitle(state, tabId, termTabId, leafId) {
+    const map = state?.runtimePaneTitlesByTabId;
+    if (!map || typeof map !== 'object') return '';
+    const raw =
+      (tabId && map[tabId] !== undefined ? map[tabId] : undefined) ??
+      (termTabId && map[termTabId] !== undefined ? map[termTabId] : undefined);
+    if (typeof raw === 'string') return raw;
+    if (!raw || typeof raw !== 'object') return '';
+
+    if (leafId !== undefined && leafId !== null && leafId !== '') {
+      const leafKey = String(leafId);
+      if (typeof raw[leafKey] === 'string') return raw[leafKey];
+
+      const layout =
+        (termTabId && state?.terminalLayoutsByTabId?.[termTabId]) ||
+        (tabId && state?.terminalLayoutsByTabId?.[tabId]) ||
+        null;
+      if (layout && typeof layout === 'object') {
+        const mappedIds = [];
+        if (layout.paneIdsByLeafId && layout.paneIdsByLeafId[leafKey] !== undefined) {
+          mappedIds.push(layout.paneIdsByLeafId[leafKey]);
+        }
+        if (layout.ptyIdsByLeafId && layout.ptyIdsByLeafId[leafKey] !== undefined) {
+          mappedIds.push(layout.ptyIdsByLeafId[leafKey]);
+        }
+        if (layout.numericIdByLeafId && layout.numericIdByLeafId[leafKey] !== undefined) {
+          mappedIds.push(layout.numericIdByLeafId[leafKey]);
+        }
+        if (layout.root && typeof layout.root === 'object') {
+          const stack = [layout.root];
+          let guard = 0;
+          while (stack.length > 0 && guard < 128) {
+            guard += 1;
+            const node = stack.pop();
+            if (!node || typeof node !== 'object') continue;
+            if (node.id === leafKey || node.leafId === leafKey) {
+              if (node.paneId !== undefined) mappedIds.push(node.paneId);
+              if (node.numericId !== undefined) mappedIds.push(node.numericId);
+              if (node.ptyId !== undefined) mappedIds.push(node.ptyId);
+              break;
+            }
+            if (node.first) stack.push(node.first);
+            if (node.second) stack.push(node.second);
+            if (Array.isArray(node.children)) {
+              for (let i = 0; i < node.children.length; i += 1) stack.push(node.children[i]);
+            }
+          }
+        }
+        for (let i = 0; i < mappedIds.length; i += 1) {
+          const mappedKey = String(mappedIds[i]);
+          if (typeof raw[mappedKey] === 'string') return raw[mappedKey];
+        }
+      }
+    }
+
+    // Single-pane terminal tab fallback only (strictly avoids cross-pane bleed in multi-pane splits)
+    const keys = Object.keys(raw);
+    if (keys.length === 1 && typeof raw[keys[0]] === 'string') {
+      return raw[keys[0]];
+    }
+    return '';
+  }
+
+  function classifyWorkPhase(entry, mountedContainerEl = null, opts = null) {
     if (!entry) return { phase: 'idle', subPhase: 'idle', error: null };
 
     const state = entry.state;
     const outcome = entry.mainAgent?.outcome || null;
     const failure = entry.mainAgent?.failure || null;
     const prog = entry.programStatus || null;
+    const allowApprovalTitle =
+      opts?.allowApprovalTitle !== false && opts?.surfaceKind !== 'structured';
+    const resolvedTerminalTitle = allowApprovalTitle
+      ? typeof entry.terminalTitle === 'string' && entry.terminalTitle.trim()
+        ? entry.terminalTitle
+        : typeof opts?.terminalTitle === 'string'
+        ? opts.terminalTitle
+        : ''
+      : '';
+    const titleNeedsApproval =
+      allowApprovalTitle &&
+      entry.sessionBoundary !== true &&
+      hasApprovalWaitTerminalTitle(resolvedTerminalTitle);
 
     // 1. Attention — Error / Failure / Interruption (highest priority)
     const domHasError = Boolean(
@@ -594,12 +696,13 @@
       entry.interactivePrompt != null ||
       progBlocked ||
       domNeedsApproval ||
-      domNeedsQuestion
+      domNeedsQuestion ||
+      titleNeedsApproval
     ) {
       const kind =
         domNeedsQuestion || prog?.kind === 'question'
           ? 'question'
-          : domNeedsApproval || prog?.kind === 'permission'
+          : domNeedsApproval || prog?.kind === 'permission' || titleNeedsApproval
           ? 'approval'
           : prog?.kind === 'auth'
           ? 'auth'
@@ -1414,6 +1517,21 @@
     const progBlocked = prog?.state === 'blocked';
     const awaitsApproval = structuredStatus?.awaitsApproval || null;
     const awaitsQuestion = structuredStatus?.awaitsBlockingQuestion || structuredStatus?.awaitsQuestion || null;
+    const allowApprovalTitle =
+      opts?.allowApprovalTitle !== false &&
+      opts?.surfaceKind !== 'structured' &&
+      conv?.surfaceKind !== 'structured';
+    const resolvedTerminalTitle = allowApprovalTitle
+      ? typeof entry.terminalTitle === 'string' && entry.terminalTitle.trim()
+        ? entry.terminalTitle
+        : typeof opts?.terminalTitle === 'string'
+        ? opts.terminalTitle
+        : ''
+      : '';
+    const titleNeedsApproval =
+      allowApprovalTitle &&
+      entry.sessionBoundary !== true &&
+      hasApprovalWaitTerminalTitle(resolvedTerminalTitle);
 
     if (
       state === 'blocked' ||
@@ -1423,7 +1541,8 @@
       awaitsApproval ||
       awaitsQuestion ||
       domApprovalCard ||
-      domQuestionCard
+      domQuestionCard ||
+      titleNeedsApproval
     ) {
       if (prog?.kind === 'auth') {
         return {
@@ -1441,7 +1560,8 @@
         Boolean(awaitsApproval) ||
         Boolean(domApprovalCard) ||
         parsedPrompt?.kind === 'approval' ||
-        prog?.kind === 'permission';
+        prog?.kind === 'permission' ||
+        titleNeedsApproval;
 
       if (isApproval) {
         const domDetail =
@@ -2687,10 +2807,21 @@
         parsed.sessionId && opts.turnTaskCacheBySid
           ? opts.turnTaskCacheBySid.get(parsed.sessionId) || null
           : null;
-      conv.phaseInfo = classifyWorkPhase(entry, containerEl);
+      const isTerminalSurface = parsed.kind === 'terminal';
+      const runtimeTerminalTitle = isTerminalSurface
+        ? resolveRuntimeTerminalTitle(state, tabId, termTabId, parsed.leafId)
+        : '';
+      conv.phaseInfo = classifyWorkPhase(entry, containerEl, {
+        surfaceKind: parsed.kind,
+        allowApprovalTitle: isTerminalSurface,
+        terminalTitle: runtimeTerminalTitle,
+      });
       conv.activityDetail = extractLiveActivityDetail(entry, conv, containerEl, {
         structuredStatus,
         reasoningRecord,
+        surfaceKind: parsed.kind,
+        allowApprovalTitle: isTerminalSurface,
+        terminalTitle: runtimeTerminalTitle,
       });
       conv.taskSummary = extractTaskSummary(conv, entry, state, { document: doc, structuredStatus });
       conv.sessionName = extractSessionName(conv, entry, state, { document: doc, structuredStatus });
@@ -2828,80 +2959,122 @@
       const homeSid = String(b.chatSessionId || b.homeChatSessionId || b.homeSessionId || '').trim();
       const homeDirectChat = homeSid ? directList.find((s) => s.sessionId === homeSid) || null : null;
 
+      const botRawFid = b.folderWorkspaceId ? String(b.folderWorkspaceId).trim() : '';
+      const botStrippedFid = stripWorkspacePrefix(botRawFid);
+      const botPrefFid = botStrippedFid ? `folder:${botStrippedFid}` : '';
+      const botUnified = botRawFid
+        ? state.unifiedTabsByWorktree?.[botPrefFid] ||
+          state.unifiedTabsByWorktree?.[botRawFid] ||
+          state.unifiedTabsByWorktree?.[botStrippedFid] ||
+          []
+        : [];
+      const botWorktreeKey = botRawFid
+        ? state.unifiedTabsByWorktree?.[botPrefFid]
+          ? botPrefFid
+          : botRawFid
+        : null;
+
+      const buildIdleChatFromTab = (tab) => {
+        if (!tab) return null;
+        const idlePaneKey =
+          tab.contentType === 'agent-session'
+            ? `${STRUCTURED_PREFIX}${tab.entityId}:default`
+            : `${tab.entityId}:default`;
+        const idleModel = resolveModelSync({
+          entry: null,
+          state,
+          paneKey: idlePaneKey,
+          sessionId: tab.entityId || null,
+          tabId: tab.id || null,
+          ownerBot: b,
+          modelCache,
+          doc,
+        });
+        const idleSid = tab.entityId || null;
+        const idleStructuredStatus =
+          idleSid && opts.structuredStatusBySessionId
+            ? opts.structuredStatusBySessionId.get(idleSid) || null
+            : null;
+        const idleCachedTurnTask =
+          idleSid && opts.turnTaskCacheBySid ? opts.turnTaskCacheBySid.get(idleSid) || null : null;
+        return {
+          paneKey: idlePaneKey,
+          surfaceKind: tab.contentType === 'agent-session' ? 'structured' : 'terminal',
+          sessionId: idleSid,
+          tabId: tab.id || null,
+          termTabId: tab.contentType === 'terminal' ? tab.entityId : null,
+          leafId: null,
+          groupId: tab.groupId || null,
+          worktreeId: botWorktreeKey,
+          agentType: b.agent || b.launch?.agent || tab.agentSessionAgent || 'claude',
+          model: idleModel || '',
+          sessionName: extractSessionName(
+            {
+              surfaceKind: tab.contentType === 'agent-session' ? 'structured' : 'terminal',
+              sessionId: idleSid,
+              tabId: tab.id || null,
+              worktreeId: botWorktreeKey,
+            },
+            null,
+            state,
+            {
+              document: doc,
+              structuredStatus: idleStructuredStatus,
+              fallbackName: tab.customLabel || tab.customTitle || tab.label || tab.title || 'Home',
+            }
+          ),
+          turnTaskSummary: idleCachedTurnTask?.summary
+            ? sanitizeTargetText(idleCachedTurnTask.summary, 56)
+            : summarizeTurnTask(idleStructuredStatus?.latestPrompt || ''),
+        };
+      };
+
+      // Orca v1.4.301 (#61736): switching bots restores the bot workspace's last active tab
+      // (side chat or Home) via selectActiveTabForWorktree; fall back to Home on v1.4.287-v1.4.299 or cold start.
+      const rawLastActiveBotTab = botRawFid
+        ? selectActiveTabForWorktree(state, [botPrefFid, botRawFid, botStrippedFid])
+        : null;
+      const lastActiveBotTab =
+        rawLastActiveBotTab &&
+        (rawLastActiveBotTab.contentType === 'agent-session' || rawLastActiveBotTab.contentType === 'terminal') &&
+        !/structworker_/i.test(String(rawLastActiveBotTab.entityId || ''))
+          ? rawLastActiveBotTab
+          : null;
+      const lastActiveDirectChat = lastActiveBotTab
+        ? directList.find(
+            (s) =>
+              (lastActiveBotTab.id && s.tabId === lastActiveBotTab.id) ||
+              (lastActiveBotTab.contentType === 'agent-session' &&
+                lastActiveBotTab.entityId &&
+                s.sessionId === lastActiveBotTab.entityId)
+          ) || null
+        : null;
+
       let primaryIdleChat = null;
-      if (directList.length > 0) {
+      if (lastActiveDirectChat) {
+        primaryIdleChat = lastActiveDirectChat;
+      } else if (lastActiveBotTab) {
+        primaryIdleChat = buildIdleChatFromTab(lastActiveBotTab);
+      } else if (directList.length > 0) {
         const sortedAll = [...directList].sort((a, z) => (z.turnKey || 0) - (a.turnKey || 0));
         primaryIdleChat = homeDirectChat || sortedAll[0];
-      } else if (b.folderWorkspaceId) {
-        const rawFid = String(b.folderWorkspaceId).trim();
-        const strippedFid = stripWorkspacePrefix(rawFid);
-        const prefFid = `folder:${strippedFid}`;
-        const botUnified =
-          state.unifiedTabsByWorktree?.[prefFid] ||
-          state.unifiedTabsByWorktree?.[rawFid] ||
-          state.unifiedTabsByWorktree?.[strippedFid] ||
-          [];
+      } else if (botUnified.length > 0) {
         const firstTab =
           (homeSid ? botUnified.find((t) => t && t.contentType === 'agent-session' && t.entityId === homeSid) : null) ||
-          botUnified.find((t) => t && t.contentType === 'agent-session') ||
-          botUnified[0] ||
+          botUnified.find(
+            (t) =>
+              t &&
+              t.contentType === 'agent-session' &&
+              !/structworker_/i.test(String(t.entityId || ''))
+          ) ||
+          botUnified.find((t) => t && t.contentType === 'terminal') ||
           null;
-        if (firstTab) {
-          const idlePaneKey =
-            firstTab.contentType === 'agent-session'
-              ? `${STRUCTURED_PREFIX}${firstTab.entityId}:default`
-              : `${firstTab.entityId}:default`;
-          const idleModel = resolveModelSync({
-            entry: null,
-            state,
-            paneKey: idlePaneKey,
-            sessionId: firstTab.entityId || null,
-            tabId: firstTab.id || null,
-            ownerBot: b,
-            modelCache,
-            doc,
-          });
-          const idleSid = firstTab.entityId || null;
-          const idleStructuredStatus =
-            idleSid && opts.structuredStatusBySessionId
-              ? opts.structuredStatusBySessionId.get(idleSid) || null
-              : null;
-          const idleCachedTurnTask =
-            idleSid && opts.turnTaskCacheBySid ? opts.turnTaskCacheBySid.get(idleSid) || null : null;
-          primaryIdleChat = {
-            paneKey: idlePaneKey,
-            surfaceKind: firstTab.contentType === 'agent-session' ? 'structured' : 'terminal',
-            sessionId: idleSid,
-            tabId: firstTab.id || null,
-            termTabId: firstTab.contentType === 'terminal' ? firstTab.entityId : null,
-            leafId: null,
-            groupId: firstTab.groupId || null,
-            worktreeId: state.unifiedTabsByWorktree?.[prefFid] ? prefFid : rawFid,
-            agentType: b.agent || b.launch?.agent || firstTab.agentSessionAgent || 'claude',
-            model: idleModel || '',
-            sessionName: extractSessionName(
-              {
-                surfaceKind: firstTab.contentType === 'agent-session' ? 'structured' : 'terminal',
-                sessionId: idleSid,
-                tabId: firstTab.id || null,
-                worktreeId: state.unifiedTabsByWorktree?.[prefFid] ? prefFid : rawFid,
-              },
-              null,
-              state,
-              {
-                document: doc,
-                structuredStatus: idleStructuredStatus,
-                fallbackName: firstTab.customLabel || firstTab.customTitle || firstTab.label || firstTab.title || 'Home',
-              }
-            ),
-            turnTaskSummary: idleCachedTurnTask?.summary
-              ? sanitizeTargetText(idleCachedTurnTask.summary, 56)
-              : summarizeTurnTask(idleStructuredStatus?.latestPrompt || ''),
-          };
-        }
+        primaryIdleChat = buildIdleChatFromTab(firstTab);
       }
 
       // Stage 7: Permanent Resident Bot big crystal ALWAYS reflects its Home / Primary Chat model (even when idle or running sub-chats!)
+      const primaryIdleIsHome =
+        Boolean(primaryIdleChat) && (!homeSid || primaryIdleChat.sessionId === homeSid);
       let launchConfigHomeModel = '';
       if (state.agentLaunchConfigByPaneKey && typeof state.agentLaunchConfigByPaneKey === 'object') {
         const candidateKeys = [];
@@ -2911,7 +3084,7 @@
             if (k === homeSid || k.startsWith(prefix)) candidateKeys.push(k);
           }
         }
-        if (primaryIdleChat?.paneKey && !candidateKeys.includes(primaryIdleChat.paneKey)) {
+        if (primaryIdleIsHome && primaryIdleChat?.paneKey && !candidateKeys.includes(primaryIdleChat.paneKey)) {
           candidateKeys.push(primaryIdleChat.paneKey);
         }
         for (let ci = 0; ci < candidateKeys.length; ci += 1) {
@@ -2924,10 +3097,8 @@
       }
       const cachedHomeModel =
         (homeSid && modelCache?.get(homeSid)) ||
-        (primaryIdleChat?.sessionId && modelCache?.get(primaryIdleChat.sessionId)) ||
+        (primaryIdleIsHome && primaryIdleChat?.sessionId && modelCache?.get(primaryIdleChat.sessionId)) ||
         '';
-      const primaryIdleIsHome =
-        Boolean(primaryIdleChat) && (!homeSid || primaryIdleChat.sessionId === homeSid);
       const homeModel =
         homeDirectChat?.model ||
         (primaryIdleIsHome ? primaryIdleChat?.model : '') ||
@@ -3053,8 +3224,55 @@
   }
 
   // ============================================================================
-  // 7. Visible Active PaneKeys & Reviewed-Session Tracker (Spec Section 3)
+  // 7. Visible Active PaneKeys, Last-Active Tab Selection (#61736) & Reviewed-Session Tracker
   // ============================================================================
+
+  // Mirrors Orca v1.4.301 (#61736) selectActiveTabForWorktree while remaining 100% compatible
+  // with both TabGroup[] arrays (real Orca) and legacy plain-object maps + folder: prefix variants.
+  function selectActiveTabForWorktree(state, worktreeIdOrCandidates) {
+    if (!state || typeof state !== 'object') return null;
+    const rawList = Array.isArray(worktreeIdOrCandidates)
+      ? worktreeIdOrCandidates
+      : [worktreeIdOrCandidates];
+    const candidates = [];
+    for (let i = 0; i < rawList.length; i += 1) {
+      const raw = String(rawList[i] || '').trim();
+      if (!raw) continue;
+      if (!candidates.includes(raw)) candidates.push(raw);
+      const stripped = stripWorkspacePrefix(raw);
+      if (stripped && !candidates.includes(stripped)) candidates.push(stripped);
+      const prefixed = stripped ? `folder:${stripped}` : '';
+      if (prefixed && !candidates.includes(prefixed)) candidates.push(prefixed);
+    }
+    for (let i = 0; i < candidates.length; i += 1) {
+      const key = candidates[i];
+      const tabs = state.unifiedTabsByWorktree?.[key];
+      if (!Array.isArray(tabs) || tabs.length === 0) continue;
+      let activeTabId = null;
+      const groups = state.groupsByWorktree?.[key];
+      const activeGroupId = state.activeGroupIdByWorktree?.[key];
+      if (Array.isArray(groups)) {
+        const grp =
+          (activeGroupId ? groups.find((g) => g && g.id === activeGroupId) : null) ||
+          (groups.length === 1 ? groups[0] : groups.find((g) => g && g.activeTabId)) ||
+          groups[0];
+        if (grp?.activeTabId) activeTabId = grp.activeTabId;
+      } else if (groups && typeof groups === 'object') {
+        const grp =
+          (activeGroupId ? groups[activeGroupId] : null) ||
+          Object.values(groups).find((g) => g && g.activeTabId);
+        if (grp?.activeTabId) activeTabId = grp.activeTabId;
+      }
+      if (!activeTabId && state.activeTabIdByWorktree?.[key]) {
+        activeTabId = state.activeTabIdByWorktree[key];
+      }
+      if (activeTabId) {
+        const matched = tabs.find((t) => t && t.id === activeTabId);
+        if (matched) return matched;
+      }
+    }
+    return null;
+  }
 
   function getVisibleActivePaneKeys(store) {
     const visible = new Set();
@@ -3466,6 +3684,15 @@
 
     const { worktreeId, sessionId } = conv;
     const domTabId = resolveDomTabId(conv);
+    const botChatCandidates = [];
+    if (conv.isResident) {
+      if (conv.jumpSessionId) botChatCandidates.push(conv.jumpSessionId);
+      if (conv.homeSessionId && !botChatCandidates.includes(conv.homeSessionId)) {
+        botChatCandidates.push(conv.homeSessionId);
+      }
+    } else if (sessionId) {
+      botChatCandidates.push(sessionId);
+    }
 
     if (domTabId) {
       const existingTab = safeTry(() =>
@@ -3474,15 +3701,41 @@
       if (existingTab) return activateTabEl(existingTab);
     }
 
-    if (sessionId) {
+    const tryClickBotEntryCard = () => {
+      if (!conv.isResident) return false;
+      const botListEl = safeTry(() => doc.querySelector('[data-bot-sidebar-list]')) || null;
+      const botEntryCard = findBotSidebarEntryCard(botListEl, {
+        botId: conv.botId || conv.affiliation?.ownerBotId || '',
+        botName: conv.botName || conv.projectName || '',
+        sessionId: conv.jumpSessionId || conv.homeSessionId || '',
+        directSessionIds: botChatCandidates,
+      });
+      if (botEntryCard) {
+        if (isFn(botEntryCard.click)) safeTry(() => botEntryCard.click());
+        return true;
+      }
+      return false;
+    };
+
+    // #61736: when a Resident Bot's last active tab is a terminal tab, clicking the Bot entry card
+    // restores that terminal tab directly instead of jumping back to Home Chat via [data-bot-sidebar-chat].
+    if (conv.isResident && conv.surfaceKind === 'terminal') {
+      if (tryClickBotEntryCard()) return true;
+    }
+
+    for (let bi = 0; bi < botChatCandidates.length; bi += 1) {
+      const sid = String(botChatCandidates[bi] || '').trim();
+      if (!sid) continue;
       const botChat = safeTry(() =>
-        doc.querySelector(`[data-bot-sidebar-list] [data-bot-sidebar-chat="${cssEscape(sessionId)}"]`)
+        doc.querySelector(`[data-bot-sidebar-list] [data-bot-sidebar-chat="${cssEscape(sid)}"]`)
       );
       if (botChat) {
         if (isFn(botChat.click)) safeTry(() => botChat.click());
         return true;
       }
     }
+
+    if (tryClickBotEntryCard()) return true;
 
     if (!worktreeId) return false;
     const rawWt = String(worktreeId).trim();
@@ -3537,6 +3790,9 @@
       const s = store.getState();
       if (s) {
         const { worktreeId, tabId, leafId, sessionId, surfaceKind } = conv;
+        const targetSessionId = conv.isResident
+          ? conv.jumpSessionId || conv.homeSessionId || null
+          : sessionId;
 
         if (s.activeView !== 'terminal' && isFn(s.setActiveView)) {
           s.setActiveView('terminal');
@@ -3558,11 +3814,12 @@
         const wtStripped2 = stripWorkspacePrefix(worktreeId);
         const unified =
           (worktreeId && s2?.unifiedTabsByWorktree?.[worktreeId]) ||
+          (wtStripped2 && s2?.unifiedTabsByWorktree?.[`folder:${wtStripped2}`]) ||
           (wtStripped2 && s2?.unifiedTabsByWorktree?.[wtStripped2]) ||
           [];
         const targetUnified = unified.find((t) =>
           surfaceKind === 'structured'
-            ? t.contentType === 'agent-session' && (t.id === tabId || t.entityId === sessionId)
+            ? t.contentType === 'agent-session' && (t.id === tabId || (targetSessionId && t.entityId === targetSessionId))
             : t.id === tabId || (t.contentType === 'terminal' && t.entityId === tabId)
         );
 
@@ -4084,10 +4341,16 @@
         const structuredStatus = sessionId ? structuredStatusBySessionId.get(sessionId) || null : null;
         const reasoningRecord = sessionId ? reasoningBySessionId.get(sessionId) || null : null;
         const cachedTurnTask = sessionId ? turnTaskCacheBySid.get(sessionId) || null : null;
-        conv.phaseInfo = classifyWorkPhase(entry, containerEl);
+        const isTerminalFallback = conv.surfaceKind === 'terminal';
+        conv.phaseInfo = classifyWorkPhase(entry, containerEl, {
+          surfaceKind: conv.surfaceKind,
+          allowApprovalTitle: isTerminalFallback,
+        });
         conv.activityDetail = extractLiveActivityDetail(entry, conv, containerEl, {
           structuredStatus,
           reasoningRecord,
+          surfaceKind: conv.surfaceKind,
+          allowApprovalTitle: isTerminalFallback,
         });
         conv.taskSummary = extractTaskSummary(conv, entry, null, { document: doc, structuredStatus });
         conv.sessionName = extractSessionName(conv, entry, null, { document: doc, structuredStatus });
@@ -4219,6 +4482,8 @@
           next?.activeView !== prev?.activeView ||
           next?.activeWorktreeId !== prev?.activeWorktreeId ||
           next?.activeTabId !== prev?.activeTabId ||
+          next?.activeGroupIdByWorktree !== prev?.activeGroupIdByWorktree ||
+          next?.activeTabIdByWorktree !== prev?.activeTabIdByWorktree ||
           next?.groupsByWorktree !== prev?.groupsByWorktree;
         if (changed) recompute('store_change');
         if (layoutChanged && onLayoutContextChange) {
@@ -4708,8 +4973,11 @@
     resolveBotOwnerForWorktree,
     fetchStructuredSessionModel,
     readDomComposerModelLabel,
+    hasApprovalWaitTerminalTitle,
+    resolveRuntimeTerminalTitle,
     classifyWorkPhase,
     resolveDomTabId,
+    selectActiveTabForWorktree,
     TOOL_KIND_EXACT,
     ACTION_LABEL_CN,
     sanitizeTargetText,
