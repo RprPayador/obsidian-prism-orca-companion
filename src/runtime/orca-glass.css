@@ -906,7 +906,7 @@ html[data-orca-prism="1"] [data-worktree-sidebar-container] {
   background-color: var(--op-left-sidebar) !important;
 }
 
-html[data-orca-prism="1"] [data-app-left-column] .bg-worktree-sidebar:not([data-app-rail-auto-hide] *):not([data-worktree-sticky-header]),
+html[data-orca-prism="1"] [data-app-left-column] .bg-worktree-sidebar:not([data-app-rail-auto-hide] *),
 html[data-orca-prism="1"] [data-app-left-column] [data-worktree-sidebar-container],
 html[data-orca-prism="1"] [data-app-left-column] [data-worktree-sidebar],
 html[data-orca-prism="1"] [data-app-left-column] .worktree-sidebar-scrollbar,
@@ -914,11 +914,6 @@ html[data-orca-prism="1"] [data-app-left-column] .titlebar-left {
   background: transparent !important;
   background-color: transparent !important;
   border-right-color: transparent;
-}
-
-/* Keep sticky section headers legible over scrolling left-sidebar worktree rows (RC-12) */
-html[data-orca-prism="1"] [data-app-left-column] [data-worktree-sticky-header]:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
-  background-color: var(--op-left-sidebar) !important;
 }
 
 /* v1.4.294 auto-hidden / peeking floating App Rail keeps crisp opaque surface over workspace content */
