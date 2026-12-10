@@ -459,6 +459,7 @@ html[data-orca-prism="1"][data-orca-prism-theme="obsidian-dark"] body > :is([rol
   --worktree-sidebar-accent-foreground: #F2F2F5;
   --sidebar-border: var(--op-hairline);
   --worktree-sidebar-border: var(--op-hairline);
+  --worktree-sidebar-active-border: rgba(218, 228, 255, 0.20);
   --tab-active-foreground: #F2F2F5;
   --tab-inactive-foreground: #8A8A98;
 }
@@ -472,6 +473,7 @@ html[data-orca-prism="1"][data-orca-prism-theme="warm-dark"] body > :is([role="d
   --worktree-sidebar-accent-foreground: #F2EFE9;
   --sidebar-border: var(--op-hairline);
   --worktree-sidebar-border: var(--op-hairline);
+  --worktree-sidebar-active-border: rgba(232, 204, 168, 0.20);
   --tab-active-foreground: #F2EFE9;
   --tab-inactive-foreground: #A39E93;
 }

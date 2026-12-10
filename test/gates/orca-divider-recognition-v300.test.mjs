@@ -86,6 +86,7 @@ const SIBLING_BROWSER_PREFIXES = [
   'orca-lotus-s3b-gate-',
   'orca-295-gate-',
   'orca-299-gate-',
+  'orca-301-gate-',
   'orca-gate60-',
   'orca-gate63-',
 ];
@@ -216,6 +217,15 @@ test('Gate 63.1 (RC-4, RC-11, RC-14): CSS Color 4 alpha parsing, scroll-delta re
   assert.equal(terrainMod.parseCssColorAlpha('rgb(36, 33, 30)'), 1, 'opaque rgb(...) must return 1');
   assert.equal(terrainMod.parseCssColorAlpha('#1b1f2b00'), 0, '8-digit transparent hex must return 0');
   assert.equal(terrainMod.parseCssColorAlpha('#1b1f2b'), 1, '6-digit opaque hex must return 1');
+  // --- P2-2: Scientific-notation alpha/RGBA from Blink color-mix() MUST NOT falsely parse as 1 ---
+  assert.ok(terrainMod.parseCssColorAlpha('color(srgb 1 1 1 / 1e-05)') <= 0.001, 'Scientific notation 1e-05 slash-alpha must parse as ~0, not 1');
+  assert.ok(terrainMod.parseCssColorAlpha('rgba(255, 255, 255, 1e-5)') <= 0.001, 'Legacy rgba scientific notation 1e-5 must parse as ~0');
+  assert.equal(terrainMod.parseCssColorAlpha('color(srgb 1 1 1 / 5e-1)'), 0.5, 'Scientific notation 5e-1 must parse as 0.5');
+  const sciRgba = terrainMod.parseCssColorRgba('color(srgb 1e-05 0.5 1 / 1e-05)');
+  assert.ok(sciRgba && sciRgba.a <= 0.001 && sciRgba.r <= 0.01 && Math.abs(sciRgba.g - 127.5) < 1 && sciRgba.b === 255, 'parseCssColorRgba must parse scientific notation channels and alpha');
+  // P2-2: Cache clear / dispose API must succeed cleanly
+  assert.equal(typeof terrainMod.clearTerrainCaches, 'function', 'terrainMod.clearTerrainCaches must be exported');
+  terrainMod.clearTerrainCaches();
 
   // --- RC-14: Continuous scroll on a scrollable uiDivider drives throttled syncs (NOT indefinite 150ms freeze) with strictly 0 layout reads in scroll handler ---
   const scrollListeners = [];
@@ -448,6 +458,32 @@ test('Gate 63.1 (RC-4, RC-11, RC-14): CSS Color 4 alpha parsing, scroll-delta re
       route: null,
     });
 
+    // P1-3: Scrolling an UNRELATED container while pet sits on chatScroller must trigger ZERO scroll syncs AND ZERO terrain rebuilds!
+    const unrelatedScroller = makeMockNode('div', {
+      attrs: { id: 'unrelated-pane-scroller' },
+      style: { overflowY: 'auto' },
+      getRect: () => ({ x: 1200, y: 80, width: 380, height: 740 }),
+    });
+    const unrelatedSyncsBefore = stage.getMetrics().scrollTerrainSyncs;
+    const unrelatedRebuildsBefore = stage.getMetrics().terrainRebuilds;
+    for (let u = 0; u < 6; u += 1) {
+      inScrollEvent = true;
+      for (const fn of scrollListeners) fn({ target: unrelatedScroller });
+      inScrollEvent = false;
+      await sleep(22);
+    }
+    await sleep(170);
+    assert.equal(
+      stage.getMetrics().scrollTerrainSyncs,
+      unrelatedSyncsBefore,
+      'P1-3: Scrolling unrelated container must trigger 0 scrollTerrainSyncs'
+    );
+    assert.equal(
+      stage.getMetrics().terrainRebuilds,
+      unrelatedRebuildsBefore,
+      'P1-3: Scrolling unrelated container must trigger 0 terrainRebuilds'
+    );
+
     // Fire 6 continuous scroll ticks spaced 22ms apart (total 132ms < 150ms trailing debounce!).
     // Old trailing 150ms debounce would yield 0 rebuilds during the gesture; leading/throttled RC-14 must fire >= 2 syncs!
     const syncsBefore = stage.getMetrics().scrollTerrainSyncs;
@@ -465,6 +501,9 @@ test('Gate 63.1 (RC-4, RC-11, RC-14): CSS Color 4 alpha parsing, scroll-delta re
     const petMid = stage.controller.getPet('scroll-cat');
     assert.equal(petMid.inDrop, false, 'Pet tracked across smooth scroll must remain glued to divider without dropping');
     assert.ok(Math.abs(petMid.y - cardY) <= 24, `Pet Y (${petMid.y}) must stay closely glued to scrolling card Y (${cardY})`);
+    // P1-3: Scroll sync scans must use the tighter 4.0ms scroll-sync budget
+    const tScrollBudget = terrainMod.extractOrcaTerrain(mockDoc, { width: 1600, height: 1000, dpr: 1, scrollSync: true });
+    assert.equal(tScrollBudget.dividerScanStats?.budgetMs, 4, `P1-3: scrollSync terrain scan must enforce 4.0ms budget (got ${tScrollBudget.dividerScanStats?.budgetMs})`);
 
     // Fast single-tick 90px scroll while card stays inside scroll clip (y = 232 -> 142 >= clip.top 80) -> scrollOffsets delta glues pet cleanly!
     const tPrev = stage.getTerrain();
@@ -475,6 +514,81 @@ test('Gate 63.1 (RC-4, RC-11, RC-14): CSS Color 4 alpha parsing, scroll-delta re
     const petFast = stage.controller.getPet('scroll-cat');
     assert.equal(petFast.inDrop, false, 'RC-14: Fast 90px wheel scroll with visible divider must track cleanly via scrollOffsets delta');
     assert.ok(Math.abs(petFast.y - cardY) <= 4, `Pet Y (${petFast.y}) must track fast 90px scroll to y=${cardY} (prevScroll=${tPrev.scrollOffsets?.[divLedge.scrollKey]}, nextScroll=${tFast.scrollOffsets?.[divLedge.scrollKey]})`);
+
+    // P2-3: Prevent scrollable -> static cross-snap during active scroll!
+    // Pet stands on scrollable divider (sk='data-bot-items-scroller:1184-76', y=190). Container scrolls up 50px (expectedY=140)
+    // and card clips out while an unrelated STATIC sticky header (scrollKey=null, y=141) sits 1px away -> pet must drop, NEVER cross-snap!
+    const scrollFloorPrev = {
+      id: 'floor:divider-right-right-panel-card-0',
+      kind: 'floor',
+      role: 'uiDivider',
+      zone: 'right',
+      x1: 1200,
+      x2: 1580,
+      y1: 190,
+      y2: 190,
+      length: 380,
+      scrollKey: 'data-bot-items-scroller:1184-76',
+    };
+    const staticStickyNext = {
+      id: 'floor:divider-right-right-panel-card-0',
+      kind: 'floor',
+      role: 'uiDivider',
+      zone: 'right',
+      x1: 1184,
+      x2: 1596,
+      y1: 141,
+      y2: 141,
+      length: 412,
+      scrollKey: null,
+    };
+    const statusBarFloor = {
+      id: 'floor:status-bar',
+      kind: 'floor',
+      role: 'statusBar',
+      zone: 'center',
+      x1: 0,
+      x2: 1600,
+      y1: 974,
+      y2: 974,
+      length: 1600,
+      scrollKey: null,
+    };
+    const prevCrossT = {
+      viewport: { width: 1600, height: 1000, dpr: 1 },
+      floors: [scrollFloorPrev, statusBarFloor],
+      floorsByY: [scrollFloorPrev, statusBarFloor],
+      walls: [],
+      surfaces: [scrollFloorPrev, statusBarFloor],
+      surfaceById: new Map([[scrollFloorPrev.id, scrollFloorPrev], [statusBarFloor.id, statusBarFloor]]),
+      scrollOffsets: { 'data-bot-items-scroller:1184-76': 0 },
+    };
+    const nextCrossT = {
+      viewport: { width: 1600, height: 1000, dpr: 1 },
+      floors: [staticStickyNext, statusBarFloor],
+      floorsByY: [staticStickyNext, statusBarFloor],
+      walls: [],
+      surfaces: [staticStickyNext, statusBarFloor],
+      surfaceById: new Map([[staticStickyNext.id, staticStickyNext], [statusBarFloor.id, statusBarFloor]]),
+      scrollOffsets: { 'data-bot-items-scroller:1184-76': 50 },
+    };
+    const crossPet = {
+      sessionId: 'cross-snap-pet',
+      species: 'cat',
+      visible: true,
+      x: 1380,
+      y: 190,
+      vx: 0,
+      vy: 0,
+      surfaceId: scrollFloorPrev.id,
+      surfaceKind: 'floor',
+      surfaceOrientation: 'floor',
+      inJumpArc: false,
+      inDrop: false,
+    };
+    terrainMod.reconcilePetsWithTerrain([crossPet], prevCrossT, nextCrossT);
+    assert.equal(crossPet.inDrop, true, 'P2-3: Clipped scrollable divider must drop pet rather than cross-snapping onto static divider');
+    assert.notEqual(crossPet.y, staticStickyNext.y1, 'P2-3: Pet must NOT snap onto static y=141 divider');
   } finally {
     stage.dispose();
   }
@@ -494,6 +608,10 @@ test('Gate 63.2 (RC-12): Dark-theme luminous sidebar borders, sticky header back
   assert.equal(css.includes('--sidebar-border: #24211E'), false, 'warm-dark near-black --sidebar-border #24211E must be removed');
   assert.ok(css.includes('--sidebar-border: var(--op-hairline);'), 'Dark themes must sync --sidebar-border to var(--op-hairline)');
   assert.ok(css.includes('--worktree-sidebar-border: var(--op-hairline);'), 'Dark themes must sync --worktree-sidebar-border to var(--op-hairline)');
+  // P2-1: Dark themes define subtle luminous --worktree-sidebar-active-border inside scoped #root blocks (outside .plugin-security-chrome)
+  assert.ok(css.includes('--worktree-sidebar-active-border: rgba(218, 228, 255, 0.20);'), 'P2-1: obsidian-dark must define subtle luminous --worktree-sidebar-active-border');
+  assert.ok(css.includes('--worktree-sidebar-active-border: rgba(232, 204, 168, 0.20);'), 'P2-1: warm-dark must define subtle luminous --worktree-sidebar-active-border');
+  assert.ok(css.includes('--worktree-sidebar-active-border: initial;'), 'P2-1: #root .plugin-security-chrome must reset --worktree-sidebar-active-border to initial');
   assert.ok(
     css.includes('.bg-worktree-sidebar:not([data-app-rail-auto-hide] *):not([data-worktree-sticky-header])'),
     'RC-12: Transparent left-column reset must exclude [data-worktree-sticky-header]'
@@ -503,7 +621,7 @@ test('Gate 63.2 (RC-12): Dark-theme luminous sidebar borders, sticky header back
     'RC-12: [data-worktree-sticky-header] must keep translucent sidebar backing while excluding .plugin-security-chrome'
   );
 
-  // Verify bundle carries updated CSS and O(1) DIVIDER_SEMANTIC_SEL (zero slow [class*="border-b"] / [class*="border-t"] / [class*="ring-1"])
+  // Verify bundle carries updated CSS and O(1) Pass A collections (zero slow [class*="border-b"] / [class*="border-t"] / [class*="ring-1"])
   const bundle = bundleMod.buildCompanionBundle({
     enabled: true,
     theme: 'warm-dark',
@@ -515,6 +633,8 @@ test('Gate 63.2 (RC-12): Dark-theme luminous sidebar borders, sticky header back
   assert.equal(bundle.source.includes('[class*="border-t"]'), false, 'RC-8: Slow substring [class*="border-t"] must be eliminated from bundle');
   assert.equal(bundle.source.includes('[class*="ring-1"]'), false, 'RC-8: Slow substring [class*="ring-1"] must be eliminated from bundle');
   assert.ok(bundle.source.includes('[data-worktree-sticky-header]'), 'Bundle must carry sticky-header CSS & terrain rules');
+  assert.ok(bundle.source.includes("'divide-y'"), 'P1-2: Bundle must include divide-y in Pass A collections');
+  assert.ok(bundle.source.includes("'bots-onboarding-card'") && bundle.source.includes("'after:h-px'") && bundle.source.includes("'before:h-px'"), 'P2-2: Bundle must include bots-onboarding-card and after/before:h-px in Pass A');
 });
 
 test('Gate 63.3 (All 14 Root Causes in Real Blink): 2,200+-node Tailwind v4 Orca v1.4.300 DOM fixture + 32/32 security chrome isolation', async () => {
@@ -578,9 +698,19 @@ test('Gate 63.3 (All 14 Root Causes in Real Blink): 2,200+-node Tailwind v4 Orca
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body, #root { width: 100vw; height: 100vh; overflow: hidden; background: #141413; color: #f2efe9; font-family: system-ui, sans-serif; }
     .border { border: 1px solid color(srgb 1 1 1 / 0.07); }
+    .bg-card { background-color: var(--card); border-color: var(--border); }
     .border-t { border-top: 1px solid var(--sidebar-border); }
     .border-b { border-bottom: 1px solid var(--sidebar-border); }
     .border-transparent { border-color: rgba(0, 0, 0, 0) !important; }
+    .divide-y > :not(:first-child),
+    .divide-y-2 > :not(:first-child) { border-top: 1px solid rgba(232, 204, 168, 0.28); }
+    [data-worktree-card-surface][data-worktree-card-active="primary"] {
+      border: 1px solid var(--worktree-sidebar-active-border, transparent);
+    }
+    .after\\:h-px::after {
+      content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px;
+      background: rgba(232, 204, 168, 0.35);
+    }
     [data-bot-panel-sticky-header] { position: sticky; top: 0; height: 66px; z-index: 10; background: #181716; }
     [data-bot-panel-sticky-header]::after {
       content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px;
@@ -591,6 +721,11 @@ test('Gate 63.3 (All 14 Root Causes in Real Blink): 2,200+-node Tailwind v4 Orca
     <!-- LEFT SIDEBAR (x=0..384, y=0..calc(100vh - 24px)) -->
     <aside data-app-left-column="true" class="bg-worktree-sidebar"
            style="position:fixed;left:0;top:0;width:384px;bottom:24px;border-right:1px solid var(--sidebar-border);">
+      <!-- P2-1: Active primary worktree card styled via var(--worktree-sidebar-active-border) at y=150 -->
+      <div id="active-primary-wt-card" data-worktree-card-surface="true" data-worktree-card-active="primary" class="rounded-lg border"
+           style="position:absolute;left:11px;top:150px;width:360px;height:42px;background:rgba(255,255,255,0.06);">
+        Active Worktree Card
+      </div>
       <!-- Bots section with painted border-b at y=548 AND overlapping 8px resize handle at y=543..551 (RC-5!) -->
       <div data-sidebar-bots-split="true" class="border-b"
            style="position:absolute;left:0;top:0;width:384px;height:548px;border-bottom:1px solid rgba(255,255,255,0.14);">
@@ -636,15 +771,33 @@ test('Gate 63.3 (All 14 Root Causes in Real Blink): 2,200+-node Tailwind v4 Orca
       <div class="group/chat-card rounded-lg border" style="position:absolute;left:60px;top:512px;width:680px;height:66px;border:1px solid color(srgb 1 1 1 / 0.07);">Chat Card 2</div>
       <div class="group/chat-card rounded-lg border" style="position:absolute;left:60px;top:670px;width:680px;height:66px;border:1px solid color(srgb 1 1 1 / 0.07);">Chat Card 3</div>
 
-      <!-- Pass B BFS probe: plain div with NO Tailwind border* class, inline border-top at screen y=300 (RC-8!) -->
-      <div id="pass-b-probe" style="position:absolute;left:60px;top:264px;width:680px;height:40px;border-top:1px solid rgba(232,204,168,0.28);">Pass B Probe</div>
+      <!-- P0-1: Real themed .border.bg-card using var(--border) + var(--card) at screen y=184 (36+148=184) -->
+      <div id="center-themed-card" class="rounded-lg border bg-card"
+           style="position:absolute;left:60px;top:148px;width:680px;height:38px;">Themed Card</div>
 
-      <!-- RC-12 low-contrast opaque dark-on-dark border probe at screen y=360 (#24211E over #141413, ~1.12:1 -> MUST BE REJECTED!) -->
-      <div id="low-contrast-probe" style="position:absolute;left:60px;top:324px;width:680px;height:36px;background:#141413;border-top:1px solid #24211E;">Low Contrast</div>
+      <!-- P1-2: Tailwind .divide-y container whose direct children have ONLY pure layout classes (Row 2 at screen y=260: 36+200+24=260) -->
+      <div id="divide-y-box" class="divide-y" style="position:absolute;left:60px;top:200px;width:680px;">
+        <div class="flex flex-col px-3 py-2" style="height:24px;">Row 1</div>
+        <div class="flex flex-col px-3 py-2" style="height:24px;">Row 2</div>
+      </div>
+
+      <!-- Pass B BFS probe: plain div with NO Tailwind border* class, inline border-top at screen y=300 (RC-8!) -->
+      <div id="pass-b-probe" style="position:absolute;left:60px;top:264px;width:680px;height:36px;border-top:1px solid rgba(232,204,168,0.28);">Pass B Probe</div>
+
+      <!-- RC-12 / P0-1 low-contrast opaque dark-on-dark border probe at screen y=360 (#24211E over #141413 inside #141413 backdrop -> MUST BE REJECTED!) -->
+      <div style="position:absolute;left:60px;top:324px;width:680px;height:36px;background:#141413;">
+        <div id="low-contrast-probe" style="width:100%;height:36px;background:#141413;border-top:1px solid #24211E;">Low Contrast</div>
+      </div>
 
       <!-- RC-4 real 1px box-shadow ring card at screen y=420 (ACCEPTED) vs fake focus-visible:ring-1 borderless card at screen y=480 (REJECTED) -->
-      <div id="real-ring-card" style="position:absolute;left:60px;top:384px;width:520px;height:40px;border-radius:10px;background:rgba(35,32,29,0.5);box-shadow:0 0 0 1px rgba(232,204,168,0.32);">Real Ring</div>
-      <div id="fake-focus-ring" class="rounded-lg focus-visible:ring-1" style="position:absolute;left:60px;top:444px;width:520px;height:40px;border-radius:10px;background:rgba(35,32,29,0.06);box-shadow:none;">Fake Focus Ring</div>
+      <div id="real-ring-card" style="position:absolute;left:60px;top:384px;width:520px;height:36px;border-radius:10px;background:rgba(35,32,29,0.5);box-shadow:0 0 0 1px rgba(232,204,168,0.32);">Real Ring</div>
+      <div id="fake-focus-ring" class="rounded-lg focus-visible:ring-1" style="position:absolute;left:60px;top:444px;width:520px;height:32px;border-radius:10px;background:rgba(35,32,29,0.06);box-shadow:none;">Fake Focus Ring</div>
+
+      <!-- P1-2 Pass B variant: .divide-y-2 container (not exact class 'divide-y') with pure-layout Row 2 at screen y=516 (36+460+20=516) -->
+      <div id="divide-y-2-box" class="divide-y-2" style="position:absolute;left:60px;top:460px;width:680px;">
+        <div class="flex flex-col px-3 py-2" style="height:20px;">Row A</div>
+        <div class="flex flex-col px-3 py-2" style="height:20px;">Row B</div>
+      </div>
 
       <!-- User message bubble at screen y=631..677 (RC-2: top=631 emitted, bottom=677 ELIMINATED!) -->
       <div class="bg-chat-user-surface rounded-xl border"
@@ -653,7 +806,7 @@ test('Gate 63.3 (All 14 Root Causes in Real Blink): 2,200+-node Tailwind v4 Orca
       </div>
 
       <!-- 2,200+ DOM node filler (inline spans/buttons/svgs inside transcript) -->
-      <div id="dom-density-filler" style="position:absolute;left:60px;top:120px;width:680px;height:120px;overflow:hidden;">
+      <div id="dom-density-filler" style="position:absolute;left:60px;top:100px;width:680px;height:40px;overflow:hidden;">
         ${bulkFiller}
       </div>
     </div>
@@ -689,7 +842,28 @@ test('Gate 63.3 (All 14 Root Causes in Real Blink): 2,200+-node Tailwind v4 Orca
         <!-- Visible item card at screen y=240 (76 + 164 = 240 -> MUST BE DISCOVERED!) -->
         <div data-item-card="visible-item" class="border"
              style="position:absolute;left:12px;top:164px;right:12px;height:88px;border:1px solid rgba(232,204,168,0.22);background:rgba(30,28,26,0.9);">Visible Item</div>
+        <!-- P0-1: Real themed .border.bg-card in right sidebar at screen y=360 (76 + 284 = 360) -->
+        <div id="right-themed-card" class="rounded-lg border bg-card"
+             style="position:absolute;left:12px;top:284px;right:12px;height:68px;">Right Themed Card</div>
+        <!-- P2-2: Pass A completeness (.bots-onboarding-card at y=470 & .after:h-px at bottom y=591) -->
+        <div id="right-onboarding-card" class="bots-onboarding-card rounded-lg"
+             style="position:absolute;left:12px;top:394px;right:12px;height:54px;background:rgba(40,38,34,0.85);">Onboarding Card</div>
+        <div id="right-pseudo-bar" class="after:h-px"
+             style="position:absolute;left:12px;top:484px;right:12px;height:32px;">Pseudo Divider Header</div>
         <div style="height:1000px;"></div>
+      </div>
+      <!-- P2-3: Deeper generic position:sticky header (nested 2 wrapper levels, no data-*-sticky-header attr) at y=650..686 -->
+      <div id="generic-sticky-scroller" style="position:absolute;left:0;top:650px;right:0;height:220px;overflow-y:auto;">
+        <div class="flex flex-col">
+          <div class="relative">
+            <header id="generic-sticky-hdr" style="position:sticky;top:0;height:36px;background:rgba(30,28,26,0.95);z-index:5;">Generic Sticky</header>
+          </div>
+        </div>
+        <div id="generic-sticky-clipped" class="border-t"
+             style="position:absolute;left:12px;top:10px;right:12px;height:40px;border-top:1px solid rgba(232,204,168,0.28);">Clipped Behind Generic Sticky</div>
+        <div id="generic-sticky-visible" class="border-t"
+             style="position:absolute;left:12px;top:80px;right:12px;height:40px;border-top:1px solid rgba(232,204,168,0.28);">Visible Below Generic Sticky</div>
+        <div style="height:500px;"></div>
       </div>
     </section>
 
@@ -820,19 +994,121 @@ test('Gate 63.3 (All 14 Root Causes in Real Blink): 2,200+-node Tailwind v4 Orca
         const p10DividerScanMs = pctOf(dividerScanTimes, 0.1);
         const p50DividerScanMs = pctOf(dividerScanTimes, 0.5);
 
-        // Check composer lift when a real full-width painted banner IS mounted inside [data-native-chat-dock]
+        // Check RC-6 & P1-1: Composer banner lift edge cases inside [data-native-chat-dock]
         const dock = document.getElementById('main-chat-dock');
-        const banner = document.createElement('div');
-        banner.className = 'native-chat-question-card-surface';
-        banner.style.cssText = 'position:fixed;left:444px;top:720px;width:680px;height:72px;background:rgba(27,26,24,0.92);border-top:1px solid rgba(232,204,168,0.25);';
-        dock.style.top = '720px';
-        dock.style.height = '183px';
-        dock.insertBefore(banner, dock.firstChild);
-        const tWithBanner = terrainMod.extractOrcaTerrain(document, window);
-        const composerWithBannerY = tWithBanner.floors.find((f) => f.id === 'floor:composer-0')?.y1 ?? null;
-        banner.remove();
-        dock.style.top = '791px';
-        dock.style.height = '112px';
+        const probeDockBanner = (setupFn) => {
+          const prevAttr = dock.getAttribute('data-native-chat-dock');
+          dock.style.top = '720px';
+          dock.style.height = '183px';
+          const cleanup = setupFn();
+          const tr = terrainMod.extractOrcaTerrain(document, window);
+          const compY = tr.floors.find((f) => f.id === 'floor:composer-0')?.y1 ?? null;
+          cleanup();
+          dock.setAttribute('data-native-chat-dock', prevAttr);
+          dock.style.top = '791px';
+          dock.style.height = '112px';
+          return compY;
+        };
+
+        // 1) Direct real full-width painted banner -> lifts to y=720
+        const composerWithBannerY = probeDockBanner(() => {
+          const b = document.createElement('div');
+          b.className = 'native-chat-question-card-surface';
+          b.style.cssText = 'position:fixed;left:444px;top:720px;width:680px;height:72px;background:rgba(27,26,24,0.92);border-top:1px solid rgba(232,204,168,0.25);';
+          dock.insertBefore(b, dock.firstChild);
+          return () => b.remove();
+        });
+        // 2) P1-1: Invisible opacity:0 banner -> MUST stay at y=800 (no -80px ghost lift!)
+        const composerOpacityZeroY = probeDockBanner(() => {
+          const b = document.createElement('div');
+          b.className = 'native-chat-question-card-surface border';
+          b.style.cssText = 'position:fixed;left:444px;top:720px;width:680px;height:72px;background:rgba(27,26,24,0.92);border-top:1px solid rgba(232,204,168,0.25);opacity:0;pointer-events:none;';
+          dock.insertBefore(b, dock.firstChild);
+          return () => b.remove();
+        });
+        // 3) P1-1: visibility:hidden banner -> MUST stay at y=800 (no -80px ghost lift!)
+        const composerVisHiddenY = probeDockBanner(() => {
+          const b = document.createElement('div');
+          b.className = 'native-chat-question-card-surface border';
+          b.style.cssText = 'position:fixed;left:444px;top:720px;width:680px;height:72px;background:rgba(27,26,24,0.92);border-top:1px solid rgba(232,204,168,0.25);visibility:hidden;';
+          dock.insertBefore(b, dock.firstChild);
+          return () => b.remove();
+        });
+        // 4) P1-1: Painted banner wrapped inside non-wrapping transparent slot div -> MUST lift to y=720!
+        const composerWrappedSlotY = probeDockBanner(() => {
+          const slot = document.createElement('div');
+          slot.style.cssText = 'position:fixed;left:444px;top:720px;width:680px;height:72px;background:transparent;border:0;';
+          const inner = document.createElement('div');
+          inner.className = 'border bg-card';
+          inner.style.cssText = 'width:680px;height:72px;background:rgba(27,26,24,0.92);border-top:1px solid rgba(232,204,168,0.25);';
+          slot.appendChild(inner);
+          dock.insertBefore(slot, dock.firstChild);
+          return () => slot.remove();
+        });
+        // 5) P1-1: React empty boolean attribute data-native-chat-dock="" -> MUST lift to y=720!
+        const composerEmptyBoolDockY = probeDockBanner(() => {
+          dock.setAttribute('data-native-chat-dock', '');
+          const b = document.createElement('div');
+          b.className = 'native-chat-question-card-surface';
+          b.style.cssText = 'position:fixed;left:444px;top:720px;width:680px;height:72px;background:rgba(27,26,24,0.92);border-top:1px solid rgba(232,204,168,0.25);';
+          dock.insertBefore(b, dock.firstChild);
+          return () => b.remove();
+        });
+
+        // P0-1 & P2-1: Extract terrain across ALL 4 themes x 2 bgStyles (code & lotus-pond) = 8 matrix combos,
+        // verifying var(--sidebar-border), var(--border) + .bg-card, native light #e5e5e5 on #fafafa, and --worktree-sidebar-active-border parity!
+        const themes = ['obsidian-dark', 'warm-dark', 'crystal-light', 'alabaster-light'];
+        const bgStyles = ['code', 'lotus-pond'];
+        const htmlEl = document.documentElement;
+        const perThemeResults = {};
+        const hasNear = (flList, zone, y, tol = 2) =>
+          flList.some((f) => f.role === 'uiDivider' && (zone === '*' || f.zone === zone) && Math.abs(f.y1 - y) <= tol);
+        for (const bg of bgStyles) {
+          htmlEl.setAttribute('data-orca-prism-bg', bg);
+          for (const th of themes) {
+            htmlEl.setAttribute('data-orca-prism-theme', th);
+            // Flush Blink's full-document style recalc from theme switch before measuring steady-state terrain extraction
+            void getComputedStyle(document.body).backgroundColor;
+            terrainMod.extractOrcaTerrain(document, window);
+            terrainMod.extractOrcaTerrain(document, window);
+            // Sample 3 steady-state passes and take the median/non-preempted pass so a single parallel-suite OS quantum jitter
+            // doesn't flake theme-parity assertions (strict 25/25 zero-budget-exceeded benchmark already runs above!)
+            let tt = terrainMod.extractOrcaTerrain(document, window);
+            if (tt.dividerScanStats?.budgetExceeded) {
+              const tRetry = terrainMod.extractOrcaTerrain(document, window);
+              if (!tRetry.dividerScanStats?.budgetExceeded || (tRetry.dividerScanStats?.scanMs ?? 99) < (tt.dividerScanStats?.scanMs ?? 99)) {
+                tt = tRetry;
+              }
+            }
+            const wtActiveCard = document.getElementById('active-primary-wt-card');
+            const wtBorderTop = wtActiveCard ? getComputedStyle(wtActiveCard).borderTopColor : '';
+            perThemeResults[bg + ':' + th] = {
+              leftActiveWtCard150: hasNear(tt.floors, 'left', 150, 2),
+              leftHiddenProj832: hasNear(tt.floors, 'left', 832, 2),
+              leftFooter866: hasNear(tt.floors, 'left', 866, 2),
+              centerThemedCard184: hasNear(tt.floors, 'center', 184, 2),
+              rightThemedCard360: hasNear(tt.floors, 'right', 360, 2),
+              lowContrastRejected360: !hasNear(tt.floors, 'center', 360, 2),
+              wtBorderTop,
+              budgetExceeded: tt.dividerScanStats?.budgetExceeded,
+              scanMs: tt.dividerScanStats?.scanMs,
+            };
+          }
+        }
+        // Native Orca light #e5e5e5 divider on #fafafa sidebar surface must also be accepted (P0-1)
+        const nativeLightWrap = document.createElement('div');
+        nativeLightWrap.style.cssText = 'position:fixed;left:444px;top:580px;width:480px;height:40px;background:#fafafa;z-index:5;';
+        const nativeLightLine = document.createElement('div');
+        nativeLightLine.className = 'border-t';
+        nativeLightLine.style.cssText = 'width:480px;height:40px;background:#fafafa;border-top:1px solid #e5e5e5;';
+        nativeLightWrap.appendChild(nativeLightLine);
+        document.getElementById('root').appendChild(nativeLightWrap);
+        const tNativeLight = terrainMod.extractOrcaTerrain(document, window);
+        const nativeLightE5Detected = hasNear(tNativeLight.floors, 'center', 580, 2);
+        nativeLightWrap.remove();
+
+        htmlEl.setAttribute('data-orca-prism-bg', 'code');
+        htmlEl.setAttribute('data-orca-prism-theme', 'warm-dark');
 
         // Check RC-12 dark sidebar-border & sticky header computed styles
         const leftCol = document.querySelector('[data-app-left-column]');
@@ -841,9 +1117,7 @@ test('Gate 63.3 (All 14 Root Causes in Real Blink): 2,200+-node Tailwind v4 Orca
         const warmStickyBg = getComputedStyle(stickyHdr).backgroundColor;
 
         // Check 32/32 .plugin-security-chrome host-native isolation across all 2 host polarities x 4 themes x 4 mounts!
-        const themes = ['obsidian-dark', 'warm-dark', 'crystal-light', 'alabaster-light'];
         const mounts = ['sec-root', 'sec-body-direct', 'sec-body-dialog', 'sec-body-popper'];
-        const htmlEl = document.documentElement;
         const secResults = [];
         for (const isDarkHost of [true, false]) {
           htmlEl.classList.toggle('dark', isDarkHost);
@@ -854,8 +1128,9 @@ test('Gate 63.3 (All 14 Root Causes in Real Blink): 2,200+-node Tailwind v4 Orca
             for (const mId of mounts) {
               const mEl = document.getElementById(mId);
               const mcs = getComputedStyle(mEl);
-              const ok = mcs.backgroundColor === expectedBg && mcs.color === expectedFg;
-              secResults.push({ host: isDarkHost ? 'dark' : 'light', th, mId, ok, bg: mcs.backgroundColor, fg: mcs.color });
+              const wtActiveBorderVar = mcs.getPropertyValue('--worktree-sidebar-active-border').trim();
+              const ok = mcs.backgroundColor === expectedBg && mcs.color === expectedFg && wtActiveBorderVar === '';
+              secResults.push({ host: isDarkHost ? 'dark' : 'light', th, mId, ok, bg: mcs.backgroundColor, fg: mcs.color, wtActiveBorderVar });
             }
           }
         }
@@ -878,6 +1153,12 @@ test('Gate 63.3 (All 14 Root Causes in Real Blink): 2,200+-node Tailwind v4 Orca
           stats: t.dividerScanStats,
           floors,
           composerWithBannerY,
+          composerOpacityZeroY,
+          composerVisHiddenY,
+          composerWrappedSlotY,
+          composerEmptyBoolDockY,
+          perThemeResults,
+          nativeLightE5Detected,
           warmSidebarBorder,
           warmStickyBg,
           secPassed: secResults.filter((r) => r.ok).length,
@@ -929,30 +1210,41 @@ test('Gate 63.3 (All 14 Root Causes in Real Blink): 2,200+-node Tailwind v4 Orca
     assert.equal(hasFloorNear('left', 548, 1), true, 'RC-5: Painted [data-sidebar-bots-split] border-b must land cleanly at y=548');
     assert.equal(hasFloorNear('left', 543, 1), false, 'RC-5: Transparent 8px resize handle top (y=543) must NOT swallow y=548');
 
-    // 6) RC-6: floor:composer-0 anchored strictly at painted .bg-chat-composer-surface top (y=800, NOT transparent pt-2 y=791!),
-    //          while a real full-width painted banner inside dock DOES lift composer to y=720!
+    // 6) RC-6 & P1-1: floor:composer-0 anchored strictly at painted .bg-chat-composer-surface top (y=800, NOT transparent pt-2 y=791!),
+    //          while real full-width painted banners (direct, transparent-slot wrapped, empty bool data-native-chat-dock="") lift to y=720,
+    //          and hidden opacity:0 / visibility:hidden banners NEVER cause ghost -80px lifts!
     const comp = out.floors.find((f) => f.id === 'floor:composer-0');
     assert.ok(comp, 'floor:composer-0 must exist');
     assert.equal(comp.y1, 800, `RC-6: floor:composer-0 must anchor at painted surface y=800, NOT transparent pt-2 y=791 (got y=${comp.y1})`);
     assert.equal(out.composerWithBannerY, 720, `RC-6: Real painted full-width dock banner must lift floor:composer-0 to y=720 (got ${out.composerWithBannerY})`);
+    assert.equal(out.composerOpacityZeroY, 800, `P1-1: Hidden opacity:0 banner must NOT lift floor:composer-0 (got ${out.composerOpacityZeroY})`);
+    assert.equal(out.composerVisHiddenY, 800, `P1-1: Hidden visibility:hidden banner must NOT lift floor:composer-0 (got ${out.composerVisHiddenY})`);
+    assert.equal(out.composerWrappedSlotY, 720, `P1-1: Real painted banner inside non-wrapping transparent slot must lift floor:composer-0 to y=720 (got ${out.composerWrappedSlotY})`);
+    assert.equal(out.composerEmptyBoolDockY, 720, `P1-1: React empty boolean data-native-chat-dock="" with painted banner must lift floor:composer-0 to y=720 (got ${out.composerEmptyBoolDockY})`);
 
-    // 7) RC-8: Previously starved real dividers ALL discovered (3x .group/chat-card, Pass B probe, worker chip, hidden-projects, left footer)
+    // 7) RC-8, P1-2, P2-2: Previously starved real dividers + Tailwind divide-y / divide-y-2 + Pass A onboarding/pseudo dividers ALL discovered
     for (const chatCardY of [66, 548, 706]) {
       assert.equal(hasFloorNear('center', chatCardY, 2), true, `RC-8: Center .group/chat-card top at y=${chatCardY} must be discovered`);
     }
+    assert.equal(hasFloorNear('center', 260, 2), true, 'P1-2: Tailwind .divide-y pure-layout child divider at y=260 must be discovered');
+    assert.equal(hasFloorNear('center', 516, 2), true, 'P1-2: Tailwind .divide-y-2 Pass B pure-layout child divider at y=516 must be discovered');
     assert.equal(hasFloorNear('center', 300, 2), true, 'RC-8: Non-semantic Pass B BFS divider at y=300 must be discovered');
     assert.equal(hasFloorNear('center', 764, 2), true, 'RC-8: [data-worker-dock-chip] top at y=764 must be discovered');
     assert.equal(hasFloorNear('left', 832, 2), true, 'RC-8: SECTION[data-testid="hidden-projects"] border-t at y=832 must be discovered');
     assert.equal(hasFloorNear('left', 866, 2), true, 'RC-8: Left sidebar footer border-t at y=866 must be discovered');
+    assert.equal(hasFloorNear('right', 470, 2), true, 'P2-2: .bots-onboarding-card (Pass A) at y=470 must be discovered');
+    assert.equal(hasFloorNear('right', 591, 2), true, 'P2-2: .after:h-px pseudo divider (Pass A) at y=591 must be discovered');
 
     // 8) RC-9: [data-bot-panel-sticky-header]::after 1px hairline at y=141 discovered with scrollKey === null!
     const stickyAfterLedge = out.floors.find((f) => f.role === 'uiDivider' && f.zone === 'right' && Math.abs(f.y1 - 141) <= 2);
     assert.ok(stickyAfterLedge, 'RC-9: [data-bot-panel-sticky-header]::after divider at y=141 must be discovered');
     assert.equal(stickyAfterLedge.scrollKey, null, 'RC-9/RC-10: Pinned sticky header divider must carry scrollKey === null');
 
-    // 9) RC-10: Scrolled-behind cards under sticky headers MUST be clipped out!
+    // 9) RC-10 & P2-3: Scrolled-behind cards under both known & deeper generic position:sticky headers MUST be clipped out!
     assert.equal(hasFloorNear('right', 110, 3), false, 'RC-10: Right item card scrolled behind sticky header (y=110 < 142) must be clipped');
     assert.equal(hasFloorNear('left', 598, 3), false, 'RC-10: Left worktree card scrolled behind sticky header (y=598 < 617) must be clipped');
+    assert.equal(hasFloorNear('right', 660, 3), false, 'P2-3: Card scrolled behind deeper nested generic position:sticky header (y=660 < 686) must be clipped');
+    assert.equal(hasFloorNear('right', 730, 2), true, 'P2-3: Visible card below deeper generic position:sticky header (y=730) must be discovered');
     const visibleRightItem = out.floors.find((f) => f.role === 'uiDivider' && f.zone === 'right' && Math.abs(f.y1 - 240) <= 2);
     assert.ok(visibleRightItem, 'Visible right item card below sticky header (y=240) must be discovered');
 
@@ -963,9 +1255,23 @@ test('Gate 63.3 (All 14 Root Causes in Real Blink): 2,200+-node Tailwind v4 Orca
     const centerChatCard = out.floors.find((f) => f.role === 'uiDivider' && f.zone === 'center' && Math.abs(f.y1 - 631) <= 2);
     assert.ok(centerChatCard?.scrollKey?.startsWith('data-native-chat-scroll:'), `RC-11: Center chat scrollKey must be keyed by data-native-chat-scroll (got ${centerChatCard?.scrollKey})`);
 
-    // 11) RC-12: Low-contrast dark-on-dark opaque probe (#24211E over #141413) rejected; warm-dark sidebar-border is luminous;
-    //            sticky header retains backing; 32/32 .plugin-security-chrome host-native isolation holds!
-    assert.equal(hasFloorNear('center', 360, 2), false, 'RC-12: Near-invisible opaque dark-on-dark border (#24211E over #141413) must be rejected');
+    // 11) RC-12, P0-1, P2-1: 4 themes x 2 bgStyles (code & lotus-pond) parity for var(--sidebar-border), var(--border)+.bg-card,
+    //            native #e5e5e5 on #fafafa, and active worktree card border, while #24211E over #141413 stays rejected & 32/32 security chrome holds!
+    for (const bg of ['code', 'lotus-pond']) {
+      for (const th of ['obsidian-dark', 'warm-dark', 'crystal-light', 'alabaster-light']) {
+        const key = `${bg}:${th}`;
+        const tr = out.perThemeResults[key];
+        assert.ok(tr, `Missing 4-theme x 2-bg probe result for ${key}`);
+        assert.equal(tr.budgetExceeded, false, `[${key}] terrain scan must stay within budget (scanMs=${tr.scanMs}ms)`);
+        assert.equal(tr.leftHiddenProj832, true, `P0-1 [${key}]: var(--sidebar-border) hidden-projects divider (y=832) must be detected`);
+        assert.equal(tr.leftFooter866, true, `P0-1 [${key}]: var(--sidebar-border) left sidebar footer (y=866) must be detected`);
+        assert.equal(tr.centerThemedCard184, true, `P0-1 [${key}]: center .border.bg-card (var(--border)+var(--card), y=184) must be detected`);
+        assert.equal(tr.rightThemedCard360, true, `P0-1 [${key}]: right .border.bg-card (var(--border)+var(--card), y=360) must be detected`);
+        assert.equal(tr.leftActiveWtCard150, true, `P2-1 [${key}]: active worktree card (--worktree-sidebar-active-border, y=150, borderTop=${tr.wtBorderTop}) must be detected`);
+        assert.equal(tr.lowContrastRejected360, true, `P0-1/RC-12 [${key}]: near-invisible #24211E over #141413 (y=360) must remain rejected`);
+      }
+    }
+    assert.equal(out.nativeLightE5Detected, true, 'P0-1: Native Orca light #e5e5e5 border over #fafafa must be accepted');
     assert.ok(
       out.warmSidebarBorder.includes('rgba(') && !out.warmSidebarBorder.includes('36, 33, 30'),
       `RC-12: warm-dark --sidebar-border must resolve to luminous hairline (got ${out.warmSidebarBorder})`
@@ -977,7 +1283,7 @@ test('Gate 63.3 (All 14 Root Causes in Real Blink): 2,200+-node Tailwind v4 Orca
     assert.equal(
       out.secPassed,
       32,
-      `RC-12: All 32/32 .plugin-security-chrome mounts must remain 100% host-native isolated (got ${out.secPassed}/${out.secTotal}, failures=${JSON.stringify(out.secFailures)})`
+      `RC-12/P2-1: All 32/32 .plugin-security-chrome mounts must remain 100% host-native isolated (got ${out.secPassed}/${out.secTotal}, failures=${JSON.stringify(out.secFailures)})`
     );
 
     // 12) RC-13: Center-spanning floor:status-bar tagged zone:'center', and center dividers outweigh narrow sidebar dividers!

@@ -1619,15 +1619,21 @@
 
     let terrainDirty = false;
 
-    function rebuildTerrainNow(isComposerSync = false) {
+    function rebuildTerrainNow(isComposerSync = false, rebuildOpts = null) {
       if (disposed) return terrain;
+      const isScrollSync = Boolean(rebuildOpts && rebuildOpts.scrollSync);
       terrainDirty = false;
       syncCanvasSize();
       const beforePos = new Map();
       for (const p of controller.getAllPets()) {
         beforePos.set(p.sessionId, { x: p.x, y: p.y });
       }
-      terrain = terrainPhysics.extractOrcaTerrain(doc, { width: vw, height: vh, dpr });
+      terrain = terrainPhysics.extractOrcaTerrain(doc, {
+        width: vw,
+        height: vh,
+        dpr,
+        scrollSync: isScrollSync,
+      });
       enrichBotPortals(terrain);
       controller.setTerrain(terrain);
       // Carry crystal springs synchronously with any pet moved by dynamic boundary reconciliation!
@@ -1655,9 +1661,13 @@
       }
       metrics.terrainRebuilds += 1;
       if (isComposerSync) metrics.composerTerrainSyncs += 1;
-      refreshComposerObserversFn();
-      invalidateAnchors();
-      warmAnchorsForActivePets();
+      // P1-3: Scrolling never remounts composer nodes; skip heavy observer/anchor scans on 36ms scroll ticks
+      // (trailing 150ms settle rebuild still refreshes composer observers & highlight anchors once scroll stops)
+      if (!isScrollSync) {
+        refreshComposerObserversFn();
+        invalidateAnchors();
+        warmAnchorsForActivePets();
+      }
       lastSceneKey = '';
       forceFullClear = true;
       if (!isSleeping() && controller.getPetCount() > 0) renderFrame(clockMs, true);
@@ -1692,16 +1702,43 @@
       }, TERRAIN_DEBOUNCE_MS);
     }
 
-    function hasAnyPetOnScrollableDivider() {
+    function isSameOrAncestorNode(ancestor, node) {
+      if (!ancestor || !node) return false;
+      if (ancestor === node) return true;
+      if (isFn(ancestor.contains)) {
+        try { return ancestor.contains(node); } catch {}
+      }
+      let cur = node.parentElement || node.parentNode || null;
+      let hops = 0;
+      while (cur && hops < 16) {
+        if (cur === ancestor) return true;
+        cur = cur.parentElement || cur.parentNode || null;
+        hops += 1;
+      }
+      return false;
+    }
+
+    function hasPetOnMatchingScrollableDivider(scrollTarget = null) {
       if (!terrain || !terrain.surfaceById) return false;
+      const targetKey = scrollTarget && terrain.scrollKeyByEl ? terrain.scrollKeyByEl.get(scrollTarget) || null : null;
       const pets = isFn(controller.getInternalPetsMap)
         ? controller.getInternalPetsMap().values()
         : controller.getVisiblePets();
       for (const p of pets) {
         if (!p || !p.visible || p.inJumpArc || p.inDrop || !p.surfaceId) continue;
         const surf = terrain.surfaceById.get(p.surfaceId);
-        if (surf && surf.kind === 'floor' && surf.role === 'uiDivider' && surf.scrollKey) {
-          return true;
+        if (!surf || surf.kind !== 'floor' || surf.role !== 'uiDivider' || !surf.scrollKey) continue;
+        if (!scrollTarget) return true;
+        if (targetKey && targetKey === surf.scrollKey) return true;
+        const containerEl = terrain.scrollContainerByKey ? terrain.scrollContainerByKey.get(surf.scrollKey) : null;
+        if (containerEl && isSameOrAncestorNode(scrollTarget, containerEl)) return true;
+        if (!containerEl && isFn(scrollTarget.getAttribute)) {
+          const sk = surf.scrollKey;
+          if (sk.startsWith('id:') && String(scrollTarget.getAttribute('id') || '').trim() === sk.slice(3)) return true;
+          const colonIdx = sk.indexOf(':');
+          if (colonIdx > 0 && isFn(scrollTarget.hasAttribute) && scrollTarget.hasAttribute(sk.slice(0, colonIdx))) {
+            return true;
+          }
         }
       }
       return false;
@@ -1713,20 +1750,22 @@
       if (disposed) return;
       lastScrollSyncMs = nowPerf();
       metrics.scrollTerrainSyncs += 1;
-      rebuildTerrainNow(false);
+      rebuildTerrainNow(false, { scrollSync: true });
     }
 
-    function scheduleScrollTerrainSync() {
+    function scheduleScrollTerrainSync(scrollTarget = null, preMatchedPet = null, isPortalScroller = false) {
       if (disposed) return;
       if (controller.getPetCount() === 0 && !syntheticMode) {
         terrainDirty = true;
         return;
       }
-      // Always schedule a trailing settle rebuild so the final resting scroll offset is guaranteed synced
+      const matchesPet = preMatchedPet !== null ? preMatchedPet : hasPetOnMatchingScrollableDivider(scrollTarget);
+      // P1-3: Scrolling an unrelated container that matches neither a perched pet's scrollKey nor a portal scroller does ZERO terrain rebuilds!
+      if (!matchesPet && !isPortalScroller) return;
+      // Schedule a trailing settle rebuild so the final resting scroll offset / sidebar portal anchors are guaranteed synced
       scheduleTerrainRebuild();
-      // RC-14: When any visible pet stands on a scrollable uiDivider, drive a leading/rAF-paced throttled sync
-      // (non-resetting 36ms cadence) instead of freezing in mid-air throughout continuous scroll gestures!
-      if (!hasAnyPetOnScrollableDivider()) return;
+      // RC-14 / P1-3: Only run leading/rAF-paced 36ms scroll sync when the scrolling target corresponds to an active perched pet's scrollKey!
+      if (!matchesPet) return;
       if (scrollTerrainTimerId || scrollTerrainRafId) return;
       const elapsed = nowPerf() - lastScrollSyncMs;
       if (elapsed >= SCROLL_DIVIDER_SYNC_MS) {
@@ -4939,18 +4978,15 @@
       }
     }
 
-    // R7 P2-2 + Divider Ledges + RC-14: Single passive capture scroll listener handles sidebars, tab strips, chat & right-panel scrollers (0 sync layout reads!)
-    const DYNAMIC_SCROLLER_SEL =
-      '[data-worktree-sidebar], [data-bot-sidebar-list], [data-bot-items-scroller], [data-tab-strip-scroller], [data-sidebar-content-viewport], [data-native-chat-scroll], [data-right-sidebar-panel], [data-right-sidebar-panel-card]';
-    const matchesDynamicScroller = (el) => {
+    // R7 P2-2 + Divider Ledges + RC-14 + P1-3: Single passive capture scroll listener with 0 sync layout reads;
+    // scopes 36ms scroll sync strictly to containers matching a perched pet's scrollKey and ignores unrelated scrollers!
+    const PORTAL_SCROLLER_SEL =
+      '[data-worktree-sidebar], [data-bot-sidebar-list], [data-tab-strip-scroller], [data-sidebar-content-viewport]';
+    const matchesPortalScroller = (el) => {
       if (!el) return false;
-      if (isFn(el.matches) && safeTry(() => el.matches(DYNAMIC_SCROLLER_SEL))) return true;
+      if (isFn(el.matches) && safeTry(() => el.matches(PORTAL_SCROLLER_SEL))) return true;
       if (isFn(el.matchesSingle)) {
-        if (DYNAMIC_SCROLLER_SEL.split(',').some((s) => Boolean(safeTry(() => el.matchesSingle(s.trim()))))) return true;
-      }
-      // Any non-document element firing a `scroll` event is already scrolling (strictly 0 sync layout reads!)
-      if (el !== doc && el !== doc?.documentElement && el !== doc?.body) {
-        return true;
+        if (PORTAL_SCROLLER_SEL.split(',').some((s) => Boolean(safeTry(() => el.matchesSingle(s.trim()))))) return true;
       }
       return false;
     };
@@ -4960,10 +4996,12 @@
       (ev) => {
         if (disposed) return;
         const tgt = ev?.target;
-        if (matchesDynamicScroller(tgt)) {
-          invalidateAnchors();
-          scheduleScrollTerrainSync();
-        }
+        if (!tgt || tgt === doc || tgt === doc?.documentElement || tgt === doc?.body) return;
+        const matchesPet = hasPetOnMatchingScrollableDivider(tgt);
+        const isPortal = matchesPortalScroller(tgt);
+        if (!matchesPet && !isPortal) return;
+        if (isPortal) invalidateAnchors();
+        scheduleScrollTerrainSync(tgt, matchesPet, isPortal);
       },
       { capture: true, passive: true }
     );
@@ -5871,6 +5909,8 @@
       for (const id of [...hitboxes.keys()]) removeHitbox(id);
       spriteCache.clear();
       safeTry(() => insignia?.clearCrystalBitmapCache?.());
+      safeTry(() => terrainPhysics?.clearTerrainCaches?.());
+      safeTry(() => terrain?.scrollContainerByKey?.clear?.());
       safeTry(() => canvas.remove());
       safeTry(() => hitLayer.remove());
       safeTry(() => tooltipEl.remove());

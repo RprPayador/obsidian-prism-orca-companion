@@ -442,8 +442,9 @@
   const MIN_DIVIDER_LEDGE_WIDTH = 60;
   const MIN_DIVIDER_LEDGE_TOP_Y = 64;
   const MAX_TOTAL_FLOOR_LEDGES = 48;
-  const DIVIDER_SCAN_BUDGET_MS = 8.0;
-  const DIVIDER_SCAN_MIN_NODES = 64;
+  const DIVIDER_SCAN_BUDGET_MS = 6.0;
+  const DIVIDER_SCROLL_SYNC_BUDGET_MS = 4.0;
+  const DIVIDER_SCAN_MIN_NODES = 48;
   const DIVIDER_VERTICAL_MERGE_TOL = 6;
   const DIVIDER_HORIZONTAL_GAP_TOL = 12;
   const DIVIDER_MIN_VERTICAL_SPACING = 24;
@@ -595,19 +596,23 @@
   ]);
   const DIVIDER_SEMANTIC_SEL =
     'hr, [role="separator"], [data-sidebar-bots-split], [data-sidebar-bots-resize-handle], [data-panel-resize-handle-id], ' +
-    '.border-b, .border-t, .border, .h-px, ' +
-    '.bg-chat-user-surface, .native-chat-question-card-surface, [data-native-chat-tool-run-state], ' +
+    '.border-b, .border-t, .border, .h-px, .divide-y, ' +
+    '.bg-chat-user-surface, .native-chat-question-card-surface, .bots-onboarding-card, [data-native-chat-tool-run-state], ' +
     '[data-native-chat-code-block], .bg-chat-code-surface, [data-worker-dock-chip], ' +
     '[data-item-card], [data-bot-panel-sticky-header], [data-worktree-sticky-header], ' +
-    '[data-testid="hidden-projects"], [data-window-controls], header, footer, pre';
+    '[data-testid="hidden-projects"], [data-window-controls], .after\\:h-px, .before\\:h-px, header, footer, pre';
   const DIVIDER_SEMANTIC_CLASSES = Object.freeze([
     'border-b',
     'border-t',
     'border',
     'h-px',
+    'divide-y',
     'bg-chat-user-surface',
     'native-chat-question-card-surface',
     'bg-chat-code-surface',
+    'bots-onboarding-card',
+    'after:h-px',
+    'before:h-px',
   ]);
   const DIVIDER_SEMANTIC_TAGS = Object.freeze(['hr', 'header', 'footer', 'pre']);
   const DIVIDER_DATA_ATTR_SEL =
@@ -644,6 +649,39 @@
     return ok;
   }
 
+  function clearTerrainCaches() {
+    COLOR_ALPHA_CACHE.clear();
+    COLOR_RGBA_CACHE.clear();
+    LAYOUT_WRAPPER_CLS_CACHE.clear();
+  }
+
+  function hasDivideYClass(el) {
+    if (!el) return false;
+    const cls = typeof el.className === 'string' ? el.className : '';
+    return cls.length > 0 && cls.includes('divide-y');
+  }
+
+  function isNodeVisiblyHidden(el, cs, hasPositiveRect = false) {
+    if (!el) return true;
+    const st = el.style;
+    if (st) {
+      if ((!hasPositiveRect && st.display === 'none') || st.visibility === 'hidden') return true;
+      if (st.opacity !== undefined && st.opacity !== '' && st.opacity !== '1') {
+        const op = parseFloat(st.opacity);
+        if (isFin(op) && op <= 0.1) return true;
+      }
+    }
+    if (cs) {
+      if ((!hasPositiveRect && cs.display === 'none') || cs.visibility === 'hidden') return true;
+      const copRaw = cs.opacity;
+      if (copRaw !== '1' && copRaw !== undefined && copRaw !== '') {
+        const op = parseFloat(copRaw);
+        if (isFin(op) && op <= 0.1) return true;
+      }
+    }
+    return false;
+  }
+
   function parseCssColorAlpha(raw) {
     if (!raw) return 0;
     if (raw === 'transparent' || raw === 'none' || raw === 'rgba(0, 0, 0, 0)' || raw === 'rgb(0 0 0 / 0)') return 0;
@@ -654,14 +692,14 @@
     if (!s || s === 'transparent' || s === 'none') {
       res = 0;
     } else {
-      // CSS Color 4 slash-alpha syntax FIRST: handles rgb(0 0 0 / 0), hsl(... / 0.1), oklab(... / 60%), color(srgb ... / 0.07)
-      const slashM = /\/\s*([\d.]+%?)\s*\)$/.exec(s);
+      // CSS Color 4 slash-alpha syntax FIRST: handles rgb(0 0 0 / 0), hsl(... / 0.1), oklab(... / 60%), color(srgb ... / 1e-05)
+      const slashM = /\/\s*([-+\d.eE]+%?)\s*\)$/.exec(s);
       if (slashM) {
         const a = slashM[1].endsWith('%') ? parseFloat(slashM[1]) / 100 : parseFloat(slashM[1]);
         res = isFin(a) ? clamp(a, 0, 1) : 1;
       } else {
         // Legacy comma-separated rgba(...) / hsla(...)
-        const legacyAlphaM = /^(?:rgba|hsla)\([^,]+,[^,]+,[^,]+,\s*([\d.]+%?)\s*\)$/.exec(s);
+        const legacyAlphaM = /^(?:rgba|hsla)\([^,]+,[^,]+,[^,]+,\s*([-+\d.eE]+%?)\s*\)$/.exec(s);
         if (legacyAlphaM) {
           const a = legacyAlphaM[1].endsWith('%') ? parseFloat(legacyAlphaM[1]) / 100 : parseFloat(legacyAlphaM[1]);
           res = isFin(a) ? clamp(a, 0, 1) : 1;
@@ -703,7 +741,7 @@
       parsed = ZERO_RGBA;
     } else {
       const a = parseCssColorAlpha(s);
-      const rgbM = /^rgba?\(\s*([\d.]+%?)\s*[,\s]\s*([\d.]+%?)\s*[,\s]\s*([\d.]+%?)(?:\s*[,/]\s*[\d.]+%?)?\s*\)$/.exec(s);
+      const rgbM = /^rgba?\(\s*([-+\d.eE]+%?)\s*[,\s]\s*([-+\d.eE]+%?)\s*[,\s]\s*([-+\d.eE]+%?)(?:\s*[,/]\s*[-+\d.eE]+%?)?\s*\)$/.exec(s);
       if (rgbM) {
         const ch = (tok) => (tok.endsWith('%') ? clamp((parseFloat(tok) / 100) * 255, 0, 255) : clamp(parseFloat(tok), 0, 255));
         const r = ch(rgbM[1]);
@@ -711,7 +749,7 @@
         const b = ch(rgbM[3]);
         if (isFin(r) && isFin(g) && isFin(b)) parsed = { r, g, b, a, lum: relativeLuminance({ r, g, b }) };
       } else {
-        const srgbM = /^color\(\s*srgb\s+([\d.]+%?)\s+([\d.]+%?)\s+([\d.]+%?)(?:\s*\/\s*[\d.]+%?)?\s*\)$/.exec(s);
+        const srgbM = /^color\(\s*srgb\s+([-+\d.eE]+%?)\s+([-+\d.eE]+%?)\s+([-+\d.eE]+%?)(?:\s*\/\s*[-+\d.eE]+%?)?\s*\)$/.exec(s);
         if (srgbM) {
           const ch = (tok) => (tok.endsWith('%') ? clamp((parseFloat(tok) / 100) * 255, 0, 255) : clamp(parseFloat(tok) * 255, 0, 255));
           const r = ch(srgbM[1]);
@@ -1051,7 +1089,9 @@
       const cls = String(el.className || '');
       const tag = String(el.tagName || '').toUpperCase();
       return (
-        Boolean(extractAttr(el, ['data-native-chat-dock', 'data-native-chat-composer-scope'])) ||
+        (isFn(el.hasAttribute)
+          ? el.hasAttribute('data-native-chat-dock') || el.hasAttribute('data-native-chat-composer-scope')
+          : Boolean(extractAttr(el, ['data-native-chat-dock', 'data-native-chat-composer-scope']))) ||
         cls.includes('bg-chat-composer-surface') ||
         tag === 'FORM' ||
         cls.includes('rounded')
@@ -1094,12 +1134,15 @@
         return null;
       }
     }
-    // RC-6: Only lift floor:composer-0 above .bg-chat-composer-surface when an actually painted visible banner/question card
-    // (width >= 50% of composer card) sits above it inside [data-native-chat-dock] — never for transparent pt-2 gutter padding!
+    // RC-6 / P1-1: Only lift floor:composer-0 above .bg-chat-composer-surface when an actually painted visible banner/question card
+    // (width >= 50% of composer card, height >= 6px, not display:none/visibility:hidden/opacity<=0.1/excluded) sits above it inside
+    // [data-native-chat-dock] — never for transparent pt-2 gutter padding or invisible ghost overlays!
     function findPaintedComposerBannerTop(dockEl, dockRect, surfaceRect) {
       if (!dockEl || !dockRect || !surfaceRect) return null;
+      if (isExcludedDividerNode(dockEl)) return null;
       const minW = surfaceRect.width * 0.5;
       const dockCs = getComposerStyle(dockEl);
+      if (isNodeVisiblyHidden(dockEl, dockCs)) return null;
       const dockBgA = dockCs && dockCs.backgroundColor ? parseCssColorAlpha(dockCs.backgroundColor) : 0;
       if (hasVisibleInlineOrComputedBorder('top', dockCs, dockEl.style || null) || dockBgA >= 0.08) {
         return dockRect.top;
@@ -1116,9 +1159,11 @@
         const chCls = typeof ch.className === 'string' ? ch.className : '';
         if (chCls.includes('bg-chat-composer-surface')) continue;
         if (isFn(ch.hasAttribute) && ch.hasAttribute('data-worker-dock-chip')) continue;
+        if (isExcludedDividerNode(ch)) continue;
         const cr = readRect(ch, vw, vh);
-        if (!cr || cr.width < minW || cr.top >= surfaceRect.top - 4 || cr.top < dockRect.top - 4) continue;
+        if (!cr || cr.height < 6 || cr.width < minW || cr.top >= surfaceRect.top - 4 || cr.top < dockRect.top - 4) continue;
         const ccs = getComposerStyle(ch);
+        if (isNodeVisiblyHidden(ch, ccs)) continue;
         const cBgA = ccs && ccs.backgroundColor ? parseCssColorAlpha(ccs.backgroundColor) : 0;
         const hasPaintedEdge =
           hasVisibleInlineOrComputedBorder('top', ccs, ch.style || null) ||
@@ -1129,7 +1174,7 @@
           if (bestTop === null || cr.top < bestTop) bestTop = cr.top;
         } else if (wrapsSurface && hasPaintedEdge && (cBgA >= 0.08 || hasVisibleInlineOrComputedBorder('top', ccs, ch.style || null))) {
           if (bestTop === null || cr.top < bestTop) bestTop = cr.top;
-        } else if (wrapsSurface && ch.children && ch.children.length > 0) {
+        } else if ((!hasPaintedEdge || wrapsSurface) && ch.children && ch.children.length > 0) {
           for (let j = 0; j < ch.children.length; j += 1) q.push(ch.children[j]);
         }
       }
@@ -1152,8 +1197,10 @@
       const r = readRect(el, vw, vh);
       if (r && r.width >= 120 && r.height >= 28 && r.height <= vh * 0.55 && r.top > tabBarY + 24 && r.top < statusBarY - 12) {
         const isSurface = cls0.includes('bg-chat-composer-surface');
-        const isDock = Boolean(extractAttr(el, ['data-native-chat-dock']));
-        const isScope = Boolean(extractAttr(el, ['data-native-chat-composer-scope']));
+        const isDock = isFn(el.hasAttribute) ? el.hasAttribute('data-native-chat-dock') : Boolean(extractAttr(el, ['data-native-chat-dock']));
+        const isScope = isFn(el.hasAttribute)
+          ? el.hasAttribute('data-native-chat-composer-scope')
+          : Boolean(extractAttr(el, ['data-native-chat-composer-scope']));
         const weight = isSurface ? 4 : isDock ? 3 : isScope ? 2 : 1;
         composerCandidates.push({ el, rect: r, isSurface, isDock, isScope, isFallbackBox: false, weight });
       }
@@ -1540,6 +1587,15 @@
     const stickyHeaderCache = new Map();
     const effectiveBgCache = new Map();
     const scrollOffsets = {};
+    const scrollContainerByKey = new Map();
+    const scrollKeyByEl = new WeakMap();
+    const scanBudgetMs =
+      isFin(viewport?.dividerBudgetMs) && viewport.dividerBudgetMs > 0
+        ? viewport.dividerBudgetMs
+        : viewport?.scrollSync
+        ? DIVIDER_SCROLL_SYNC_BUDGET_MS
+        : DIVIDER_SCAN_BUDGET_MS;
+    const minBudgetNodes = viewport?.scrollSync ? 32 : DIVIDER_SCAN_MIN_NODES;
 
     function getCachedStyle(el) {
       if (!el || !hasGetCS) return null;
@@ -1607,44 +1663,43 @@
       const borderRgba = parseCssColorRgba(borderColorRaw);
       if (!borderRgba) return false;
       if (borderRgba.a <= 0.04) return true;
-      const bgRgba = getEffectiveSurfaceBg(el);
-      if (!bgRgba) return false;
+      const selfBg = getEffectiveSurfaceBg(el);
+      const parentEl = el ? (el.parentElement || el.parentNode || null) : null;
+      const parentBg = parentEl ? getEffectiveSurfaceBg(parentEl) : null;
+      if (!selfBg && !parentBg) return false;
       const a = borderRgba.a;
-      const comp = {
-        r: bgRgba.r * (1 - a) + borderRgba.r * a,
-        g: bgRgba.g * (1 - a) + borderRgba.g * a,
-        b: bgRgba.b * (1 - a) + borderRgba.b * a,
-        a: 1,
+      const evalBg = (bgRgba) => {
+        const comp = {
+          r: bgRgba.r * (1 - a) + borderRgba.r * a,
+          g: bgRgba.g * (1 - a) + borderRgba.g * a,
+          b: bgRgba.b * (1 - a) + borderRgba.b * a,
+          a: 1,
+        };
+        return {
+          contrast: colorContrastRatio(comp, bgRgba),
+          rawLumDelta: M.abs(relativeLuminance(borderRgba) - relativeLuminance(bgRgba)),
+        };
       };
-      const contrast = colorContrastRatio(comp, bgRgba);
+      let bestContrast = 0;
+      let bestLumDelta = 0;
+      if (selfBg) {
+        const m = evalBg(selfBg);
+        bestContrast = m.contrast;
+        bestLumDelta = m.rawLumDelta;
+      }
+      if (parentBg && parentBg !== selfBg) {
+        const m = evalBg(parentBg);
+        if (m.contrast > bestContrast) bestContrast = m.contrast;
+        if (m.rawLumDelta > bestLumDelta) bestLumDelta = m.rawLumDelta;
+      }
       if (a >= 0.85) {
-        // Reject near-invisible opaque same-tone borders (e.g. #24211E or #1B1F2B on dark glass ~1.14-1.21:1)
-        return contrast < 1.22;
+        // P0-1: Require BOTH low contrast AND tiny luminance delta for opaque rejection so near-black same-tone borders
+        // (#24211E over #141413, #1B1F2B over #0B0B0E) stay rejected while real light borders (#D1DDEC / #D5DFEE / #DDD5C6 / #e5e5e5)
+        // and dark .border.bg-card cards contrasting against darker parent canvases are preserved!
+        return bestContrast < 1.22 && bestLumDelta < 0.05;
       }
       // For translucent hairlines, reject dark-on-dark/light-on-light same-luminance washes while keeping crisp luminous hairlines
-      const rawLumDelta = M.abs(relativeLuminance(borderRgba) - relativeLuminance(bgRgba));
-      return contrast < 1.05 && rawLumDelta < 0.04;
-    }
-
-    function isNodeVisiblyHidden(el, cs, hasPositiveRect = false) {
-      if (!el) return true;
-      const st = el.style;
-      if (st) {
-        if ((!hasPositiveRect && st.display === 'none') || st.visibility === 'hidden') return true;
-        if (st.opacity !== undefined && st.opacity !== '' && st.opacity !== '1') {
-          const op = parseFloat(st.opacity);
-          if (isFin(op) && op <= 0.1) return true;
-        }
-      }
-      if (cs) {
-        if ((!hasPositiveRect && cs.display === 'none') || cs.visibility === 'hidden') return true;
-        const copRaw = cs.opacity;
-        if (copRaw !== '1' && copRaw !== undefined && copRaw !== '') {
-          const op = parseFloat(copRaw);
-          if (isFin(op) && op <= 0.1) return true;
-        }
-      }
-      return false;
+      return bestContrast < 1.05 && bestLumDelta < 0.04;
     }
 
     function isOverflowClippingStyle(ov) {
@@ -1655,27 +1710,30 @@
     // RC-10: Populated from the single DIVIDER_SEMANTIC_SEL QSA below (0 extra full-DOM scans!)
     const knownStickyHeaderEls = [];
 
-    // RC-10: Detect mounted position:sticky top headers inside scroll containers so scrolled-behind cards are clipped cleanly
+    // RC-10 / P2-3: Detect mounted position:sticky top headers inside scroll containers (including generic sticky headers
+    // nested up to 3 shallow wrapper levels deep) so scrolled-behind cards are clipped cleanly
     function getScrollContainerStickyHeaders(containerNode, containerRect) {
       if (!containerNode || !containerRect) return [];
       if (stickyHeaderCache.has(containerNode)) return stickyHeaderCache.get(containerNode);
       const found = [];
       const seen = new Set();
       const checkStickyEl = (cand) => {
-        if (!cand || seen.has(cand)) return;
+        if (!cand || seen.has(cand)) return false;
         seen.add(cand);
         const cs = getCachedStyle(cand);
         const pos = String((cs && cs.position) || (cand.style && cand.style.position) || '').toLowerCase();
         const isKnownStickyAttr =
           isFn(cand.hasAttribute) &&
           (cand.hasAttribute('data-bot-panel-sticky-header') || cand.hasAttribute('data-worktree-sticky-header'));
-        if (pos !== 'sticky' && !isKnownStickyAttr) return;
-        if (isNodeVisiblyHidden(cand, cs)) return;
+        if (pos !== 'sticky' && !isKnownStickyAttr) return false;
+        if (isNodeVisiblyHidden(cand, cs)) return false;
         const sr = getCachedRect(cand);
-        if (!sr || sr.height < 12 || sr.height > 140) return;
+        if (!sr || sr.height < 12 || sr.height > 140) return false;
         if (sr.top <= containerRect.top + 14 && sr.bottom > containerRect.top + 8 && sr.bottom < containerRect.bottom - 16) {
           found.push({ el: cand, bottom: sr.bottom });
+          return true;
         }
+        return false;
       };
       for (let i = 0; i < knownStickyHeaderEls.length; i += 1) {
         const sh = knownStickyHeaderEls[i];
@@ -1683,13 +1741,43 @@
           checkStickyEl(sh);
         }
       }
+      const shallowQ = [];
       const kids = containerNode.children || [];
-      let checked = 0;
-      for (let i = 0; i < kids.length && checked < 3; i += 1) {
+      for (let i = 0; i < kids.length && shallowQ.length < 4; i += 1) {
         const ch = kids[i];
         if (!ch || (ch.nodeType !== undefined && ch.nodeType !== 1)) continue;
+        const cTag = ch.tagName ? String(ch.tagName).toUpperCase() : '';
+        if (DIVIDER_SKIP_TAGS.has(cTag)) continue;
+        shallowQ.push({ el: ch, depth: 1 });
+      }
+      let qIdx = 0;
+      let checked = 0;
+      while (qIdx < shallowQ.length && checked < 12) {
+        const { el: ch, depth } = shallowQ[qIdx++];
         checked += 1;
-        checkStickyEl(ch);
+        const isPureWrap = isPureTailwindLayoutWrapper(ch);
+        if (!isPureWrap) {
+          const matchedSticky = checkStickyEl(ch);
+          if (matchedSticky || depth >= 3) continue;
+          const chCs = getCachedStyle(ch);
+          if (isNodeVisiblyHidden(ch, chCs)) continue;
+          const ovY = String((chCs && chCs.overflowY) || (ch.style && (ch.style.overflowY || ch.style.overflow)) || '').toLowerCase();
+          if (ovY === 'auto' || ovY === 'scroll') continue;
+          const chr = getCachedRect(ch);
+          if (chr && chr.top > containerRect.top + 120) continue;
+        } else if (depth >= 3) {
+          continue;
+        }
+        const subKids = ch.children || [];
+        let pushed = 0;
+        for (let j = 0; j < subKids.length && pushed < 3; j += 1) {
+          const sub = subKids[j];
+          if (!sub || (sub.nodeType !== undefined && sub.nodeType !== 1)) continue;
+          const sTag = sub.tagName ? String(sub.tagName).toUpperCase() : '';
+          if (DIVIDER_SKIP_TAGS.has(sTag)) continue;
+          shallowQ.push({ el: sub, depth: depth + 1 });
+          pushed += 1;
+        }
       }
       stickyHeaderCache.set(containerNode, found);
       return found;
@@ -1758,6 +1846,8 @@
               scrollKeyCache.set(node, sk);
             }
             nextChildScrollKey = sk;
+            scrollContainerByKey.set(sk, node);
+            if (node && typeof node === 'object') scrollKeyByEl.set(node, sk);
             if (isFin(node.scrollTop)) {
               scrollOffsets[sk] = node.scrollTop;
             }
@@ -2227,7 +2317,7 @@
 
       // Recognize 1-2.5px Tailwind hairline divider bars (e.g. <div class="h-px bg-border">)
       if (!hasTopBorder && r.height >= 0.5 && r.height <= 2.5) {
-        if (getBgAlpha() > 0.04 && !(cs && isLowContrastBorder(cs.backgroundColor, el))) {
+        if (getBgAlpha() > 0.04 && !(cs && isLowContrastBorder(cs.backgroundColor, el.parentElement || el))) {
           const ci = ensureVisibleClip();
           if (!ci) return false;
           emitDividerLine(el, r.top, r.left, r.right, ci.clip, ci.scrollKey, true, r, false, true);
@@ -2371,14 +2461,25 @@
       for (let i = 0; i < splitDividerEls.length; i += 1) {
         enqueueSemanticEl(splitDividerEls[i]);
       }
-      // O(1) cached live ClassCollections for Tailwind border & chat surface classes
+      // O(1) cached live ClassCollections for Tailwind border, divide-y, pseudo-hairline & chat surface classes
       for (let ci = 0; ci < DIVIDER_SEMANTIC_CLASSES.length; ci += 1) {
-        const col = queryScope.getElementsByClassName(DIVIDER_SEMANTIC_CLASSES[ci]);
+        const clsName = DIVIDER_SEMANTIC_CLASSES[ci];
+        const col = queryScope.getElementsByClassName(clsName);
+        const isDivideYCol = clsName === 'divide-y';
         for (let i = 0; i < col.length; i += 1) {
           const el = col[i];
           const t = el?.tagName;
           if (t === 'SPAN' || t === 'BUTTON' || t === 'SVG' || t === 'PATH') continue;
           enqueueSemanticEl(el);
+          if (isDivideYCol && el.children && el.children.length > 0) {
+            const maxDirect = M.min(el.children.length, 24);
+            for (let di = 0; di < maxDirect; di += 1) {
+              const dch = el.children[di];
+              const dt = dch?.tagName;
+              if (!dch || dt === 'SPAN' || dt === 'BUTTON' || dt === 'SVG' || dt === 'PATH') continue;
+              enqueueSemanticEl(dch);
+            }
+          }
         }
       }
       // O(1) cached live TagCollections for semantic divider tags
@@ -2421,9 +2522,9 @@
         zoneScanned[zk] += 1;
         dividerScannedNodes += 1;
         passANodes += 1;
-        if (dividerScannedNodes >= DIVIDER_SCAN_MIN_NODES && (dividerScannedNodes & 15) === 0) {
+        if (dividerScannedNodes >= minBudgetNodes && (dividerScannedNodes & 15) === 0) {
           const elapsed = (typeof performance !== 'undefined' && isFn(performance.now) ? performance.now() : Date.now()) - scanStartMs;
-          if (elapsed >= DIVIDER_SCAN_BUDGET_MS) {
+          if (elapsed >= scanBudgetMs) {
             budgetExceeded = true;
             break;
           }
@@ -2455,8 +2556,9 @@
         const tag = node.tagName ? String(node.tagName).toUpperCase() : '';
         if (DIVIDER_SKIP_TAGS.has(tag)) continue;
 
-        // Zero-cost pass-through for pure Tailwind flex/layout wrappers (0 getBoundingClientRect, 0 getComputedStyle!)
-        if (isPureTailwindLayoutWrapper(node)) {
+        // Zero-cost pass-through for pure Tailwind flex/layout wrappers (0 getBoundingClientRect, 0 getComputedStyle!),
+        // EXCEPT direct children of Tailwind divide-y containers whose borders come from parent's .divide-y > * selector (P1-2)!
+        if (!parentClipEntry.inDivideY && isPureTailwindLayoutWrapper(node)) {
           if (passBPassthrough < PASS_B_MAX_PASSTHROUGH) {
             passBPassthrough += 1;
             const wKids = node.children || [];
@@ -2478,9 +2580,9 @@
         if (inl && (inl.display === 'none' || inl.visibility === 'hidden')) continue;
 
         passBVisited += 1;
-        if (passBVisited >= 48 && (passBVisited & 15) === 0) {
+        if (passBVisited >= 16 && (passBVisited & 15) === 0) {
           const elapsed = (typeof performance !== 'undefined' && isFn(performance.now) ? performance.now() : Date.now()) - scanStartMs;
-          if (elapsed >= DIVIDER_SCAN_BUDGET_MS) {
+          if (elapsed >= scanBudgetMs) {
             budgetExceeded = true;
             break;
           }
@@ -2510,8 +2612,10 @@
         if (!hasStructChild) {
           // Leaf node in Pass B: reuse parent's clip/scrollKey directly without allocating clipCache or reading overflowX/Y!
           if (!inspectedDividerEls.has(node)) {
-            // Fast-skip anonymous unclassed compact text/flex filler rows (2.5px < h < 16px, no class/id/inline border)
+            // Fast-skip anonymous unclassed compact text/flex filler rows (2.5px < h < 16px, no class/id/inline border),
+            // except direct children of divide-y containers whose borders come from parent's CSS selector
             const isAnonCompactFiller =
+              !parentClipEntry.inDivideY &&
               r.height > 2.5 &&
               r.height < 16 &&
               !node.id &&
@@ -2563,6 +2667,7 @@
         }
 
         const nextWalkClip = clipInfo.childClip || walkClip;
+        const childParentEntry = hasDivideYClass(node) ? { ...clipInfo, inDivideY: true } : clipInfo;
         // Bound dense overflow-clipped list fan-out in Pass B (e.g. 280+ transcript filler rows):
         // stop after 4 consecutive children strictly below clip.bottom OR after enqueueing 6 visible rows from a dense list!
         const isDenseList = kids.length > 24 && nextWalkClip.bottom < vh;
@@ -2585,7 +2690,7 @@
             pushedFromList += 1;
           }
           queue.push(ch);
-          parentClipQueue.push(clipInfo);
+          parentClipQueue.push(childParentEntry);
         }
       }
     }
@@ -2996,12 +3101,15 @@
       statusBarY,
       tabBarY,
       scrollOffsets,
+      scrollContainerByKey,
+      scrollKeyByEl,
       dividerScanStats: {
         scannedNodes: dividerScannedNodes,
         passANodes,
         passBNodes,
         qsaMs: +qsaMs.toFixed(3),
         scanMs: +dividerScanMs.toFixed(3),
+        budgetMs: scanBudgetMs,
         budgetExceeded,
         dividerCount: acceptedDividers.length,
         totalFloors: floors.length,
@@ -4384,7 +4492,8 @@
         const exact = nextTerrain.surfaceById.get(pet.surfaceId);
         if (exact && exact.kind === 'floor') {
           if (exact.role === 'uiDivider') {
-            const sameScroller = !sk || !exact.scrollKey || exact.scrollKey === sk;
+            // P2-3: Never let a pet on a scrollable divider (sk !== null) cross-snap onto a static divider (scrollKey === null)
+            const sameScroller = sk ? exact.scrollKey === sk : !exact.scrollKey;
             // Divider IDs are index-assigned per scan; verify spatial & scroll-delta continuity!
             if (sameScroller && pet.x >= exact.x1 - 20 && pet.x <= exact.x2 + 20 && M.abs(exact.y1 - expectedY) <= matchTol) {
               return exact;
@@ -4421,7 +4530,12 @@
           const f = nextTerrain.floors[i];
           if (!f || (f.role !== 'uiDivider' && f.role !== 'splitDivider')) continue;
           if (prevFloor && prevFloor.zone && f.zone && f.zone !== prevFloor.zone) continue;
-          if (sk && f.scrollKey && f.scrollKey !== sk) continue;
+          // P2-3: Prevent scrollable -> static (and static -> scrollable) cross-snapping during active scroll
+          if (sk) {
+            if (f.scrollKey !== sk) continue;
+          } else if (prevFloor && prevFloor.role === 'uiDivider' && f.scrollKey) {
+            continue;
+          }
           if (pet.x < f.x1 - 20 || pet.x > f.x2 + 20) continue;
           const dy = M.abs(f.y1 - expectedY);
           if (dy < bestDy) {
@@ -5484,6 +5598,9 @@
     computeDragReleaseTarget,
     extractOrcaTerrain,
     parseCssColorAlpha,
+    parseCssColorRgba,
+    clearTerrainCaches,
+    dispose: clearTerrainCaches,
     computeHeadroomAbove,
     isShallowTopFloor,
     getRoamableFloors,
