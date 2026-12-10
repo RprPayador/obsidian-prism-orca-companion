@@ -1422,6 +1422,18 @@ html:not(.dark)[data-orca-prism="1"] #root .plugin-security-chrome {
   --git-graph-lane-3: #994f00;
 }
 
+/* Re-evaluate host-native warning text/foreground tokens on .plugin-security-chrome across all mount
+ * points (#root, body, Radix portal, dialog) so companion --foreground on <html> never shifts host color-mix(). */
+html.dark[data-orca-prism="1"] .plugin-security-chrome {
+  --status-warning-text: var(--status-warning);
+  --status-warning-foreground: color-mix(in srgb, var(--status-warning) 70%, var(--foreground));
+}
+
+html:not(.dark)[data-orca-prism="1"] .plugin-security-chrome {
+  --status-warning-text: color-mix(in srgb, var(--status-warning) 70%, var(--foreground));
+  --status-warning-foreground: color-mix(in srgb, var(--status-warning) 70%, var(--foreground));
+}
+
 /* Scoped light-mode success utilities via --op-success* (never overriding host success variables on <html>) */
 html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) :is(
   .text-status-success,
@@ -1484,14 +1496,24 @@ html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca
 
 /* Scoped light-mode warning utilities (v1.4.300-v1.4.301 #59880/#59881/#60959/#59823/#60582):
  * fixes 1.92:1 dark-host yellow-on-white contrast in Browser Data Import results, Workspace Cleanup
- * review notices/dots & Resumed-Agents toasts while strictly excluding .plugin-security-chrome. */
-html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .text-status-warning:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+ * review notices/dots, StatusBar/Plugin warning tones & Resumed-Agents toasts, plus pairs
+ * .bg-status-warning.text-black badges with #FFFFFF (5.02:1 WCAG AA) while strictly excluding .plugin-security-chrome. */
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) :is(
+  .text-status-warning,
+  .data-\[tone\=warning\]\:text-status-warning[data-tone="warning"]
+):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
   color: var(--op-warning);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .text-status-warning\/70:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: color-mix(in srgb, var(--op-warning-text) 88%, transparent);
 }
 
 html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) :is(
   .text-status-warning-text,
-  .text-status-warning-foreground
+  .text-status-warning-foreground,
+  .hover\:text-status-warning-text:hover,
+  .data-\[tone\=warning\]\:text-status-warning-text[data-tone="warning"]
 ):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
   color: var(--op-warning-text);
 }
@@ -1500,12 +1522,30 @@ html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca
   background-color: var(--op-warning);
 }
 
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .bg-status-warning.text-black:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: #FFFFFF;
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .bg-status-warning-text:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  background-color: var(--op-warning-text);
+}
+
 html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .bg-status-warning-background:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
   background-color: var(--op-warning-bg);
 }
 
-html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .border-status-warning:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) :is(
+  .border-status-warning,
+  .data-\[border\=warning\]\:border-status-warning[data-border="warning"]
+):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
   border-color: var(--op-warning);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) :is(
+  .border-status-warning\/45,
+  .data-\[tone\=warning\]\:border-status-warning\/45[data-tone="warning"]
+):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  border-color: color-mix(in oklab, var(--op-warning) 45%, transparent);
 }
 
 html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .border-status-warning-border:not(.plugin-security-chrome):not(.plugin-security-chrome *) {

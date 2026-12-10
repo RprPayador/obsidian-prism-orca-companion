@@ -160,6 +160,7 @@ async function acquireBrowserSlot(slotTag = 'orca-prism-blink-slot', maxSlots = 
         fs.closeSync(fd);
         return () => {
           try { fs.unlinkSync(lockPath); } catch {}
+          try { fs.rmdirSync(lockDir); } catch {}
         };
       } catch (err) {
         if (err?.code !== 'EEXIST') continue;
@@ -546,13 +547,23 @@ test('Gate 24.2: orca-glass.css upholds all v1.4.300-v1.4.301 redlines, scoped w
 
   // Required v1.4.300-v1.4.301 scoped light-mode warning selectors (all strictly excluding .plugin-security-chrome)
   for (const required of [
-    '.text-status-warning:not(.plugin-security-chrome):not(.plugin-security-chrome *)',
+    '.text-status-warning,',
+    '.data-\\[tone\\=warning\\]\\:text-status-warning[data-tone="warning"]',
+    '.text-status-warning\\/70:not(.plugin-security-chrome):not(.plugin-security-chrome *)',
     '.text-status-warning-text,',
-    '.text-status-warning-foreground',
+    '.text-status-warning-foreground,',
+    '.data-\\[tone\\=warning\\]\\:text-status-warning-text[data-tone="warning"]',
     '.bg-status-warning:not(.plugin-security-chrome):not(.plugin-security-chrome *)',
+    '.bg-status-warning.text-black:not(.plugin-security-chrome):not(.plugin-security-chrome *)',
+    '.bg-status-warning-text:not(.plugin-security-chrome):not(.plugin-security-chrome *)',
     '.bg-status-warning-background:not(.plugin-security-chrome):not(.plugin-security-chrome *)',
-    '.border-status-warning:not(.plugin-security-chrome):not(.plugin-security-chrome *)',
+    '.border-status-warning,',
+    '.data-\\[border\\=warning\\]\\:border-status-warning[data-border="warning"]',
+    '.border-status-warning\\/45,',
+    '.data-\\[tone\\=warning\\]\\:border-status-warning\\/45[data-tone="warning"]',
     '.border-status-warning-border:not(.plugin-security-chrome):not(.plugin-security-chrome *)',
+    'html.dark[data-orca-prism="1"] .plugin-security-chrome',
+    'html:not(.dark)[data-orca-prism="1"] .plugin-security-chrome',
   ]) {
     assert.ok(css.includes(required), `orca-glass.css must include v1.4.301 warning contrast contract: ${required}`);
   }
@@ -579,19 +590,20 @@ test('Gate 24.2: orca-glass.css upholds all v1.4.300-v1.4.301 redlines, scoped w
   // Bundle parity
   const bundle = bundleMod.buildCompanionBundle({ enabled: true, theme: 'crystal-light', bgStyle: 'lotus-pond' }, { rootDir: ROOT, noCache: true });
   assert.ok(bundle.source.includes('.text-status-warning-text'), 'Bundle must include v1.4.300-v1.4.301 warning contrast rules');
+  assert.ok(bundle.source.includes('.bg-status-warning.text-black'), 'Bundle must include P1-1 .bg-status-warning.text-black contrast pairing');
   assert.ok(bundle.source.includes('selectActiveTabForWorktree'), 'Bundle must include v1.4.301 #61736 bot last-active-tab selector');
   assert.ok(bundle.source.includes('hasApprovalWaitTerminalTitle'), 'Bundle must include v1.4.300 #60760 approval-title wait classifier');
+  assert.ok(bundle.source.includes('resolveRuntimeTerminalTitle'), 'Bundle must include P1-2 nested runtimePaneTitlesByTabId resolver');
   assert.ok(bundle.source.includes('activeGroupIdByWorktree'), 'Bundle must watch activeGroupIdByWorktree for #61736');
 });
 
-test('Gate 24.3: Real Blink CSS engine verifies v1.4.300-v1.4.301 surfaces (Browser Import, Cleanup Dialog/Wells, Resume Toast, Discord Preview) & 32/32 security chrome isolation', async (t) => {
+test('Gate 24.3: Real Blink CSS engine verifies v1.4.300-v1.4.301 surfaces (Browser Import, Cleanup Dialog/Wells, Needs-You Pills, StatusBar Tones, Resume Toast, Discord Preview) & strict 32/32 security chrome isolation', async (t) => {
   const browser = findBrowserBinary();
   if (!browser) {
     t.skip('No local Edge/Chrome binary available for live Blink verification');
     return;
   }
 
-  const releaseSlot = await acquireBrowserSlot('orca-301-blink', 2, 45000);
   const glassCss = fs.readFileSync(GLASS_CSS_PATH, 'utf8');
   const orca301Css = `
 :root {
@@ -706,12 +718,20 @@ test('Gate 24.3: Real Blink CSS engine verifies v1.4.300-v1.4.301 surfaces (Brow
 .text-status-success { color: var(--status-success); }
 .bg-status-success-background { background-color: var(--status-success-background); }
 .border-status-success-border { border: 1px solid var(--status-success-border); }
+.text-black { color: #000000; }
 .text-status-warning { color: var(--status-warning); }
+.text-status-warning\/70 { color: color-mix(in oklab, var(--status-warning) 70%, transparent); }
 .text-status-warning-text { color: var(--status-warning-text); }
 .text-status-warning-foreground { color: var(--status-warning-foreground); }
+.data-\[tone\=warning\]\:text-status-warning[data-tone="warning"] { color: var(--status-warning); }
+.data-\[tone\=warning\]\:text-status-warning-text[data-tone="warning"] { color: var(--status-warning-text); }
 .bg-status-warning { background-color: var(--status-warning); }
+.bg-status-warning-text { background-color: var(--status-warning-text); }
 .bg-status-warning-background { background-color: var(--status-warning-background); }
 .border-status-warning { border: 1px solid var(--status-warning); }
+.border-status-warning\/45 { border: 1px solid color-mix(in oklab, var(--status-warning) 45%, transparent); }
+.data-\[border\=warning\]\:border-status-warning[data-border="warning"] { border: 1px solid var(--status-warning); }
+.data-\[tone\=warning\]\:border-status-warning\/45[data-tone="warning"] { border: 1px solid color-mix(in oklab, var(--status-warning) 45%, transparent); }
 .border-status-warning-border { border: 1px solid var(--status-warning-border); }
 .bg-discord-mention { background-color: var(--discord-mention); }
 .text-discord-mention-foreground { color: var(--discord-mention-foreground); }
@@ -723,7 +743,9 @@ test('Gate 24.3: Real Blink CSS engine verifies v1.4.300-v1.4.301 surfaces (Brow
       <span id="${id}-bg-danger" class="bg-destructive text-destructive-foreground">Revoke</span>
       <span id="${id}-warn" class="text-status-warning">Host Warn Icon</span>
       <span id="${id}-warn-text" class="text-status-warning-text">Host Warn Copy</span>
+      <span id="${id}-warn-fg" class="text-status-warning-foreground">Host Warn FG</span>
       <span id="${id}-warn-dot" class="bg-status-warning"></span>
+      <span id="${id}-warn-pill" class="bg-status-warning text-black">Host Needs You</span>
       <span id="${id}-discord" class="bg-discord-mention text-discord-mention-foreground">@Orca</span>
       <div id="${id}-sidebar" class="bg-sidebar">Sidebar</div>
       <span id="${id}-ld" class="ld-probe">Polarity</span>
@@ -740,6 +762,14 @@ test('Gate 24.3: Real Blink CSS engine verifies v1.4.300-v1.4.301 surfaces (Brow
       <span id="import-warn-icon" class="text-status-warning">WARN</span>
       <p id="import-warn-copy" class="text-status-warning-text">2 cookies skipped</p>
       <p id="import-err-copy" class="text-destructive">Profile locked</p>
+      <span id="needs-you-pill" class="bg-status-warning text-black">Needs you</span>
+      <span id="tone-warn-text" data-tone="warning" class="data-[tone=warning]:text-status-warning-text">Tone Warn Copy</span>
+      <span id="tone-warn-icon" data-tone="warning" class="data-[tone=warning]:text-status-warning">Tone Warn Icon</span>
+      <span id="status-bar-warn-dot" class="bg-status-warning-text"></span>
+      <span id="conflict-warn-icon" class="text-status-warning/70">Conflict</span>
+      <div id="border-warn-45" class="border-status-warning/45">Border 45</div>
+      <div id="data-border-warn" data-border="warning" class="data-[border=warning]:border-status-warning">Data Border</div>
+      <div id="data-tone-border-warn" data-tone="warning" class="data-[tone=warning]:border-status-warning/45">Data Tone Border</div>
     </div>
 
     <!-- #60970/#59856/#60959/#59823 Workspace Cleanup Settings Well & Review Dialog -->
@@ -768,28 +798,46 @@ test('Gate 24.3: Real Blink CSS engine verifies v1.4.300-v1.4.301 surfaces (Brow
   <div role="dialog" class="plugin-security-chrome" id="sec-dialog-wrap">${makeSec('sec-dialog')}</div>
 </body></html>`;
 
-  const server = http.createServer((_req, res) => {
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-    res.end(html);
-  });
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  const httpPort = server.address().port;
-
-  const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'orca-301-gate-'));
-  const cdpPort = await getFreeTcpPort();
-  const proc = spawn(browser, [
-    '--headless=new',
-    `--remote-debugging-port=${cdpPort}`,
-    `--user-data-dir=${profileDir}`,
-    '--window-size=1280,800',
-    '--disable-gpu-sandbox',
-    '--no-first-run',
-    '--no-default-browser-check',
-    'about:blank',
-  ], { stdio: 'ignore' });
-
+  let releaseSlot = null;
+  let server = null;
+  let profileDir = null;
+  let proc = null;
   let cdp = null;
   try {
+    releaseSlot = await acquireBrowserSlot('orca-prism-blink-slot', 2, 45000);
+    server = http.createServer((_req, res) => {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(html);
+    });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    const httpPort = server.address().port;
+
+    profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'orca-301-gate-'));
+    const cdpPort = await getFreeTcpPort();
+    proc = spawn(browser, [
+      '--headless=new',
+      `--remote-debugging-port=${cdpPort}`,
+      `--user-data-dir=${profileDir}`,
+      '--window-size=1280,800',
+      '--disable-gpu-sandbox',
+      '--edge-skip-compat-layer-relaunch',
+      '--disable-extensions',
+      '--disable-component-extensions-with-background-pages',
+      '--disable-default-apps',
+      '--disable-crash-reporter',
+      '--disable-breakpad',
+      '--disable-features=msSmartScreenProtection,msEdgeOnRamp',
+      '--disable-component-update',
+      '--disable-background-networking',
+      '--disable-sync',
+      '--no-service-autorun',
+      '--mute-audio',
+      '--disk-cache-size=1',
+      '--no-first-run',
+      '--no-default-browser-check',
+      'about:blank',
+    ], { stdio: 'ignore' });
+
     let wsUrl = null;
     for (let i = 0; i < 60; i += 1) {
       try {
@@ -813,7 +861,7 @@ test('Gate 24.3: Real Blink CSS engine verifies v1.4.300-v1.4.301 surfaces (Brow
     for (let i = 0; i < 40; i += 1) {
       const readyRes = await cdp.send('Runtime.evaluate', {
         returnByValue: true,
-        expression: `document.readyState === 'complete' && Boolean(document.getElementById('browser-import-dialog') && document.getElementById('cleanup-review-dialog') && document.getElementById('sec-dialog-discord'))`,
+        expression: `document.readyState === 'complete' && Boolean(document.getElementById('browser-import-dialog') && document.getElementById('needs-you-pill') && document.getElementById('sec-dialog-warn-pill'))`,
       }).catch(() => null);
       if (readyRes && !readyRes.exceptionDetails && readyRes.result?.value === true) {
         domReady = true;
@@ -826,6 +874,38 @@ test('Gate 24.3: Real Blink CSS engine verifies v1.4.300-v1.4.301 surfaces (Brow
     const themeVarsById = Object.fromEntries(ALL_THEMES.map((id) => [id, extractThemeBlockVars(glassCss, id)]));
 
     for (const hostDark of [true, false]) {
+      // Capture exact un-themed host-native security chrome baseline (data-orca-prism removed)
+      const baseRes = await cdp.send('Runtime.evaluate', {
+        returnByValue: true,
+        expression: `(() => {
+          const h = document.documentElement;
+          h.classList.toggle('dark', ${hostDark ? 'true' : 'false'});
+          h.removeAttribute('data-orca-prism');
+          h.removeAttribute('data-orca-prism-theme');
+          h.removeAttribute('data-orca-prism-bg');
+          void document.body.offsetHeight;
+          const id = 'sec-body';
+          return {
+            bg: getComputedStyle(document.getElementById(id)).backgroundColor,
+            danger: getComputedStyle(document.getElementById(id + '-danger')).color,
+            bgDanger: getComputedStyle(document.getElementById(id + '-bg-danger')).backgroundColor,
+            fgDanger: getComputedStyle(document.getElementById(id + '-bg-danger')).color,
+            warn: getComputedStyle(document.getElementById(id + '-warn')).color,
+            warnText: getComputedStyle(document.getElementById(id + '-warn-text')).color,
+            warnFg: getComputedStyle(document.getElementById(id + '-warn-fg')).color,
+            warnDot: getComputedStyle(document.getElementById(id + '-warn-dot')).backgroundColor,
+            warnPillBg: getComputedStyle(document.getElementById(id + '-warn-pill')).backgroundColor,
+            warnPillFg: getComputedStyle(document.getElementById(id + '-warn-pill')).color,
+            discordBg: getComputedStyle(document.getElementById(id + '-discord')).backgroundColor,
+            discordFg: getComputedStyle(document.getElementById(id + '-discord')).color,
+            sidebar: getComputedStyle(document.getElementById(id + '-sidebar')).backgroundColor,
+            ld: getComputedStyle(document.getElementById(id + '-ld')).color,
+          };
+        })()`,
+      });
+      assert.equal(baseRes.exceptionDetails, undefined);
+      const hostBaselineSec = baseRes.result.value;
+
       for (const theme of ALL_THEMES) {
         const isLightTheme = LIGHT_THEMES.includes(theme);
         const tag = `${theme} (host=${hostDark ? 'dark' : 'light'})`;
@@ -849,7 +929,10 @@ test('Gate 24.3: Real Blink CSS engine verifies v1.4.300-v1.4.301 surfaces (Brow
               fgDanger: getComputedStyle(document.getElementById(id + '-bg-danger')).color,
               warn: getComputedStyle(document.getElementById(id + '-warn')).color,
               warnText: getComputedStyle(document.getElementById(id + '-warn-text')).color,
+              warnFg: getComputedStyle(document.getElementById(id + '-warn-fg')).color,
               warnDot: getComputedStyle(document.getElementById(id + '-warn-dot')).backgroundColor,
+              warnPillBg: getComputedStyle(document.getElementById(id + '-warn-pill')).backgroundColor,
+              warnPillFg: getComputedStyle(document.getElementById(id + '-warn-pill')).color,
               discordBg: getComputedStyle(document.getElementById(id + '-discord')).backgroundColor,
               discordFg: getComputedStyle(document.getElementById(id + '-discord')).color,
               sidebar: getComputedStyle(document.getElementById(id + '-sidebar')).backgroundColor,
@@ -861,6 +944,14 @@ test('Gate 24.3: Real Blink CSS engine verifies v1.4.300-v1.4.301 surfaces (Brow
               importWarn: s('import-warn-icon'),
               importWarnCopy: s('import-warn-copy'),
               importErr: s('import-err-copy'),
+              needsYouPill: s('needs-you-pill'),
+              toneWarnText: s('tone-warn-text'),
+              toneWarnIcon: s('tone-warn-icon'),
+              statusBarWarnDot: s('status-bar-warn-dot'),
+              conflictWarnIcon: s('conflict-warn-icon'),
+              borderWarn45: s('border-warn-45'),
+              dataBorderWarn: s('data-border-warn'),
+              dataToneBorderWarn: s('data-tone-border-warn'),
               cleanupDialog: s('cleanup-review-dialog'),
               cleanupWarnDot: s('cleanup-warn-dot'),
               cleanupWarnNotice: s('cleanup-warn-notice'),
@@ -891,12 +982,23 @@ test('Gate 24.3: Real Blink CSS engine verifies v1.4.300-v1.4.301 surfaces (Brow
         assert.deepEqual(parseCssColor(r.cleanupDialog.bg), modalSolid, `[${tag}] Workspace Cleanup review dialog must use solid --op-modal-solid`);
         assert.deepEqual(parseCssColor(r.resumeToast.bg), modalSolid, `[${tag}] Resumed-agents toast must use opaque --popover`);
 
-        // 2. Scoped light-mode warning & semantic AA contrast (>= 4.5:1 icons/dots, >= 6.0:1 warning copy)
+        // 2. Scoped light-mode warning & semantic AA contrast (including P1-1 .bg-status-warning.text-black & P2-1 utilities)
         if (isLightTheme) {
           assert.ok(wcagContrast(r.importWarn.color, modalSolid) >= 4.5, `[${tag}] Browser Import .text-status-warning must be >= 4.5:1, got ${r.importWarn.color}`);
           assert.ok(wcagContrast(r.importWarnCopy.color, modalSolid) >= 6.0, `[${tag}] Browser Import .text-status-warning-text must be >= 6.0:1, got ${r.importWarnCopy.color}`);
           assert.ok(wcagContrast(r.importOk.color, modalSolid) >= 4.5, `[${tag}] Browser Import .text-status-success must be >= 4.5:1`);
           assert.ok(wcagContrast(r.importErr.color, modalSolid) >= 4.5, `[${tag}] Browser Import .text-destructive must be >= 4.5:1`);
+          // P1-1: .bg-status-warning.text-black pill pairs #FFFFFF on #B45309 (5.02:1 WCAG AA PASS)
+          assert.equal(r.needsYouPill.color, 'rgb(255, 255, 255)', `[${tag}] P1-1 .bg-status-warning.text-black must pair #FFFFFF text`);
+          assert.ok(wcagContrast(r.needsYouPill.color, r.needsYouPill.bg) >= 4.5, `[${tag}] P1-1 .bg-status-warning.text-black contrast must be >= 4.5:1`);
+          // P2-1: data-[tone=warning], .bg-status-warning-text, .text-status-warning/70, warning borders
+          assert.ok(wcagContrast(r.toneWarnText.color, modalSolid) >= 6.0, `[${tag}] P2-1 data-[tone=warning]:text-status-warning-text must be >= 6.0:1, got ${r.toneWarnText.color}`);
+          assert.ok(wcagContrast(r.toneWarnIcon.color, modalSolid) >= 4.5, `[${tag}] P2-1 data-[tone=warning]:text-status-warning must be >= 4.5:1, got ${r.toneWarnIcon.color}`);
+          assert.ok(wcagContrast(r.statusBarWarnDot.bg, modalSolid) >= 6.0, `[${tag}] P2-1 .bg-status-warning-text must be >= 6.0:1, got ${r.statusBarWarnDot.bg}`);
+          assert.ok(wcagContrast(r.conflictWarnIcon.color, modalSolid) >= 4.5, `[${tag}] P2-1 .text-status-warning/70 must be >= 4.5:1, got ${r.conflictWarnIcon.color}`);
+          assert.equal(r.dataBorderWarn.border, 'rgb(180, 83, 9)', `[${tag}] P2-1 data-[border=warning]:border-status-warning must use --op-warning`);
+          assert.notEqual(r.borderWarn45.border, 'rgba(234, 179, 8, 0.45)', `[${tag}] P2-1 .border-status-warning/45 must not leak dark-host yellow`);
+          assert.equal(r.dataToneBorderWarn.border, r.borderWarn45.border, `[${tag}] P2-1 data-[tone=warning]:border-status-warning/45 must match .border-status-warning/45`);
           assert.ok(wcagContrast(r.cleanupWarnDot.bg, modalSolid) >= 4.5, `[${tag}] Cleanup .bg-status-warning dot must be >= 4.5:1, got ${r.cleanupWarnDot.bg}`);
           assert.ok(wcagContrast(r.cleanupWarnNotice.color, modalSolid) >= 6.0, `[${tag}] Cleanup .text-status-warning-text must be >= 6.0:1, got ${r.cleanupWarnNotice.color}`);
           assert.ok(wcagContrast(r.cleanupWarnFg.color, modalSolid) >= 6.0, `[${tag}] Cleanup .text-status-warning-foreground must be >= 6.0:1`);
@@ -905,47 +1007,47 @@ test('Gate 24.3: Real Blink CSS engine verifies v1.4.300-v1.4.301 surfaces (Brow
           assert.ok(wcagContrast(r.resumeOk.color, modalSolid) >= 4.5, `[${tag}] Resume toast .text-status-success must be >= 4.5:1`);
         }
 
-        // 3. 32/32 .plugin-security-chrome 100% host-native isolation (including warning & Discord #61374 mention tokens!)
-        const expSecBg = hostDark ? 'rgb(23, 23, 23)' : 'rgb(255, 255, 255)';
-        const expSecDanger = hostDark ? 'rgb(255, 101, 104)' : 'rgb(228, 0, 20)';
-        const expSecFgDanger = hostDark ? 'rgb(69, 10, 10)' : 'rgb(255, 255, 255)';
-        const expSecWarn = hostDark ? 'rgb(234, 179, 8)' : 'rgb(202, 138, 4)';
-        const expSecDiscordBg = hostDark ? 'rgba(88, 101, 242, 0.2)' : 'rgba(88, 101, 242, 0.12)';
-        const expSecDiscordFg = hostDark ? 'rgb(165, 176, 255)' : 'rgb(71, 82, 196)';
-        const expSecSidebar = hostDark ? 'rgb(23, 23, 23)' : 'rgb(250, 250, 250)';
-        const expSecLd = hostDark ? 'rgb(222, 233, 244)' : 'rgb(11, 22, 33)';
+        // 3. Strict 32/32 .plugin-security-chrome 100% host-native isolation vs un-themed baseline (ZERO if(hostDark) bypass!)
         for (const [mName, sec] of [
           ['#root', r.secRoot],
           ['body', r.secBody],
           ['Radix popper', r.secPopper],
           ['dialog', r.secDialog],
         ]) {
-          assert.equal(sec.bg, expSecBg, `[${tag} @ ${mName}] security chrome bg must stay strictly host-native`);
-          assert.equal(sec.danger, expSecDanger, `[${tag} @ ${mName}] security chrome .text-destructive must stay strictly host-native`);
-          assert.equal(sec.bgDanger, expSecDanger, `[${tag} @ ${mName}] security chrome .bg-destructive must stay strictly host-native`);
-          assert.equal(sec.fgDanger, expSecFgDanger, `[${tag} @ ${mName}] security chrome .text-destructive-foreground must stay strictly host-native`);
-          assert.equal(sec.warn, expSecWarn, `[${tag} @ ${mName}] security chrome .text-status-warning must stay strictly host-native (ZERO --op-warning leak!)`);
-          assert.equal(sec.warnDot, expSecWarn, `[${tag} @ ${mName}] security chrome .bg-status-warning must stay strictly host-native`);
-          if (hostDark) {
-            assert.equal(sec.warnText, expSecWarn, `[${tag} @ ${mName}] dark-host security chrome .text-status-warning-text must stay host-native`);
-          }
-          assert.equal(sec.discordBg, expSecDiscordBg, `[${tag} @ ${mName}] #61374 security chrome .bg-discord-mention must stay host-native`);
-          assert.equal(sec.discordFg, expSecDiscordFg, `[${tag} @ ${mName}] #61374 security chrome .text-discord-mention-foreground must stay host-native`);
-          assert.equal(sec.sidebar, expSecSidebar, `[${tag} @ ${mName}] security chrome .bg-sidebar must stay host-native`);
-          assert.equal(sec.ld, expSecLd, `[${tag} @ ${mName}] security chrome LightningCSS polarity must stay host-native`);
+          assert.equal(sec.bg, hostBaselineSec.bg, `[${tag} @ ${mName}] security chrome bg must match un-themed host`);
+          assert.equal(sec.danger, hostBaselineSec.danger, `[${tag} @ ${mName}] security chrome .text-destructive must match un-themed host`);
+          assert.equal(sec.bgDanger, hostBaselineSec.bgDanger, `[${tag} @ ${mName}] security chrome .bg-destructive must match un-themed host`);
+          assert.equal(sec.fgDanger, hostBaselineSec.fgDanger, `[${tag} @ ${mName}] security chrome .text-destructive-foreground must match un-themed host`);
+          assert.equal(sec.warn, hostBaselineSec.warn, `[${tag} @ ${mName}] security chrome .text-status-warning must match un-themed host`);
+          assert.equal(sec.warnDot, hostBaselineSec.warnDot, `[${tag} @ ${mName}] security chrome .bg-status-warning must match un-themed host`);
+          assert.equal(sec.warnPillBg, hostBaselineSec.warnPillBg, `[${tag} @ ${mName}] security chrome .bg-status-warning.text-black bg must match un-themed host`);
+          assert.equal(sec.warnPillFg, hostBaselineSec.warnPillFg, `[${tag} @ ${mName}] security chrome .bg-status-warning.text-black fg must stay #000 host-native`);
+          assert.equal(sec.warnText, hostBaselineSec.warnText, `[${tag} @ ${mName}] security chrome .text-status-warning-text must match un-themed host on BOTH dark and light hosts`);
+          assert.equal(sec.warnFg, hostBaselineSec.warnFg, `[${tag} @ ${mName}] security chrome .text-status-warning-foreground must match un-themed host on BOTH dark and light hosts`);
+          assert.equal(sec.discordBg, hostBaselineSec.discordBg, `[${tag} @ ${mName}] #61374 security chrome .bg-discord-mention must match un-themed host`);
+          assert.equal(sec.discordFg, hostBaselineSec.discordFg, `[${tag} @ ${mName}] #61374 security chrome .text-discord-mention-foreground must match un-themed host`);
+          assert.equal(sec.sidebar, hostBaselineSec.sidebar, `[${tag} @ ${mName}] security chrome .bg-sidebar must match un-themed host`);
+          assert.equal(sec.ld, hostBaselineSec.ld, `[${tag} @ ${mName}] security chrome LightningCSS polarity must match un-themed host`);
         }
       }
     }
   } finally {
     try { cdp?.close(); } catch {}
-    if (process.platform === 'win32' && proc.pid) {
-      await killTreeWin32(proc.pid, 20000);
-    } else {
-      try { proc.kill('SIGKILL'); } catch {}
+    if (proc) {
+      if (process.platform === 'win32' && proc.pid) {
+        await killTreeWin32(proc.pid, 20000);
+      } else {
+        try { proc.kill('SIGKILL'); } catch {}
+      }
     }
-    try { server.close(); } catch {}
-    const rm = await removeDirWithRetry(profileDir, proc.pid || 0, 40, 120);
-    releaseSlot();
+    if (server) {
+      try { server.close(); } catch {}
+    }
+    let rm = { removed: true, lastError: null };
+    if (profileDir) {
+      rm = await removeDirWithRetry(profileDir, proc?.pid || 0, 100, 150);
+    }
+    if (releaseSlot) releaseSlot();
     assert.equal(rm.removed, true, `Temp profile dir cleanup failed: ${rm.lastError}`);
   }
 });
@@ -1121,14 +1223,131 @@ test('Gate 24.4: Bots last open chat persistence (#61736) — selectActiveTabFor
   } finally {
     bridge.dispose();
   }
+
+  // 5. P1-4: Cold-restore to side chat when Home is absent from agentStatusByPaneKey and side chat is in agentLaunchConfigByPaneKey / modelCache
+  const stateColdRestore = {
+    ...state301,
+    agentStatusByPaneKey: {},
+    agentLaunchConfigByPaneKey: {
+      'structured-agent-session-sid-side:default': { launchConfig: { model: 'gemini-3.1-pro' } },
+    },
+  };
+  const coldModelCache = new Map([['sid-side', 'gpt-5.4']]);
+  const convColdRestore = bridgeMod.discoverLiveConversations(
+    { getState: () => stateColdRestore, subscribe: () => () => {} },
+    bots,
+    { includeResidentBots: true, filterHistorical: false, modelCache: coldModelCache }
+  ).find((c) => c.isResident && c.botId === 'bot-alpha');
+  assert.ok(convColdRestore, 'Cold-restored Resident Bot must exist');
+  assert.equal(convColdRestore.jumpSessionId, 'sid-side', 'Cold-restore still targets last active side chat');
+  assert.equal(
+    convColdRestore.model,
+    'claude-opus-4-6',
+    'P1-4 Stage 7 invariant: cold-restoring side chat must NEVER let side chat launchConfig/modelCache overwrite Home launch.model'
+  );
+
+  // 6. P2-2: #61736 navigation edge cases
+  // 6a. Stale activeGroupId falls back to groups[0] (array) and first active group (object map)
+  const stateStaleGroupArr = {
+    ...state301,
+    activeGroupIdByWorktree: { 'folder:folder-bot-alpha': 'grp-removed' },
+    groupsByWorktree: {
+      'folder:folder-bot-alpha': [{ id: 'grp-bot-1', activeTabId: 'structured-agent-session-sid-side' }],
+    },
+  };
+  assert.equal(
+    bridgeMod.selectActiveTabForWorktree(stateStaleGroupArr, 'folder:folder-bot-alpha')?.id,
+    'structured-agent-session-sid-side',
+    'P2-2: stale activeGroupId must fall back to groups[0]'
+  );
+  const stateStaleGroupObj = {
+    ...state301,
+    activeGroupIdByWorktree: { 'folder:folder-bot-alpha': 'grp-removed' },
+    groupsByWorktree: {
+      'folder:folder-bot-alpha': { 'grp-bot-1': { id: 'grp-bot-1', activeTabId: 'structured-agent-session-sid-side' } },
+    },
+  };
+  assert.equal(
+    bridgeMod.selectActiveTabForWorktree(stateStaleGroupObj, 'folder:folder-bot-alpha')?.id,
+    'structured-agent-session-sid-side',
+    'P2-2: stale activeGroupId in object-map groupsByWorktree must fall back to first active group'
+  );
+
+  // 6b. jumpToConversation finds unifiedTabsByWorktree['folder:<id>'] even when conv.worktreeId is unprefixed
+  const unprefixedActions = [];
+  const statePrefixedTabs = {
+    ...state301,
+    activeWorktreeId: 'folder:folder-bot-alpha',
+    activateTab: (tid, opt) => unprefixedActions.push(['activateTab', tid, opt?.worktreeId]),
+    focusGroup: (wt, gid) => unprefixedActions.push(['focusGroup', wt, gid]),
+    setActiveTabType: (tp, wt) => unprefixedActions.push(['setActiveTabType', tp, wt]),
+  };
+  const jumpedUnprefixed = await bridgeMod.jumpToConversation(
+    { getState: () => statePrefixedTabs },
+    { ...resBot, worktreeId: 'folder-bot-alpha' },
+    { document: env.doc, window: env.win }
+  );
+  assert.equal(jumpedUnprefixed, true);
+  assert.ok(
+    unprefixedActions.some((a) => a[0] === 'activateTab' && a[1] === 'structured-agent-session-sid-side'),
+    'P2-2: jumpToConversation must resolve folder:-prefixed unifiedTabsByWorktree when conv.worktreeId is unprefixed'
+  );
+
+  // 6c. jumpToConversationViaDom prefers [data-bot-sidebar-entry] over Home chat when Resident Bot's last active tab is terminal
+  const termDom = createDomTree(1600, 1000);
+  const tLeft = termDom.mkEl('div', makeRect(0, 0, 260, 976), { 'data-app-left-column': '' });
+  const tList = termDom.mkEl('div', makeRect(0, 40, 260, 400), { 'data-bot-sidebar-list': '' });
+  const tEntry = termDom.mkEl('div', makeRect(8, 50, 244, 80), { 'data-bot-sidebar-entry': 'local/bot-alpha' });
+  const tCard = termDom.mkEl('div', makeRect(8, 50, 244, 40), { 'data-worktree-card-surface': 'true' });
+  const tHomeRow = termDom.mkEl('div', makeRect(20, 94, 220, 28), { 'data-bot-sidebar-chat': 'sid-home' });
+  tEntry.appendChild(tCard);
+  tEntry.appendChild(tHomeRow);
+  tList.appendChild(tEntry);
+  tLeft.appendChild(tList);
+  termDom.body.appendChild(tLeft);
+  const jumpedTermBot = await bridgeMod.jumpToConversationViaDom(
+    { ...resBot, surfaceKind: 'terminal', tabId: 'term-bot-1', jumpSessionId: null, homeSessionId: 'sid-home' },
+    { document: termDom.doc, window: termDom.win }
+  );
+  assert.equal(jumpedTermBot, true);
+  assert.equal(tCard._clicked, 1, 'P2-2: terminal Resident Bot DOM jump must click Bot entry card to restore last terminal tab');
+  assert.equal(tHomeRow._clicked, 0, 'P2-2: terminal Resident Bot DOM jump must NOT kick user back to Home chat row');
+
+  // 6d. Cold fallback in botUnified skips file/diff/browser and selects terminal tab instead of botUnified[0]
+  const stateColdFileAndTerm = {
+    ...state301,
+    activeGroupIdByWorktree: {},
+    groupsByWorktree: {},
+    agentStatusByPaneKey: {},
+    unifiedTabsByWorktree: {
+      'folder:folder-bot-alpha': [
+        { id: 'file-1', contentType: 'file', entityId: 'README.md' },
+        { id: 'diff-1', contentType: 'diff', entityId: 'diff-1' },
+        { id: 'term-bot-1', contentType: 'terminal', entityId: 'term-bot-1', label: 'Bot Shell' },
+      ],
+    },
+  };
+  const convColdTerm = bridgeMod.discoverLiveConversations(
+    { getState: () => stateColdFileAndTerm, subscribe: () => () => {} },
+    bots,
+    { includeResidentBots: true, filterHistorical: false }
+  ).find((c) => c.isResident && c.botId === 'bot-alpha');
+  assert.equal(convColdTerm.tabId, 'term-bot-1', 'P2-2: cold botUnified fallback must skip file/diff tabs and pick terminal tab');
+  assert.equal(convColdTerm.surfaceKind, 'terminal');
 });
 
-test('Gate 24.5: Approval-title waits (#60760), MiniMax Code mcode insignia (#60532) & theme video byte-range suppression (#60733)', () => {
+test('Gate 24.5: Approval-title waits (#60760), nested runtimePaneTitlesByTabId (P1-2), structured-chat safety (P1-3), MiniMax Code mcode insignia (#60532) & theme video suppression (#60733)', () => {
   // 1. #60760 approval-wait terminal titles upgrade raw done/working entries to attention/approval
   for (const title of [
     '\u270b Allow git push',
     'tmux: \u270b Confirm bash',
+    '0: \u270b Confirm command',
+    'workspace | \u270b Approve edit',
+    'gemini \u270b  Approve tool',
     '\u03c0 ! Run tests',
+    'Pi ! Run tests',
+    'OMP ! Approve shell',
+    'repo | \u03c0 ! Approve',
     'Grok - action required',
     'OMP - action required',
     'Pi - action required',
@@ -1145,9 +1364,13 @@ test('Gate 24.5: Approval-title waits (#60760), MiniMax Code mcode insignia (#60
     assert.equal(detail.actionLabelCn, '待审批');
   }
 
-  // Zero false positives on ordinary titles & sessionBoundary respected
+  // Zero false positives on ordinary & mid-sentence titles (P1-3) + sessionBoundary respected
   for (const normalTitle of [
     '~/src/permission-check',
+    'Fix \u270b emoji rendering',
+    'Fix \u270b permission prompt',
+    'Add \u270b icon to modal',
+    'Pi! excited message',
     'Ready | workspace | MCode',
     'Working | workspace | MCode',
     'Done | workspace | MCode',
@@ -1162,21 +1385,124 @@ test('Gate 24.5: Approval-title waits (#60760), MiniMax Code mcode insignia (#60
     'sessionBoundary must never be revived by a stale approval title'
   );
 
-  // discoverLiveConversations resolves runtimePaneTitlesByTabId for terminal panes
-  const termState = {
+  // P1-3: Structured native chats (surfaceKind === 'structured') NEVER trigger approval from entry.terminalTitle (t.label)!
+  for (const chatTitle of [
+    'Fix \u270b permission prompt',
+    '\u270b Permission card design',
+    'Needs approval | foo | MCode',
+    'Grok - action required',
+  ]) {
+    const structState = {
+      repos: [{ id: 'r1', displayName: 'Repo' }],
+      worktreesByRepo: { r1: [{ id: 'wt-1', displayName: 'main', repoId: 'r1' }] },
+      folderWorkspaces: [],
+      unifiedTabsByWorktree: {
+        'wt-1': [{ id: 'structured-agent-session-sid-1', contentType: 'agent-session', entityId: 'sid-1', label: chatTitle }],
+      },
+      agentStatusByPaneKey: {
+        'structured-agent-session-sid-1:default': {
+          worktreeId: 'wt-1',
+          agentType: 'claude',
+          state: 'done',
+          terminalTitle: chatTitle,
+          turnCompletedAt: Date.now(),
+        },
+      },
+    };
+    const structConvs = bridgeMod.discoverLiveConversations(
+      { getState: () => structState, subscribe: () => () => {} },
+      [],
+      { includeResidentBots: false, filterHistorical: false }
+    );
+    assert.equal(structConvs.length, 1);
+    assert.equal(structConvs[0].phaseInfo.phase, 'completed', `P1-3: structured native chat titled "${chatTitle}" must NEVER false-trigger attention/approval`);
+    assert.notEqual(structConvs[0].activityDetail.actionKind, 'approval');
+  }
+
+  // P1-2: Real Orca nested Record<tabId, Record<paneIdOrLeafId, title>> runtimePaneTitlesByTabId shapes & zero split bleed
+  const mkTermState = (runtimePaneTitlesByTabId, panes, terminalLayoutsByTabId = undefined) => ({
     repos: [{ id: 'r1', displayName: 'Repo' }],
     worktreesByRepo: { r1: [{ id: 'wt-1', displayName: 'main', repoId: 'r1' }] },
     folderWorkspaces: [],
     unifiedTabsByWorktree: { 'wt-1': [{ id: 'term-1', contentType: 'terminal', entityId: 'term-1' }] },
-    runtimePaneTitlesByTabId: { 'term-1': 'Needs approval | Repo | MCode' },
-    agentStatusByPaneKey: {
-      'term-1:leaf-1': { worktreeId: 'wt-1', agentType: 'mcode', state: 'done', turnCompletedAt: Date.now() },
+    runtimePaneTitlesByTabId,
+    terminalLayoutsByTabId,
+    agentStatusByPaneKey: panes,
+  });
+
+  // 2a. Nested by leafId: { 'term-1': { 'leaf-1': '...' } }
+  const nestedLeafConvs = bridgeMod.discoverLiveConversations(
+    {
+      getState: () =>
+        mkTermState(
+          { 'term-1': { 'leaf-1': 'Needs approval | Repo | MCode' } },
+          { 'term-1:leaf-1': { worktreeId: 'wt-1', agentType: 'mcode', state: 'done', turnCompletedAt: Date.now() } }
+        ),
+      subscribe: () => () => {},
     },
-  };
-  const termConvs = bridgeMod.discoverLiveConversations({ getState: () => termState, subscribe: () => () => {} }, [], { includeResidentBots: false, filterHistorical: false });
-  assert.equal(termConvs.length, 1);
-  assert.equal(termConvs[0].phaseInfo.phase, 'attention');
-  assert.equal(termConvs[0].phaseInfo.subPhase, 'approval');
+    [],
+    { includeResidentBots: false, filterHistorical: false }
+  );
+  assert.equal(nestedLeafConvs[0].phaseInfo.phase, 'attention', 'P1-2: nested leafId runtimePaneTitlesByTabId must trigger attention');
+  assert.equal(nestedLeafConvs[0].phaseInfo.subPhase, 'approval');
+
+  // 2b. Nested by numeric paneId (single-pane tab): { 'term-1': { 1: '...' } }
+  const nestedNumConvs = bridgeMod.discoverLiveConversations(
+    {
+      getState: () =>
+        mkTermState(
+          { 'term-1': { 1: 'Needs approval | Repo | MCode' } },
+          { 'term-1:leaf-a': { worktreeId: 'wt-1', agentType: 'mcode', state: 'done', turnCompletedAt: Date.now() } }
+        ),
+      subscribe: () => () => {},
+    },
+    [],
+    { includeResidentBots: false, filterHistorical: false }
+  );
+  assert.equal(nestedNumConvs[0].phaseInfo.phase, 'attention', 'P1-2: nested single-pane numeric paneId runtimePaneTitlesByTabId must trigger attention');
+  assert.equal(nestedNumConvs[0].phaseInfo.subPhase, 'approval');
+
+  // 2c. 2-pane split by leafId: ZERO bleed from leaf-1 onto sibling leaf-2
+  const splitLeafConvs = bridgeMod.discoverLiveConversations(
+    {
+      getState: () =>
+        mkTermState(
+          { 'term-1': { 'leaf-1': 'Needs approval | Repo | MCode', 'leaf-2': 'bash' } },
+          {
+            'term-1:leaf-1': { worktreeId: 'wt-1', agentType: 'mcode', state: 'done', turnCompletedAt: Date.now() },
+            'term-1:leaf-2': { worktreeId: 'wt-1', agentType: 'claude', state: 'done', turnCompletedAt: Date.now() },
+          }
+        ),
+      subscribe: () => () => {},
+    },
+    [],
+    { includeResidentBots: false, filterHistorical: false }
+  );
+  const split1 = splitLeafConvs.find((c) => c.leafId === 'leaf-1');
+  const split2 = splitLeafConvs.find((c) => c.leafId === 'leaf-2');
+  assert.equal(split1.phaseInfo.phase, 'attention', 'P1-2 split leaf-1 must trigger attention');
+  assert.equal(split1.phaseInfo.subPhase, 'approval');
+  assert.equal(split2.phaseInfo.phase, 'completed', 'P1-2 split leaf-2 must remain completed (ZERO cross-pane bleed)');
+
+  // 2d. 2-pane split by numeric paneId mapped through terminalLayoutsByTabId.ptyIdsByLeafId
+  const splitNumConvs = bridgeMod.discoverLiveConversations(
+    {
+      getState: () =>
+        mkTermState(
+          { 'term-1': { 1: 'Needs approval | Repo | MCode', 2: 'zsh' } },
+          {
+            'term-1:leaf-1': { worktreeId: 'wt-1', agentType: 'mcode', state: 'done', turnCompletedAt: Date.now() },
+            'term-1:leaf-2': { worktreeId: 'wt-1', agentType: 'claude', state: 'done', turnCompletedAt: Date.now() },
+          },
+          { 'term-1': { ptyIdsByLeafId: { 'leaf-1': 1, 'leaf-2': 2 } } }
+        ),
+      subscribe: () => () => {},
+    },
+    [],
+    { includeResidentBots: false, filterHistorical: false }
+  );
+  assert.equal(splitNumConvs.find((c) => c.leafId === 'leaf-1').phaseInfo.subPhase, 'approval');
+  assert.equal(splitNumConvs.find((c) => c.leafId === 'leaf-2').phaseInfo.phase, 'completed');
 
   // 2. #60532 MiniMax Code CLI binary (`mcode`) & `minimax-code` resolve to MiniMax crystal insignia
   assert.equal(insigniaMod.resolveModelFamily('', 'minimax-code')?.id, 'minimax');
