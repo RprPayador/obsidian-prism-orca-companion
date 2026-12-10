@@ -46,6 +46,7 @@
   const HITBOX_SYNC_MS = 100; // <= 10Hz hitbox & tooltip transform sync with 6px deadband (low DOM mutation churn!)
   const TERRAIN_DEBOUNCE_MS = 150;
   const COMPOSER_RESIZE_SYNC_MS = 16; // Stage 5: fast next-rAF sync when chat composer grows/shrinks
+  const SCROLL_DIVIDER_SYNC_MS = 36; // RC-14: leading/throttled scroll sync while pets stand on scrollable dividers
   const DIRTY_CLEAR_AREA_RATIO = 0.55;
   const WHEEL_FREEZE_MS = 120;
   const COMPOSER_OBSERVE_SEL =
@@ -1122,6 +1123,9 @@
     let hoverLeaveTimerId = 0;
     let terrainDebounceId = 0;
     let fastTerrainTimerId = 0;
+    let scrollTerrainTimerId = 0;
+    let scrollTerrainRafId = 0;
+    let lastScrollSyncMs = -9999;
     let prevDirtyRects = [];
     let forceFullClear = true;
     let lastFrameMs = 0;
@@ -1178,6 +1182,7 @@
       fullClears: 0,
       wheelFreezeCount: 0,
       composerTerrainSyncs: 0,
+      scrollTerrainSyncs: 0,
       miniCrystalDraws: 0,
       recentFrameTimestamps: [],
     };
@@ -1685,6 +1690,55 @@
         terrainDebounceId = 0;
         if (!disposed) rebuildTerrainNow(false);
       }, TERRAIN_DEBOUNCE_MS);
+    }
+
+    function hasAnyPetOnScrollableDivider() {
+      if (!terrain || !terrain.surfaceById) return false;
+      const pets = isFn(controller.getInternalPetsMap)
+        ? controller.getInternalPetsMap().values()
+        : controller.getVisiblePets();
+      for (const p of pets) {
+        if (!p || !p.visible || p.inJumpArc || p.inDrop || !p.surfaceId) continue;
+        const surf = terrain.surfaceById.get(p.surfaceId);
+        if (surf && surf.kind === 'floor' && surf.role === 'uiDivider' && surf.scrollKey) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function runScrollTerrainSync() {
+      scrollTerrainTimerId = 0;
+      scrollTerrainRafId = 0;
+      if (disposed) return;
+      lastScrollSyncMs = nowPerf();
+      metrics.scrollTerrainSyncs += 1;
+      rebuildTerrainNow(false);
+    }
+
+    function scheduleScrollTerrainSync() {
+      if (disposed) return;
+      if (controller.getPetCount() === 0 && !syntheticMode) {
+        terrainDirty = true;
+        return;
+      }
+      // Always schedule a trailing settle rebuild so the final resting scroll offset is guaranteed synced
+      scheduleTerrainRebuild();
+      // RC-14: When any visible pet stands on a scrollable uiDivider, drive a leading/rAF-paced throttled sync
+      // (non-resetting 36ms cadence) instead of freezing in mid-air throughout continuous scroll gestures!
+      if (!hasAnyPetOnScrollableDivider()) return;
+      if (scrollTerrainTimerId || scrollTerrainRafId) return;
+      const elapsed = nowPerf() - lastScrollSyncMs;
+      if (elapsed >= SCROLL_DIVIDER_SYNC_MS) {
+        if (isFn(win?.requestAnimationFrame) && !doc.hidden && doc.visibilityState !== 'hidden') {
+          scrollTerrainRafId = reqAF(() => runScrollTerrainSync());
+        } else {
+          scrollTerrainTimerId = setT(() => runScrollTerrainSync(), 0);
+        }
+      } else {
+        const waitMs = M.max(16, M.round(SCROLL_DIVIDER_SYNC_MS - elapsed));
+        scrollTerrainTimerId = setT(() => runScrollTerrainSync(), waitMs);
+      }
     }
 
     function scheduleFastTerrainRebuild(force = false) {
@@ -4885,9 +4939,9 @@
       }
     }
 
-    // R7 P2-2 + Divider Ledges: Single passive capture scroll listener handles sidebars, tab strips, chat & right-panel scrollers (0 sync layout reads!)
+    // R7 P2-2 + Divider Ledges + RC-14: Single passive capture scroll listener handles sidebars, tab strips, chat & right-panel scrollers (0 sync layout reads!)
     const DYNAMIC_SCROLLER_SEL =
-      '[data-worktree-sidebar], [data-bot-sidebar-list], [data-tab-strip-scroller], [data-sidebar-content-viewport], [data-native-chat-scroll], [data-right-sidebar-panel], [data-right-sidebar-panel-card]';
+      '[data-worktree-sidebar], [data-bot-sidebar-list], [data-bot-items-scroller], [data-tab-strip-scroller], [data-sidebar-content-viewport], [data-native-chat-scroll], [data-right-sidebar-panel], [data-right-sidebar-panel-card]';
     const matchesDynamicScroller = (el) => {
       if (!el) return false;
       if (isFn(el.matches) && safeTry(() => el.matches(DYNAMIC_SCROLLER_SEL))) return true;
@@ -4908,7 +4962,7 @@
         const tgt = ev?.target;
         if (matchesDynamicScroller(tgt)) {
           invalidateAnchors();
-          scheduleTerrainRebuild();
+          scheduleScrollTerrainSync();
         }
       },
       { capture: true, passive: true }
@@ -5671,7 +5725,20 @@
     function getTerrain() {
       return {
         viewport: { ...terrain.viewport },
-        floors: terrain.floors.map((f) => ({ id: f.id, role: f.role, x1: f.x1, x2: f.x2, y1: f.y1, fallback: f.fallback, rect: f.rect ? { ...f.rect } : null })),
+        floors: terrain.floors.map((f) => ({
+          id: f.id,
+          role: f.role,
+          ledgeTag: f.ledgeTag,
+          zone: f.zone,
+          x1: f.x1,
+          x2: f.x2,
+          y1: f.y1,
+          length: f.length,
+          roamWeight: f.roamWeight,
+          scrollKey: f.scrollKey || null,
+          fallback: f.fallback,
+          rect: f.rect ? { ...f.rect } : null,
+        })),
         walls: terrain.walls.map((w) => ({ id: w.id, role: w.role, side: w.side, x1: w.x1, y1: w.y1, y2: w.y2 })),
         portalKeys: Array.from(terrain.portals.keys()),
         portalCount: terrain.portals.size,
@@ -5679,6 +5746,8 @@
         leftSidebarCollapsed: terrain.leftSidebarCollapsed,
         statusBarY: terrain.statusBarY,
         tabBarY: terrain.tabBarY,
+        scrollOffsets: terrain.scrollOffsets ? { ...terrain.scrollOffsets } : {},
+        dividerScanStats: terrain.dividerScanStats ? { ...terrain.dividerScanStats } : null,
       };
     }
 
@@ -5702,6 +5771,7 @@
         wheelFreezeEnabled: Boolean(opts.wheelFreezeEnabled),
         wheelFreezeCount: metrics.wheelFreezeCount,
         composerTerrainSyncs: metrics.composerTerrainSyncs,
+        scrollTerrainSyncs: metrics.scrollTerrainSyncs,
         miniCrystalDraws: metrics.miniCrystalDraws,
         terrainRebuilds: metrics.terrainRebuilds,
         hoverHighlightDraws: metrics.hoverHighlightDraws,
@@ -5770,6 +5840,8 @@
       hoverLeaveTimerId = clrT(hoverLeaveTimerId);
       terrainDebounceId = clrT(terrainDebounceId);
       fastTerrainTimerId = clrT(fastTerrainTimerId);
+      scrollTerrainTimerId = clrT(scrollTerrainTimerId);
+      scrollTerrainRafId = caf(scrollTerrainRafId);
       prevDirtyRects = [];
       forceFullClear = true;
       for (let i = 0; i < cleanupFns.length; i += 1) safeTry(cleanupFns[i]);
