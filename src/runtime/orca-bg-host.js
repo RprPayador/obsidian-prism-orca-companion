@@ -1,4 +1,4 @@
-// Obsidian Prism Route B-CDP — Native HiDPI WebGL2 Flowing Code & Horizon Glow Host for Orca Desktop v1.4.287-v1.4.301
+// Obsidian Prism Route B-CDP — Native HiDPI WebGL2 Flowing Code & Horizon Glow Host for Orca Desktop v1.4.287-v1.4.304
 // Uses verbatim vendor/ripple-core.js + src/runtime/ripple-worker.js (OffscreenCanvas worker + main-thread fallback)
 // Zero innerHTML writes. Continuous non-pausing interaction flow; 0 rAF sleep ONLY when hidden/minimized/disabled/reduced-motion/RVE.
 (function (root) {

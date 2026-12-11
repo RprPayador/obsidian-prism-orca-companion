@@ -87,6 +87,7 @@ const SIBLING_BROWSER_PREFIXES = [
   'orca-295-gate-',
   'orca-299-gate-',
   'orca-301-gate-',
+  'orca-304-gate-',
   'orca-gate60-',
   'orca-gate63-',
 ];

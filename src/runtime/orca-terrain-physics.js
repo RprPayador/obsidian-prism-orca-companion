@@ -25,6 +25,7 @@
     'claude-agent-teams': 'clawd',
     openclaude: 'clawd',
     dsh: 'whale',
+    dsb: 'whale',
     deepseek: 'whale',
     reasonix: 'whale',
   });
@@ -190,7 +191,7 @@
     if (raw.startsWith('antigravity') || raw === 'agy' || raw.startsWith('agy-') || raw.startsWith('agy_') || raw.startsWith('gemini')) return 'cat';
     if (raw.startsWith('claude') || raw.includes('clawd')) return 'clawd';
     if (raw === 'pi' || raw === 'omp' || raw.startsWith('pi-') || raw.startsWith('pi_') || raw.startsWith('omp-')) return 'pi';
-    if (raw.startsWith('dsh') || raw.includes('deepseek') || raw.includes('reasonix') || raw.includes('whale')) return 'whale';
+    if (raw.startsWith('dsh') || raw.startsWith('dsb') || raw.includes('deepseek') || raw.includes('reasonix') || raw.includes('whale')) return 'whale';
     return SPECIES_PHYSICS[fallback] ? fallback : 'clawd';
   }
 
@@ -542,9 +543,9 @@
   const COMPOSER_CONTAINER_CLOSEST_SEL = '[data-native-chat-dock], .bg-chat-composer-surface, [data-native-chat-composer-scope], form, [class*="rounded"]';
   const TAB_BAR_SEL = '[data-tab-group-strip-id], [data-tab-strip-scroller], .bg-tab-bar, .titlebar, [role="tablist"]';
   const LEFT_SIDEBAR_SEL = '[data-app-left-column], [data-worktree-sidebar-container], .bg-worktree-sidebar';
-  const RIGHT_SIDEBAR_SEL = '[data-right-sidebar-panel], [data-right-sidebar-panel-card], [data-right-sidebar-open], [data-plugin-panel-surface], [data-testid="right-sidebar"], .bg-sidebar[data-side="right"], .side-activity-bar-windows-inset';
+  const RIGHT_SIDEBAR_SEL = '[data-right-sidebar-panel], [data-right-sidebar-panel-column], [data-right-sidebar-panel-card], [data-right-sidebar-open], [data-plugin-panel-surface], [data-testid="right-sidebar"], .bg-sidebar[data-side="right"], .side-activity-bar-windows-inset';
   const SPLIT_DIVIDER_SEL = '[data-panel-resize-handle-id], [data-sidebar-bots-resize-handle], [role="separator"], [data-split-divider], .orca-split-divider-horizontal, .orca-split-divider-vertical';
-  const MODAL_EXCLUSION_SEL = '[role="dialog"], [role="alertdialog"], [role="menu"], [data-radix-popper-content-wrapper], [data-sonner-toaster], [data-floating-terminal-panel], [data-workspace-board-sheet], [data-contextual-tour-panel], [data-app-rail-auto-hide="peeking"] > nav';
+  const MODAL_EXCLUSION_SEL = '[role="dialog"], [role="alertdialog"], [role="menu"], [data-radix-popper-content-wrapper], [data-sonner-toaster], [data-floating-terminal-panel], [data-client-hosted-browser-overlays], [data-workspace-board-sheet], [data-contextual-tour-panel], [data-app-rail-auto-hide="peeking"] > nav';
   const SECURITY_CHROME_SEL = '.plugin-security-chrome';
   const COMPANION_OWNED_IDS = new Set([
     'orca-prism-bg-root',
@@ -905,6 +906,7 @@
       if (el.hasAttribute('inert')) return true;
       if (el.getAttribute('aria-hidden') === 'true') return true;
       if (el.hasAttribute('data-floating-terminal-panel')) return true;
+      if (el.hasAttribute('data-client-hosted-browser-overlays')) return true;
       if (el.hasAttribute('data-radix-popper-content-wrapper')) return true;
       if (el.hasAttribute('data-sonner-toaster') || el.hasAttribute('data-sonner-toast')) return true;
       if (el.hasAttribute('data-workspace-board-sheet')) return true;

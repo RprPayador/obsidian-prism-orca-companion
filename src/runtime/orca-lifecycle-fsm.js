@@ -3765,6 +3765,141 @@
       if (pets.has(sessionId)) {
         const pet = pets.get(sessionId);
         pet.lastActiveAt = simTimeSec;
+
+        // Orca v1.4.304 (#56200 mid-chat agent switch & #62382 Bot Settings agent switch):
+        // Morph species & physics cleanly ONLY when an explicit non-empty, non-'unknown' agent/provider/species is supplied.
+        const explicitAgentRaw = String(desc.agent || desc.provider || '').trim().toLowerCase();
+        const explicitSpeciesRaw = String(desc.species || '').trim().toLowerCase();
+        const hasExplicitIdentity =
+          (explicitAgentRaw !== '' && explicitAgentRaw !== 'unknown') ||
+          (explicitAgentRaw === '' && explicitSpeciesRaw !== '' && explicitSpeciesRaw !== 'unknown');
+        if (hasExplicitIdentity) {
+          const nextAgent =
+            explicitAgentRaw && explicitAgentRaw !== 'unknown' ? explicitAgentRaw : pet.agent;
+          const nextSpecies = terrainPhysics.resolveAgentSpecies(
+            explicitSpeciesRaw && explicitSpeciesRaw !== 'unknown' ? explicitSpeciesRaw : nextAgent,
+            pet.species
+          );
+          const nextProfile = terrainPhysics.getSpeciesPhysics(nextSpecies);
+          const speciesChanged = nextSpecies !== pet.species;
+          if (nextAgent && nextAgent !== pet.agent) {
+            pet.agent = nextAgent;
+          }
+          if (speciesChanged) {
+            pet.species = nextSpecies;
+            pet.sidewaysWalk = Boolean(nextProfile.sidewaysWalk);
+            pet.cruiseSpeed = randRange(rng, nextProfile.speedRange[0], nextProfile.speedRange[1]);
+            if (nextProfile.alwaysFaceViewer) pet.facing = 'front';
+            pet.route = null;
+            pet.waypointIdx = 0;
+            pet.segElapsed = 0;
+
+            const wasTossing = Boolean(pet.inTossFall);
+            if (pet.passingState) {
+              clearPassingWithPeer(pet, { dropIfAirborne: false });
+            }
+            pet.inTossFall = false;
+            pet.tossRestackTargetId = null;
+            pet.tossTargetFloorId = null;
+            pet.tossTargetFloorY = null;
+
+            const snapPetToSafeFloor = () => {
+              const floorCand =
+                findNearestFloorAtOrBelow(pet.x, pet.y) ||
+                terrain.floors.find((f) => f.role === 'statusBar' && f.y1 >= 84) ||
+                terrain.floors.find((f) => f.role === 'composer' && f.y1 >= 84) ||
+                terrain.floors[0] ||
+                null;
+              if (floorCand) {
+                const pad = M.min(12, M.max(0, floorCand.length * 0.25));
+                pet.x = clamp(pet.x, floorCand.x1 + pad, M.max(floorCand.x1 + pad, floorCand.x2 - pad));
+                pet.y = floorCand.y1;
+                pet.surfaceId = floorCand.id;
+              } else {
+                pet.x = clamp(pet.x, 20, terrain.viewport.width - 20);
+                pet.y = terrain.statusBarY;
+                pet.surfaceId = 'floor:status-bar';
+              }
+              pet.surfaceKind = 'floor';
+              pet.surfaceOrientation = 'floor';
+              pet.vx = 0;
+              pet.vy = 0;
+              pet.inJumpArc = false;
+              pet.inDrop = false;
+            };
+
+            // P2-1: Never teleport a user-dragged pet out of the cursor or overwrite its 'dangle' pose while dragging
+            if (!pet.dragging) {
+              if ((pet.surfaceKind === 'air' || wasTossing) && !nextProfile.canFly) {
+                snapPetToSafeFloor();
+              } else if (wasTossing && nextProfile.canFly) {
+                pet.surfaceId = null;
+                pet.surfaceKind = 'air';
+                pet.surfaceOrientation = 'air';
+                pet.vx = 0;
+                pet.vy = 0;
+                pet.inJumpArc = false;
+                pet.inDrop = false;
+              } else if (pet.surfaceKind === 'wall' && nextProfile.wallClimbWeight <= 0) {
+                if (nextProfile.canFly) {
+                  pet.surfaceId = null;
+                  pet.surfaceKind = 'air';
+                  pet.surfaceOrientation = 'air';
+                  pet.vx = 0;
+                  pet.vy = 0;
+                } else {
+                  snapPetToSafeFloor();
+                }
+              }
+
+              if (pet.stage === LIFECYCLE_STAGES.SPAWNING && pet.spawnTarget) {
+                const targetBadAir = pet.spawnTarget.surfaceKind === 'air' && !nextProfile.canFly;
+                const targetBadWall = pet.spawnTarget.surfaceKind === 'wall' && nextProfile.wallClimbWeight <= 0;
+                if (targetBadAir || targetBadWall) {
+                  if (targetBadWall && nextProfile.canFly) {
+                    pet.spawnTarget = {
+                      x: clamp(pet.spawnTarget.x, 32, terrain.viewport.width - 32),
+                      y: clamp(pet.spawnTarget.y, terrain.tabBarY + 24, terrain.statusBarY - 24),
+                      surfaceId: null,
+                      surfaceKind: 'air',
+                    };
+                  } else {
+                    const floorCand =
+                      findNearestFloorAtOrBelow(pet.spawnTarget.x, pet.spawnTarget.y) ||
+                      terrain.floors.find((f) => f.role === 'statusBar' && f.y1 >= 84) ||
+                      terrain.floors[0] ||
+                      null;
+                    pet.spawnTarget = floorCand
+                      ? {
+                          x: clamp(pet.spawnTarget.x, floorCand.x1 + 12, M.max(floorCand.x1 + 12, floorCand.x2 - 12)),
+                          y: floorCand.y1,
+                          surfaceId: floorCand.id,
+                          surfaceKind: 'floor',
+                        }
+                      : {
+                          x: clamp(pet.spawnTarget.x, 20, terrain.viewport.width - 20),
+                          y: terrain.statusBarY,
+                          surfaceId: 'floor:status-bar',
+                          surfaceKind: 'floor',
+                        };
+                  }
+                }
+              }
+
+              // Refresh species-bound pose cleanly so no stale animation key lingers across morph
+              if (pet.stage === LIFECYCLE_STAGES.WORKING) {
+                pet.pose = resolveWorkingPose(pet.species, pet.activityKind, pet.surfaceKind);
+              } else if (pet.stage === LIFECYCLE_STAGES.POST_REVIEW_RESTING) {
+                pet.pose = resolveRestingPose(pet.species, pet.restVariant, pet.surfaceKind);
+              } else if (pet.stage === LIFECYCLE_STAGES.SPAWNING || pet.stage === LIFECYCLE_STAGES.POST_REVIEW_ROAMING) {
+                pet.pose = nextProfile.canFly && pet.surfaceKind === 'air' ? 'idle:hover' : 'walk';
+              }
+            }
+
+            emitInteractionFx('spark', pet.x, pet.y - 18, { count: 4, species: pet.species });
+          }
+        }
+
         if (model !== undefined) pet.model = model;
         if (desc.projectKey || desc.portalKey) {
           pet.projectKey = projectKey;

@@ -1,5 +1,5 @@
-/* Obsidian Prism Route B-CDP — Zero-Veil Obsidian/Crystal Glass Surface System for Orca Desktop v1.4.287-v1.4.301
- * Calibrated directly against Orca v1.4.287, v1.4.294, v1.4.295, v1.4.297, v1.4.299 and v1.4.300-v1.4.301 renderer CSS/JSX (shell-card data attributes, floating workspace shared tab strips & splits, pane-matched rounded pill tabs, auto-hide app rail, split terminal status pills, composer-surface question cards & worker dock pill, unified browser import modal, redesigned workspace cleanup settings & review dialog, grouped resumed-agents toast, media viewer scrim, Settings card).
+/* Obsidian Prism Route B-CDP — Zero-Veil Obsidian/Crystal Glass Surface System for Orca Desktop v1.4.287-v1.4.304
+ * Calibrated directly against Orca v1.4.287, v1.4.294, v1.4.295, v1.4.297, v1.4.299, v1.4.300-v1.4.301 and v1.4.302-v1.4.304 renderer CSS/JSX (shell-card data attributes & below-header collapsed-sidebar card mode, floating workspace shared tab strips & splits, pane-matched rounded pill tabs, inline borderless tab rename, auto-hide app rail, split terminal status pills, composer-surface question cards & worker dock pill, unified browser import modal, redesigned workspace cleanup settings & review dialog, grouped resumed-agents toast, media viewer scrim, Settings card, and @pierre/highlights / @pierre/diffs syntax surfaces).
  * Performance Iron Law: ZERO blur filters on scrolling or full-window containers.
  * Security Iron Law: NEVER touches security-dialog custom properties, --discord-mention*, or .plugin-security-chrome; modals and popovers stay opaque.
  */
@@ -460,6 +460,7 @@ html[data-orca-prism="1"][data-orca-prism-theme="obsidian-dark"] body > :is([rol
   --sidebar-border: var(--op-hairline);
   --worktree-sidebar-border: var(--op-hairline);
   --worktree-sidebar-active-border: rgba(218, 228, 255, 0.20);
+  --editor-surface: #11141E;
   --tab-active-foreground: #F2F2F5;
   --tab-inactive-foreground: #8A8A98;
 }
@@ -474,6 +475,7 @@ html[data-orca-prism="1"][data-orca-prism-theme="warm-dark"] body > :is([role="d
   --sidebar-border: var(--op-hairline);
   --worktree-sidebar-border: var(--op-hairline);
   --worktree-sidebar-active-border: rgba(232, 204, 168, 0.20);
+  --editor-surface: #181715;
   --tab-active-foreground: #F2EFE9;
   --tab-inactive-foreground: #A39E93;
 }
@@ -838,10 +840,16 @@ html[data-orca-prism="1"] [data-shell-card] [data-workspace-shell-content] {
 
 html[data-orca-prism="1"] [data-shell-card] [data-workspace-shell-content]::before,
 html[data-orca-prism="1"] [data-shell-card] [data-workspace-shell-content][data-shell-card-settings]::before,
+html[data-orca-prism="1"] [data-shell-card] [data-workspace-shell-content][data-shell-card-below-header]::before,
 html[data-orca-prism="1"] .tab-group-canvas,
 html[data-orca-prism="1"] [data-shell-card] .tab-group-canvas,
 html[data-orca-prism="1"] [data-shell-card] [data-creation-surface] {
   background-color: transparent !important;
+}
+
+/* Orca v1.4.302-v1.4.304 (#61348): docked rail + collapsed sidebar below-header card frame keeps hairline synchronized */
+html[data-orca-prism="1"] [data-shell-card] [data-workspace-shell-content][data-shell-card-below-header]::after {
+  border-color: var(--op-hairline) !important;
 }
 
 /* Orca v1.4.294-v1.4.299 (#59985): clear tinted left-sidebar box-shadow bleed behind rounded workspace corners */
@@ -939,15 +947,23 @@ html[data-orca-prism="1"] [data-shell-card] [data-creation-tab-strip] {
   border-bottom: 1px solid var(--op-hairline) !important;
 }
 
-/* v1.4.295-v1.4.299 pane-matched tab strips ([data-active-chat-surface] / [data-active-terminal-surface]) and v1.4.299 floating workspace shared strips (#57500) keep unified glass tokens above host (0,8,0) rules */
+/* v1.4.295-v1.4.304 pane-matched tab strips ([data-active-chat-surface] / [data-active-terminal-surface]), v1.4.299 floating workspace shared strips (#57500), and v1.4.302-v1.4.304 below-header top strips & teammate banners (#61348) keep unified glass tokens above host rules */
 html[data-orca-prism="1"] #root [data-shell-card] .tab-group-canvas :is([data-active-chat-surface], [data-active-terminal-surface]) > [data-tab-group-strip-id],
 html[data-orca-prism="1"] #root [data-shell-card] [data-tab-group-strip-id],
+html[data-orca-prism="1"] #root [data-shell-card] [data-workspace-shell-content][data-shell-card-below-header] :is([data-tab-group-strip-id][data-shell-top-strip], [data-creation-tab-strip], [data-teammate-viewing-row]),
+html[data-orca-prism="1"]:is([data-window-material], [data-theme-background]) #root [data-shell-card] [data-workspace-shell-content][data-shell-card-below-header] :is([data-tab-group-strip-id][data-shell-top-strip], [data-creation-tab-strip], [data-teammate-viewing-row]),
 html[data-orca-prism="1"] [data-floating-terminal-panel] :is([data-active-chat-surface], [data-active-terminal-surface]) > [data-tab-group-strip-id],
 html[data-orca-prism="1"] [data-floating-terminal-panel] [data-tab-group-strip-id] {
   background-color: var(--op-tab-bar) !important;
   --tab-active-base: var(--op-tab-bar);
   --tab-active: var(--op-tab-active);
   --strip-bg-unfocused-group: var(--op-shell-bg);
+}
+
+/* v1.4.302-v1.4.304 (#61050) inline borderless tab rename input preserves crisp foreground legibility across themes */
+html[data-orca-prism="1"] [data-tab-rename-input="true"]:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: var(--op-fg);
+  caret-color: var(--op-accent);
 }
 
 /* v1.4.294-v1.4.299 sticky active tab dock backing matches translucent tab strip (both main shell-card & floating workspace) */
@@ -984,8 +1000,9 @@ html[data-orca-prism="1"] #root .bg-sidebar:not([data-shell-card] [data-right-si
   background-color: var(--op-right-sidebar) !important;
 }
 
-/* Unify v1.4.294 right sidebar header (0..36px) + panel card without alpha double-stacking */
-html[data-orca-prism="1"] #root [data-shell-card] [data-right-sidebar-open] > :has(> [data-right-sidebar-panel-card]) {
+/* Unify v1.4.294-v1.4.304 right sidebar header (0..36px) + panel card without alpha double-stacking (#60182 adds [data-right-sidebar-panel-column]) */
+html[data-orca-prism="1"] #root [data-shell-card] [data-right-sidebar-open] > :has(> [data-right-sidebar-panel-card]),
+html[data-orca-prism="1"] #root [data-shell-card] [data-right-sidebar-panel-column] {
   background-color: var(--op-right-sidebar) !important;
   border-left-color: var(--op-hairline) !important;
 }
@@ -1032,9 +1049,9 @@ html[data-orca-prism="1"] [data-native-chat-root] [data-native-chat-message-id] 
   text-shadow: none;
 }
 
-html[data-orca-prism="1"] [data-native-chat-root] [data-native-chat-code-block],
-html[data-orca-prism="1"] [data-native-chat-root] .bg-chat-code-surface,
-html[data-orca-prism="1"] [data-native-chat-root] pre {
+html[data-orca-prism="1"] [data-native-chat-root] [data-native-chat-code-block]:not(.plugin-security-chrome):not(.plugin-security-chrome *),
+html[data-orca-prism="1"] [data-native-chat-root] .bg-chat-code-surface:not(.plugin-security-chrome):not(.plugin-security-chrome *),
+html[data-orca-prism="1"] [data-native-chat-root] pre:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
   background-color: var(--op-code-block) !important;
   border: 1px solid var(--op-hairline);
   border-radius: 12px;
@@ -1042,7 +1059,7 @@ html[data-orca-prism="1"] [data-native-chat-root] pre {
   text-shadow: none;
 }
 
-html[data-orca-prism="1"] [data-native-chat-root] code:not(pre code) {
+html[data-orca-prism="1"] [data-native-chat-root] code:not(pre code):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
   background-color: var(--op-inline-code);
   border: 1px solid var(--op-hairline);
   border-radius: 6px;
@@ -1257,6 +1274,21 @@ html.dark[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data
   color-scheme: dark;
   --lightningcss-light: ;
   --lightningcss-dark: initial;
+}
+
+/* Symmetric dark polarity sync for obsidian-dark & warm-dark over a light host (html:not(.dark)) so @pierre/diffs Shadow DOM & native scrollbars match dark glass, while keeping .plugin-security-chrome 100% host-native */
+html:not(.dark)[data-orca-prism="1"]:is([data-orca-prism-theme="obsidian-dark"], [data-orca-prism-theme="warm-dark"]) #root,
+html:not(.dark)[data-orca-prism="1"]:is([data-orca-prism-theme="obsidian-dark"], [data-orca-prism-theme="warm-dark"]) body > [data-radix-popper-content-wrapper]:not(:has(.plugin-security-chrome)),
+html:not(.dark)[data-orca-prism="1"]:is([data-orca-prism-theme="obsidian-dark"], [data-orca-prism-theme="warm-dark"]) body > :is([role="dialog"], [role="alertdialog"], [role="menu"]):not(.plugin-security-chrome):not(:has(.plugin-security-chrome)) {
+  color-scheme: dark;
+  --lightningcss-light: ;
+  --lightningcss-dark: initial;
+}
+
+html:not(.dark)[data-orca-prism="1"]:is([data-orca-prism-theme="obsidian-dark"], [data-orca-prism-theme="warm-dark"]) #root .plugin-security-chrome {
+  color-scheme: light;
+  --lightningcss-light: initial;
+  --lightningcss-dark: ;
 }
 
 /* Restore 100% host-native unshadowed tokens for any .plugin-security-chrome mounted inside #root */
@@ -1657,7 +1689,10 @@ html.dark[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data
   --tw-invert: invert(100%);
 }
 
-/* Restore crisp light-mode syntax highlighting (Shiki --syntax-light + highlight.js .hljs-*) */
+/* Restore crisp syntax highlighting across v1.4.287-v1.4.304:
+ *   1. Legacy Shiki --syntax-light / --syntax-dark & highlight.js .hljs-* (v1.4.287-v1.4.301)
+ *   2. @pierre/highlights Markdown Preview & Rich Markdown dual-var .orca-hl (#61666) with specificity > deferred lazy CSS (#61295)
+ *   3. @pierre/highlights Native Chat & Composer active-theme-only inline color tokens (#61308/#61624) on cross-polarity host x theme pairs */
 html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .dark\:text-\(color\:--syntax-dark\):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
   color: var(--syntax-light);
 }
@@ -1672,6 +1707,207 @@ html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca
 
 html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .dark\:\[text-decoration-line\:var\(--syntax-dark-decoration\)\]:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
   text-decoration-line: var(--syntax-light-decoration);
+}
+
+/* Orca v1.4.302-v1.4.304 (#61666/#61295): @pierre/highlights .orca-hl dual tokens & deferred markdown-preview.css / rich-markdown-editor.css cross-polarity surfaces (beats late-injected deferred chunks across #root AND Radix portals while strictly excluding .plugin-security-chrome) */
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) :is(.rich-markdown-code-block-wrapper, .rich-markdown-editor, .markdown-dark, .markdown-light, .markdown-preview, .markdown-body) .orca-hl:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: var(--orca-hl-light);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="obsidian-dark"], [data-orca-prism-theme="warm-dark"]) :is(.rich-markdown-code-block-wrapper, .rich-markdown-editor, .markdown-dark, .markdown-light, .markdown-preview, .markdown-body) .orca-hl:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: var(--orca-hl-dark);
+}
+
+html[data-orca-prism="1"] :is(.markdown-preview, .markdown-light, .markdown-dark) .markdown-body:not(.plugin-security-chrome):not(.plugin-security-chrome *),
+html[data-orca-prism="1"] .rich-markdown-editor:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: var(--op-fg);
+}
+
+html[data-orca-prism="1"] :is(.markdown-preview, .markdown-light, .markdown-dark) .markdown-body pre:not(.plugin-security-chrome):not(.plugin-security-chrome *),
+html[data-orca-prism="1"] .rich-markdown-editor .rich-markdown-code-block-wrapper:not(.plugin-security-chrome):not(.plugin-security-chrome *),
+html[data-orca-prism="1"] .rich-markdown-code-block-wrapper:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  background: var(--op-code-block);
+  border-color: var(--op-hairline);
+  color: var(--op-fg);
+}
+
+html[data-orca-prism="1"] :is(.markdown-preview, .markdown-light, .markdown-dark) .markdown-body code:not(pre code):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  background: var(--op-inline-code);
+  color: var(--op-fg);
+}
+
+html[data-orca-prism="1"] :is(.markdown-preview, .markdown-light, .markdown-dark) .markdown-body blockquote:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  background: color-mix(in srgb, var(--op-fg) 4%, transparent);
+  color: var(--op-muted-fg);
+  border-left-color: var(--op-hairline);
+}
+
+html[data-orca-prism="1"] :is(.markdown-preview, .markdown-light, .markdown-dark) .markdown-body th:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  background: color-mix(in srgb, var(--op-fg) 5%, transparent);
+}
+
+html[data-orca-prism="1"] :is(.markdown-preview, .markdown-light, .markdown-dark) .markdown-body tr:is(:nth-child(even):not([data-preview-table-row-even='false']), [data-preview-table-row-even='true']) td:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  background: color-mix(in srgb, var(--op-fg) 2%, transparent);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) :is(.markdown-preview, .markdown-light, .markdown-dark, .markdown-body, .rich-markdown-editor) :is(a, .ProseMirror a, .rich-markdown-html-superscript-link, .rich-markdown-doc-link, .rich-markdown-doc-link-preview):not(.markdown-doc-link-broken):not(.rich-markdown-doc-link--missing):not(.rich-markdown-doc-link-preview--missing):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: #1D4ED8;
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="obsidian-dark"], [data-orca-prism-theme="warm-dark"]) :is(.markdown-preview, .markdown-light, .markdown-dark, .markdown-body, .rich-markdown-editor) :is(a, .ProseMirror a, .rich-markdown-html-superscript-link, .rich-markdown-doc-link, .rich-markdown-doc-link-preview):not(.markdown-doc-link-broken):not(.rich-markdown-doc-link--missing):not(.rich-markdown-doc-link-preview--missing):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: #79B8FF;
+}
+
+/* Orca v1.4.302-v1.4.304 (#61308/#61624): Native Chat & Composer single-theme @pierre/highlights dark-plus -> WCAG AA/AAA light-plus remapping when light companion runs over dark host or dark chat scheme */
+html.dark[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) [data-native-chat-root] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(106, 153, 85)" i], [style*="#6a9955" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *),
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) [data-native-chat-root][data-native-chat-scheme="dark"] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(106, 153, 85)" i], [style*="#6a9955" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: #007000 !important;
+}
+
+html.dark[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) [data-native-chat-root] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(206, 145, 120)" i], [style*="#ce9178" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *),
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) [data-native-chat-root][data-native-chat-scheme="dark"] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(206, 145, 120)" i], [style*="#ce9178" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: #A31515 !important;
+}
+
+html.dark[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) [data-native-chat-root] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(209, 105, 105)" i], [style*="#d16969" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *),
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) [data-native-chat-root][data-native-chat-scheme="dark"] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(209, 105, 105)" i], [style*="#d16969" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: #811F3F !important;
+}
+
+html.dark[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) [data-native-chat-root] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(215, 186, 125)" i], [style*="#d7ba7d" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *),
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) [data-native-chat-root][data-native-chat-scheme="dark"] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(215, 186, 125)" i], [style*="#d7ba7d" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: #9A3412 !important;
+}
+
+html.dark[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) [data-native-chat-root] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(181, 206, 168)" i], [style*="#b5cea8" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *),
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) [data-native-chat-root][data-native-chat-scheme="dark"] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(181, 206, 168)" i], [style*="#b5cea8" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: #097149 !important;
+}
+
+html.dark[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) [data-native-chat-root] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(86, 156, 214)" i], [style*="#569cd6" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *),
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) [data-native-chat-root][data-native-chat-scheme="dark"] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(86, 156, 214)" i], [style*="#569cd6" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: #0044CC !important;
+}
+
+html.dark[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) [data-native-chat-root] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(79, 193, 255)" i], [style*="#4fc1ff" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *),
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) [data-native-chat-root][data-native-chat-scheme="dark"] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(79, 193, 255)" i], [style*="#4fc1ff" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: #005A9E !important;
+}
+
+html.dark[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) [data-native-chat-root] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(156, 220, 254)" i], [style*="#9cdcfe" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *),
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) [data-native-chat-root][data-native-chat-scheme="dark"] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(156, 220, 254)" i], [style*="#9cdcfe" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: #001080 !important;
+}
+
+html.dark[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) [data-native-chat-root] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(78, 201, 176)" i], [style*="#4ec9b0" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *),
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) [data-native-chat-root][data-native-chat-scheme="dark"] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(78, 201, 176)" i], [style*="#4ec9b0" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: #16687D !important;
+}
+
+html.dark[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) [data-native-chat-root] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(220, 220, 170)" i], [style*="#dcdcaa" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *),
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) [data-native-chat-root][data-native-chat-scheme="dark"] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(220, 220, 170)" i], [style*="#dcdcaa" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: #795E26 !important;
+}
+
+html.dark[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) [data-native-chat-root] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(103, 150, 230)" i], [style*="#6796e6" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *),
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) [data-native-chat-root][data-native-chat-scheme="dark"] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(103, 150, 230)" i], [style*="#6796e6" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: #0451A5 !important;
+}
+
+html.dark[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) [data-native-chat-root] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(197, 134, 192)" i], [style*="#c586c0" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *),
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) [data-native-chat-root][data-native-chat-scheme="dark"] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(197, 134, 192)" i], [style*="#c586c0" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: #8B00B5 !important;
+}
+
+html.dark[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) [data-native-chat-root] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(200, 200, 200)" i], [style*="#c8c8c8" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *),
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) [data-native-chat-root][data-native-chat-scheme="dark"] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(200, 200, 200)" i], [style*="#c8c8c8" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: #334155 !important;
+}
+
+html.dark[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) [data-native-chat-root] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(128, 128, 128)" i], [style*="#808080" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *),
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) [data-native-chat-root][data-native-chat-scheme="dark"] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(128, 128, 128)" i], [style*="#808080" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: #4B5563 !important;
+}
+
+html.dark[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) [data-native-chat-root] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(212, 212, 212)" i], [style*="#d4d4d4" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *),
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) [data-native-chat-root][data-native-chat-scheme="dark"] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(212, 212, 212)" i], [style*="#d4d4d4" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: var(--op-fg) !important;
+}
+
+html.dark[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) [data-native-chat-root] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgba(212, 212, 212," i], [style*="#d4d4d466" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *),
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) [data-native-chat-root][data-native-chat-scheme="dark"] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgba(212, 212, 212," i], [style*="#d4d4d466" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: var(--op-muted-fg) !important;
+}
+
+/* Orca v1.4.302-v1.4.304 (#61308/#61624): Native Chat & Composer single-theme @pierre/highlights light-plus -> WCAG AA/AAA dark-plus remapping when dark companion runs over light host or light chat scheme */
+html:not(.dark)[data-orca-prism="1"]:is([data-orca-prism-theme="obsidian-dark"], [data-orca-prism-theme="warm-dark"]) [data-native-chat-root] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(0, 128, 0)" i], [style*="#008000" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *),
+html[data-orca-prism="1"]:is([data-orca-prism-theme="obsidian-dark"], [data-orca-prism-theme="warm-dark"]) [data-native-chat-root][data-native-chat-scheme="light"] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(0, 128, 0)" i], [style*="#008000" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: #6A9955 !important;
+}
+
+html:not(.dark)[data-orca-prism="1"]:is([data-orca-prism-theme="obsidian-dark"], [data-orca-prism-theme="warm-dark"]) [data-native-chat-root] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(163, 21, 21)" i], [style*="#a31515" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *),
+html[data-orca-prism="1"]:is([data-orca-prism-theme="obsidian-dark"], [data-orca-prism-theme="warm-dark"]) [data-native-chat-root][data-native-chat-scheme="light"] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(163, 21, 21)" i], [style*="#a31515" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: #CE9178 !important;
+}
+
+html:not(.dark)[data-orca-prism="1"]:is([data-orca-prism-theme="obsidian-dark"], [data-orca-prism-theme="warm-dark"]) [data-native-chat-root] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(129, 31, 63)" i], [style*="#811f3f" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *),
+html[data-orca-prism="1"]:is([data-orca-prism-theme="obsidian-dark"], [data-orca-prism-theme="warm-dark"]) [data-native-chat-root][data-native-chat-scheme="light"] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(129, 31, 63)" i], [style*="#811f3f" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: #D16969 !important;
+}
+
+html:not(.dark)[data-orca-prism="1"]:is([data-orca-prism-theme="obsidian-dark"], [data-orca-prism-theme="warm-dark"]) [data-native-chat-root] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(238, 0, 0)" i], [style*="#ee0000" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *),
+html[data-orca-prism="1"]:is([data-orca-prism-theme="obsidian-dark"], [data-orca-prism-theme="warm-dark"]) [data-native-chat-root][data-native-chat-scheme="light"] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(238, 0, 0)" i], [style*="#ee0000" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: #D7BA7D !important;
+}
+
+html:not(.dark)[data-orca-prism="1"]:is([data-orca-prism-theme="obsidian-dark"], [data-orca-prism-theme="warm-dark"]) [data-native-chat-root] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(9, 134, 88)" i], [style*="#098658" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *),
+html[data-orca-prism="1"]:is([data-orca-prism-theme="obsidian-dark"], [data-orca-prism-theme="warm-dark"]) [data-native-chat-root][data-native-chat-scheme="light"] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(9, 134, 88)" i], [style*="#098658" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: #B5CEA8 !important;
+}
+
+html:not(.dark)[data-orca-prism="1"]:is([data-orca-prism-theme="obsidian-dark"], [data-orca-prism-theme="warm-dark"]) [data-native-chat-root] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(0, 0, 255)" i], [style*="#0000ff" i], [style*="rgb(128, 0, 0)" i], [style*="#800000" i], [style*="rgb(0, 0, 128)" i], [style*="#000080" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *),
+html[data-orca-prism="1"]:is([data-orca-prism-theme="obsidian-dark"], [data-orca-prism-theme="warm-dark"]) [data-native-chat-root][data-native-chat-scheme="light"] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(0, 0, 255)" i], [style*="#0000ff" i], [style*="rgb(128, 0, 0)" i], [style*="#800000" i], [style*="rgb(0, 0, 128)" i], [style*="#000080" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: #569CD6 !important;
+}
+
+html:not(.dark)[data-orca-prism="1"]:is([data-orca-prism-theme="obsidian-dark"], [data-orca-prism-theme="warm-dark"]) [data-native-chat-root] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(0, 112, 193)" i], [style*="#0070c1" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *),
+html[data-orca-prism="1"]:is([data-orca-prism-theme="obsidian-dark"], [data-orca-prism-theme="warm-dark"]) [data-native-chat-root][data-native-chat-scheme="light"] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(0, 112, 193)" i], [style*="#0070c1" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: #4FC1FF !important;
+}
+
+html:not(.dark)[data-orca-prism="1"]:is([data-orca-prism-theme="obsidian-dark"], [data-orca-prism-theme="warm-dark"]) [data-native-chat-root] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(0, 16, 128)" i], [style*="#001080" i], [style*="rgb(229, 0, 0)" i], [style*="#e50000" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *),
+html[data-orca-prism="1"]:is([data-orca-prism-theme="obsidian-dark"], [data-orca-prism-theme="warm-dark"]) [data-native-chat-root][data-native-chat-scheme="light"] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(0, 16, 128)" i], [style*="#001080" i], [style*="rgb(229, 0, 0)" i], [style*="#e50000" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: #9CDCFE !important;
+}
+
+html:not(.dark)[data-orca-prism="1"]:is([data-orca-prism-theme="obsidian-dark"], [data-orca-prism-theme="warm-dark"]) [data-native-chat-root] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(38, 127, 153)" i], [style*="#267f99" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *),
+html[data-orca-prism="1"]:is([data-orca-prism-theme="obsidian-dark"], [data-orca-prism-theme="warm-dark"]) [data-native-chat-root][data-native-chat-scheme="light"] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(38, 127, 153)" i], [style*="#267f99" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: #4EC9B0 !important;
+}
+
+html:not(.dark)[data-orca-prism="1"]:is([data-orca-prism-theme="obsidian-dark"], [data-orca-prism-theme="warm-dark"]) [data-native-chat-root] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(121, 94, 38)" i], [style*="#795e26" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *),
+html[data-orca-prism="1"]:is([data-orca-prism-theme="obsidian-dark"], [data-orca-prism-theme="warm-dark"]) [data-native-chat-root][data-native-chat-scheme="light"] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(121, 94, 38)" i], [style*="#795e26" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: #DCDCAA !important;
+}
+
+html:not(.dark)[data-orca-prism="1"]:is([data-orca-prism-theme="obsidian-dark"], [data-orca-prism-theme="warm-dark"]) [data-native-chat-root] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(4, 81, 165)" i], [style*="#0451a5" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *),
+html[data-orca-prism="1"]:is([data-orca-prism-theme="obsidian-dark"], [data-orca-prism-theme="warm-dark"]) [data-native-chat-root][data-native-chat-scheme="light"] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(4, 81, 165)" i], [style*="#0451a5" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: #6796E6 !important;
+}
+
+html:not(.dark)[data-orca-prism="1"]:is([data-orca-prism-theme="obsidian-dark"], [data-orca-prism-theme="warm-dark"]) [data-native-chat-root] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(128, 0, 128)" i], [style*="#800080" i], [style*="rgb(175, 0, 219)" i], [style*="#af00db" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *),
+html[data-orca-prism="1"]:is([data-orca-prism-theme="obsidian-dark"], [data-orca-prism-theme="warm-dark"]) [data-native-chat-root][data-native-chat-scheme="light"] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(128, 0, 128)" i], [style*="#800080" i], [style*="rgb(175, 0, 219)" i], [style*="#af00db" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: #C586C0 !important;
+}
+
+html:not(.dark)[data-orca-prism="1"]:is([data-orca-prism-theme="obsidian-dark"], [data-orca-prism-theme="warm-dark"]) [data-native-chat-root] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(0, 0, 0)" i], [style*="#000000" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *),
+html[data-orca-prism="1"]:is([data-orca-prism-theme="obsidian-dark"], [data-orca-prism-theme="warm-dark"]) [data-native-chat-root][data-native-chat-scheme="light"] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgb(0, 0, 0)" i], [style*="#000000" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: var(--op-fg) !important;
+}
+
+html:not(.dark)[data-orca-prism="1"]:is([data-orca-prism-theme="obsidian-dark"], [data-orca-prism-theme="warm-dark"]) [data-native-chat-root] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgba(0, 0, 0," i], [style*="#00000066" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *),
+html[data-orca-prism="1"]:is([data-orca-prism-theme="obsidian-dark"], [data-orca-prism-theme="warm-dark"]) [data-native-chat-root][data-native-chat-scheme="light"] :is([data-native-chat-code-block], .bg-chat-code-surface, pre, [data-native-chat-prompt-editor]) span:not(.orca-hl):not([style*="--syntax-"]):not([style*="--orca-hl-"]):is([style*="rgba(0, 0, 0," i], [style*="#00000066" i]):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: var(--op-muted-fg) !important;
 }
 
 html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) :is(.rich-markdown-code-block-wrapper, .markdown-dark):not(.plugin-security-chrome):not(.plugin-security-chrome *) :is(.hljs-keyword, .hljs-operator, .hljs-selector-tag, .hljs-template-tag) {

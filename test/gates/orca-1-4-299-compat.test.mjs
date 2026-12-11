@@ -790,10 +790,23 @@ test('Gate 23.3: Real Blink CSS engine verifies v1.4.296-v1.4.299 surfaces acros
     `--user-data-dir=${profileDir}`,
     '--window-size=1280,800',
     '--disable-gpu-sandbox',
+    '--edge-skip-compat-layer-relaunch',
+    '--disable-extensions',
+    '--disable-component-extensions-with-background-pages',
+    '--disable-default-apps',
+    '--disable-crash-reporter',
+    '--disable-breakpad',
+    '--disable-features=msSmartScreenProtection,msEdgeOnRamp',
+    '--disable-component-update',
+    '--disable-background-networking',
+    '--disable-sync',
+    '--no-service-autorun',
+    '--mute-audio',
+    '--disk-cache-size=1',
     '--no-first-run',
     '--no-default-browser-check',
     'about:blank',
-  ], { stdio: 'ignore' });
+  ], { stdio: 'ignore', windowsHide: true });
 
   let cdp = null;
   try {
@@ -993,7 +1006,7 @@ test('Gate 23.3: Real Blink CSS engine verifies v1.4.296-v1.4.299 surfaces acros
       try { proc.kill('SIGKILL'); } catch {}
     }
     try { server.close(); } catch {}
-    const rm = await removeDirWithRetry(profileDir, proc.pid || 0, 40, 120);
+    const rm = await removeDirWithRetry(profileDir, proc.pid || 0, 100, 150);
     assert.equal(rm.removed, true, `Temp profile dir cleanup failed: ${rm.lastError}`);
   }
 });
