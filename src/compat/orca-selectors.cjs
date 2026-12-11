@@ -1,4 +1,4 @@
-// Centralized 3-tier resilient selector registry for Orca Desktop v1.4.287-v1.4.301 (L0 readonly data + evaluator, zero deps)
+// Centralized 3-tier resilient selector registry for Orca Desktop v1.4.287-v1.4.304 (L0 readonly data + evaluator, zero deps)
 'use strict';
 
 const CONTRACT_TIERS = Object.freeze({
@@ -73,7 +73,7 @@ const ORCA_SELECTOR_CONTRACTS = Object.freeze([
     'shell',
     '1.4.287',
     ['orca-glass.css', 'orca-mascot-dock.js'],
-    ['[data-right-sidebar-panel], [data-right-sidebar-panel-card]', 'Right inspector / plugin sidebar panel'],
+    ['[data-right-sidebar-panel], [data-right-sidebar-panel-column], [data-right-sidebar-panel-card]', 'Right inspector / plugin sidebar panel'],
     ['[data-right-sidebar-open], [data-testid="right-sidebar"], .bg-sidebar[data-side="right"]', 'Right sidebar fallback anchor'],
     ['#root aside:last-of-type', 'Last aside structural fallback']
   ),

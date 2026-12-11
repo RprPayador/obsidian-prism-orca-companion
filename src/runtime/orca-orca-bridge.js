@@ -1,4 +1,4 @@
-// Obsidian Prism Orca Companion — Verified Orca Desktop v1.4.287-v1.4.301 Live Data & Interaction Bridge
+// Obsidian Prism Orca Companion — Verified Orca Desktop v1.4.287-v1.4.304 Live Data & Interaction Bridge
 // Zero external dependencies. Dual Node (CommonJS module.exports) + Browser/Electron (window.__ORCA_PRISM_BRIDGE__).
 // Event-driven subscriptions ONLY (zero per-frame DOM polling). Never calls popout-gated revealAgent.
 (function (root) {
@@ -44,6 +44,7 @@
     'claude-agent-teams': 'clawd',
     openclaude: 'clawd',
     dsh: 'whale',
+    dsb: 'whale',
     deepseek: 'whale',
     reasonix: 'whale',
   });
@@ -127,7 +128,7 @@
     if (raw.startsWith('antigravity') || raw === 'agy' || raw.startsWith('agy-') || raw.startsWith('agy_') || raw.startsWith('gemini')) return 'cat';
     if (raw === 'omp' || raw.startsWith('omp-') || raw.startsWith('pi-') || raw.startsWith('pi_')) return 'pi';
     if (raw.includes('claude') || raw.includes('clawd')) return 'clawd';
-    if (raw.startsWith('dsh') || raw.includes('deepseek') || raw.includes('reasonix') || raw.includes('whale')) return 'whale';
+    if (raw.startsWith('dsh') || raw.startsWith('dsb') || raw.includes('deepseek') || raw.includes('reasonix') || raw.includes('whale')) return 'whale';
     return fallback;
   }
 
@@ -392,7 +393,9 @@
     if (botByFolderId.has(strippedWt)) return botByFolderId.get(strippedWt);
 
     const matchStampedBotOwner = (rec) => {
-      const ownerBid = rec?.botOwner?.botId ? String(rec.botOwner.botId).trim() : '';
+      // Orca v1.4.304 (#61113): honor botOwner.released so workspaces released from a Bot no longer bind to it
+      if (!rec?.botOwner || rec.botOwner.released) return null;
+      const ownerBid = rec.botOwner.botId ? String(rec.botOwner.botId).trim() : '';
       if (!ownerBid) return null;
       return botById.get(ownerBid) || botById.get(normalizeBotSidebarId(ownerBid)) || null;
     };
@@ -506,19 +509,30 @@
   }
 
   function resolveModelSync({ entry, state, paneKey, sessionId, tabId, ownerBot, modelCache, doc }) {
+    const entryAgent = String(entry?.agentType || entry?.agent || '').trim().toLowerCase();
+    const hasEntryAgent = Boolean(entryAgent && entryAgent !== 'unknown');
     // Tier 1: Live entry.model (synchronous; covers Native Chat + CLI hooks)
     const liveModel = sanitizeResolvedModelLabel(entry?.model);
     if (liveModel) return liveModel;
-    // Tier 2: Launch config fallback before first hook/turn
-    const launchModel = sanitizeResolvedModelLabel(state?.agentLaunchConfigByPaneKey?.[paneKey]?.launchConfig?.model);
+    // Tier 2: Launch config fallback before first hook/turn (Orca v1.4.304 #56200: skip stale pre-switch agent config)
+    const launchRec = state?.agentLaunchConfigByPaneKey?.[paneKey];
+    const launchAgent = String(launchRec?.agent || launchRec?.launchConfig?.agent || '').trim().toLowerCase();
+    const launchAgentMatches = !hasEntryAgent || !launchAgent || launchAgent === entryAgent;
+    const launchModel = launchAgentMatches
+      ? sanitizeResolvedModelLabel(launchRec?.launchConfig?.model)
+      : null;
     if (launchModel) return launchModel;
     // Tier 3 (cached): Async agentSession.options result
     if (sessionId && modelCache && modelCache.has(sessionId)) {
       const cached = sanitizeResolvedModelLabel(modelCache.get(sessionId));
       if (cached) return cached;
     }
-    // Tier 3b: Bot launch model fallback
-    const botModel = sanitizeResolvedModelLabel(ownerBot?.launch?.model);
+    // Tier 3b: Bot launch model fallback (Orca v1.4.304 #56200/#62029: guard provider switch & read launch.options.model)
+    const botAgent = String(ownerBot?.agent || ownerBot?.launch?.agent || '').trim().toLowerCase();
+    const botAgentMatches = !hasEntryAgent || !botAgent || botAgent === entryAgent;
+    const botModel = botAgentMatches
+      ? sanitizeResolvedModelLabel(ownerBot?.launch?.model || ownerBot?.launch?.options?.model)
+      : null;
     if (botModel) return botModel;
     // Tier 4: Mounted Native Chat composer label DOM fallback
     const domLabel = readDomComposerModelLabel(doc, tabId);
@@ -3087,8 +3101,12 @@
         if (primaryIdleIsHome && primaryIdleChat?.paneKey && !candidateKeys.includes(primaryIdleChat.paneKey)) {
           candidateKeys.push(primaryIdleChat.paneKey);
         }
+        const botHomeAgent = String(b.agent || b.launch?.agent || '').trim().toLowerCase();
         for (let ci = 0; ci < candidateKeys.length; ci += 1) {
-          const lm = state.agentLaunchConfigByPaneKey[candidateKeys[ci]]?.launchConfig?.model;
+          const rec = state.agentLaunchConfigByPaneKey[candidateKeys[ci]];
+          const recAgent = String(rec?.agent || rec?.launchConfig?.agent || '').trim().toLowerCase();
+          if (botHomeAgent && recAgent && recAgent !== botHomeAgent) continue;
+          const lm = rec?.launchConfig?.model;
           if (typeof lm === 'string' && lm.trim()) {
             launchConfigHomeModel = lm.trim();
             break;
@@ -3105,6 +3123,7 @@
         launchConfigHomeModel ||
         cachedHomeModel ||
         b.launch?.model ||
+        b.launch?.options?.model ||
         b.model ||
         primaryIdleChat?.model ||
         primaryActive?.model ||
@@ -3920,6 +3939,7 @@
     const convByPaneKey = new Map();
     const modelCache = new Map();
     const pendingModelLookups = new Set();
+    const lastAgentBySessionId = new Map();
     const fallbackStatusMap = new Map();
     const structuredStatusBySessionId = new Map();
     const recentToolsByPaneKey = new Map();
@@ -4366,6 +4386,64 @@
       return out;
     }
 
+    function evictStaleModelsForAgentSwitches() {
+      const observedAgents = new Map();
+      const recordAgent = (sid, rawAgent) => {
+        if (!sid) return;
+        const ag = String(rawAgent || '').trim().toLowerCase();
+        if (!ag || ag === 'unknown') return;
+        if (!observedAgents.has(sid)) observedAgents.set(sid, ag);
+      };
+
+      if (store && isFn(store.getState)) {
+        const st = store.getState();
+        const entries = iterateStatusEntries(st?.agentStatusByPaneKey);
+        for (let i = 0; i < entries.length; i += 1) {
+          const [pk, entry] = entries[i];
+          const parsed = parsePaneKey(pk);
+          if (!parsed || parsed.kind !== 'structured' || !parsed.sessionId) continue;
+          const ag = entry?.agentType || entry?.agent || st?.paneForegroundAgentByPaneKey?.[pk]?.agent || '';
+          recordAgent(parsed.sessionId, ag);
+        }
+        const byWt = st?.unifiedTabsByWorktree;
+        if (byWt && typeof byWt === 'object') {
+          for (const tabs of Object.values(byWt)) {
+            if (!Array.isArray(tabs)) continue;
+            for (let i = 0; i < tabs.length; i += 1) {
+              const t = tabs[i];
+              if (t && t.contentType === 'agent-session' && t.entityId && t.agentSessionAgent) {
+                recordAgent(String(t.entityId).trim(), t.agentSessionAgent);
+              }
+            }
+          }
+        }
+      } else {
+        for (const [pk, entry] of fallbackStatusMap.entries()) {
+          const parsed = parsePaneKey(pk);
+          if (parsed && parsed.kind === 'structured' && parsed.sessionId) {
+            recordAgent(parsed.sessionId, entry?.agentType || entry?.agent || '');
+          }
+        }
+      }
+      for (const [sid, rec] of structuredStatusBySessionId.entries()) {
+        recordAgent(sid, rec?.agentType || rec?.agent || '');
+      }
+
+      for (const [sid, nextAg] of observedAgents.entries()) {
+        const prevAg = lastAgentBySessionId.get(sid);
+        if (prevAg && prevAg !== nextAg) {
+          modelCache.delete(sid);
+          pendingModelLookups.delete(sid);
+        }
+        lastAgentBySessionId.set(sid, nextAg);
+      }
+      for (const sid of [...lastAgentBySessionId.keys()]) {
+        if (!observedAgents.has(sid)) {
+          lastAgentBySessionId.delete(sid);
+        }
+      }
+    }
+
     function recompute(reason = 'update') {
       if (disposed) return conversations;
       // Hold initial onChange snapshots until bots.list resolves (or 400ms guard expires) so
@@ -4373,6 +4451,8 @@
       if (!botsLoaded && reason !== 'manual') {
         return conversations;
       }
+      // Orca v1.4.304 (#56200): evict stale modelCache entries before recomputing when a chat switches agent mid-chat
+      evictStaleModelsForAgentSwitches();
       const absorbedSet = new Set();
       conversations = store
         ? discoverLiveConversations(store, bots, {
@@ -4802,9 +4882,61 @@
       });
     }
 
+    function botLaunchSignature(bot) {
+      if (!bot || typeof bot !== 'object') return '';
+      const optsObj = bot.launch?.options && typeof bot.launch.options === 'object' ? bot.launch.options : null;
+      const optsSig = optsObj
+        ? Object.keys(optsObj)
+            .sort()
+            .map((k) => `${k}=${String(optsObj[k] ?? '')}`)
+            .join('&')
+        : '';
+      return `${String(bot.agent || '')}|${String(bot.launch?.agent || '')}|${String(bot.launch?.model || '')}|${String(bot.model || '')}|${optsSig}`;
+    }
+
     async function refreshBots() {
       if (disposed) return;
-      bots = await fetchBotsCatalog(win);
+      const prevById = new Map();
+      for (let i = 0; i < bots.length; i += 1) {
+        if (bots[i]?.id) prevById.set(bots[i].id, bots[i]);
+      }
+      const nextBots = await fetchBotsCatalog(win);
+      if (disposed) return;
+      // Orca v1.4.304 (#62029/#62387/#62382): evict cached Home/direct models when Bot agent or launch model/effort changes
+      const st = store && isFn(store.getState) ? store.getState() : null;
+      for (let i = 0; i < nextBots.length; i += 1) {
+        const nb = nextBots[i];
+        if (!nb || !nb.id) continue;
+        const pb = prevById.get(nb.id);
+        if (!pb || botLaunchSignature(pb) === botLaunchSignature(nb)) continue;
+        const sidsToEvict = new Set();
+        for (const rec of [pb, nb]) {
+          for (const rawSid of [rec.chatSessionId, rec.homeChatSessionId, rec.homeSessionId]) {
+            const s = String(rawSid || '').trim();
+            if (s) sidsToEvict.add(s);
+          }
+          if (st?.unifiedTabsByWorktree && rec.folderWorkspaceId) {
+            const rawFid = String(rec.folderWorkspaceId).trim();
+            const strippedFid = stripWorkspacePrefix(rawFid);
+            const prefFid = strippedFid ? `folder:${strippedFid}` : '';
+            const tabs =
+              st.unifiedTabsByWorktree[prefFid] ||
+              st.unifiedTabsByWorktree[rawFid] ||
+              st.unifiedTabsByWorktree[strippedFid] ||
+              [];
+            for (let ti = 0; ti < tabs.length; ti += 1) {
+              if (tabs[ti]?.contentType === 'agent-session' && tabs[ti].entityId) {
+                sidsToEvict.add(String(tabs[ti].entityId).trim());
+              }
+            }
+          }
+        }
+        for (const sid of sidsToEvict) {
+          modelCache.delete(sid);
+          pendingModelLookups.delete(sid);
+        }
+      }
+      bots = nextBots;
       botsLoaded = true;
       clearBootBotsTimer();
       if (!disposed) recompute('bots_refresh');
@@ -4938,6 +5070,7 @@
         convByPaneKey.clear();
         modelCache.clear();
         pendingModelLookups.clear();
+        lastAgentBySessionId.clear();
         reasoningBySessionId.clear();
         reasoningInFlight.clear();
         turnTaskCacheBySid.clear();

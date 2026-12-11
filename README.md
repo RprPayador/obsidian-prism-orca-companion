@@ -7,7 +7,7 @@
 <p>
   <a href="package.json"><img src="https://img.shields.io/badge/version-v1.1.1-7c6cf6?style=flat-square" alt="Version v1.1.1" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-3b82f6?style=flat-square" alt="License GPL-3.0-or-later" /></a>
-  <img src="https://img.shields.io/badge/Orca_Desktop-v1.4.287_%E2%80%93_v1.4.301-10b981?style=flat-square" alt="Orca Desktop v1.4.287 to v1.4.301" />
+  <img src="https://img.shields.io/badge/Orca_Desktop-v1.4.287_%E2%80%93_v1.4.304-10b981?style=flat-square" alt="Orca Desktop v1.4.287 to v1.4.304" />
   <img src="https://img.shields.io/badge/platform-Windows_10_%2F_11-0ea5e9?style=flat-square" alt="Windows 10 and 11" />
   <img src="https://img.shields.io/badge/architecture-Zero--Patch_%C2%B7_Zero--Autostart-f59e0b?style=flat-square" alt="Zero-Patch and Zero-Autostart" />
 </p>
@@ -37,7 +37,7 @@
 ## Highlights
 
 - **Native HiDPI WebGL2 Flowing Code & Prism Aurora** — Driven by an isolated `OffscreenCanvas` worker (`src/runtime/ripple-worker.js`, with automatic main-thread fallback), rendering flowing alphanumeric code fields and a gentle horizon prism aurora with **zero `backdrop-filter` GPU tax**.
-- **4 Curated Optical Themes + Auto** — Switch live between `obsidian-dark`, `crystal-light`, `warm-dark`, `alabaster-light`, and `auto` (system-synced), tuned for high-contrast readability and full dual-version support across Orca `v1.4.287 – v1.4.301` (including rounded pill tabs, auto-hide rail, floating workspaces, unified browser import, redesigned workspace cleanup, and multi-repo sidebars).
+- **4 Curated Optical Themes + Auto** — Switch live between `obsidian-dark`, `crystal-light`, `warm-dark`, `alabaster-light`, and `auto` (system-synced), tuned for high-contrast readability and full multi-version support across Orca `v1.4.287 – v1.4.304` (including `@pierre/highlights` dual/single-theme syntax adaptation, deferred feature CSS resilience, below-header collapsed-sidebar shell cards, rounded pill tabs, auto-hide rail, floating workspaces, unified browser import, redesigned workspace cleanup, and multi-repo sidebars).
 - **Adaptive Zero-Waste Performance** — Includes `balanced`, `eco`, and `quality` profiles, scroll-wheel instant freeze, typing-yield throttling, automatic **0 FPS** sleep on window blur/minimize, and hidden-window VRAM release.
 - **Autonomous 5-Mascot Pixel Ecosystem** — Live-bound to active Orca AI sessions with **12 mainstream model-family micro-crystal insignia**, crystal-emitted falling-sand trails, privacy-redacted comic bubbles, drag/toss 4-tier stacking, zero-teleport passing, 10 social encounters, and 2-branch 3-line worker hover tethers.
 - **Native-Feel Controls & Zero-Autostart Lifecycle** — Embeds directly into Orca's **Settings → Appearance** page and bottom status bar (`△ 棱镜`), starts automatically with Orca via a pure Node.js `.lnk` launcher (`conhost.exe --headless`), exits the moment Orca closes, and rolls back byte-for-byte on uninstall.
@@ -101,7 +101,7 @@ Each mascot is rendered directly from faithful **32×32 pixel-art rigs** (`vendo
       <td align="center"><strong>Codex</strong><br /><sub><code>codex</code></sub></td>
       <td align="center"><strong>Claude</strong><br /><sub><code>claude</code> · <code>openclaude</code></sub></td>
       <td align="center"><strong>Pi / OMP</strong><br /><sub><code>pi</code> · <code>omp</code></sub></td>
-      <td align="center"><strong>Orca / DeepSeek</strong><br /><sub><code>deepseek</code> · <code>dsh</code> · fallback</sub></td>
+      <td align="center"><strong>Orca / DeepSeek</strong><br /><sub><code>deepseek</code> · <code>dsh</code> · <code>dsb</code> · fallback</sub></td>
     </tr>
     <tr>
       <td align="center"><sub>Agile wall-climber with quill coding, cat stretches, laser-dot chases, and agile leap-overs</sub></td>
@@ -124,7 +124,7 @@ Each mascot is rendered directly from faithful **32×32 pixel-art rigs** (`vendo
 
 <br />
 
-- **Full Session Lifecycle Binding**: Reacts instantaneously across spawning, focused coding, deep thinking, file/tool calls, waiting for input/approval, task-completion celebration stars & cheersticks, post-review roaming, resting, homing, and graceful retirement.
+- **Full Session Lifecycle Binding**: Reacts instantaneously across spawning, mid-chat agent switching, per-bot model/effort updates, focused coding, deep thinking, file/tool calls, waiting for input/approval, task-completion celebration stars & cheersticks, post-review roaming, resting, homing, and graceful retirement.
 - **12 Mainstream Model-Family Crystal Insignia (+ Generic Fallback)**: Orbiting micro-crystals with bespoke crystal-emitted falling-sand trails rendered cleanly outside each mascot's body — recognizing **Gemini, Claude, OpenAI / GPT, DeepSeek, Qwen, Kimi, GLM / Zhipu, MiniMax, Grok / xAI, Llama / Meta, Mistral, and Doubao / Seed**.
 - **Interactive Physics & 4-Tier Stacking**: Drag and toss mascots into up to **4-tier stacking towers**, paired with smooth zero-teleport passing physics (micro-arch leap-overs, polite dead-end yield turns, and autonomous hop-ups).
 - **10 Complementary Social Encounters & Privacy-Redacted Bubbles**: Affiliated teammates share high-fives, coffee-and-donut tea breaks, co-reading, groom-and-rest, rally salutes, warm chats, and cheer waves; unaffiliated pets exchange polite nods and curious looks. Canvas2D pixel bubbles automatically redact API keys, tokens, credentials, private URLs, and email addresses before display.
@@ -179,7 +179,7 @@ Everyday controls integrate natively into Orca Desktop — no terminal needed on
 
 - **OS**: Windows 10 / 11
 - **Node.js**: `>= 20.0.0` (**zero** third-party runtime or dev dependencies)
-- **Host App**: Orca Desktop (`v1.4.287 – v1.4.301`)
+- **Host App**: Orca Desktop (`v1.4.287 – v1.4.304`)
 
 ### 30-Second Setup
 
@@ -239,7 +239,7 @@ npm run uninstall:companion
 
 ## Verification & Project Layout
 
-Run the complete automated test suite (**168 tests** on Node's built-in `node:test` — covering security isolation, upstream asset SHA-256 fidelity, reversibility, performance fitness, Lotus Pond autonomous OffscreenCanvas WebGL2 rendering, non-pausing scroll/typing fluidity, seamless chat typography, cross-host light theme adaptation, terrain & passing physics, 4-tier stacking, bubble redaction, native controls, zero-autostart lifecycle, 3-line worker tethers, and Orca `v1.4.287–v1.4.301` compatibility):
+Run the complete automated test suite (**176 tests** on Node's built-in `node:test` — covering security isolation, upstream asset SHA-256 fidelity, reversibility, performance fitness, Lotus Pond autonomous OffscreenCanvas WebGL2 rendering, non-pausing scroll/typing fluidity, seamless chat typography, cross-host light theme adaptation, terrain & passing physics, 4-tier stacking, bubble redaction, native controls, zero-autostart lifecycle, 3-line worker tethers, and Orca `v1.4.287–v1.4.304` compatibility):
 
 ```bash
 npm run test:gates
