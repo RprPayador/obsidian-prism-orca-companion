@@ -392,6 +392,7 @@
     if (botByFolderId.has(rawWt)) return botByFolderId.get(rawWt);
     if (botByFolderId.has(strippedWt)) return botByFolderId.get(strippedWt);
 
+    const isReleasedBotOwner = (rec) => Boolean(rec?.botOwner && rec.botOwner.released === true);
     const matchStampedBotOwner = (rec) => {
       // Orca v1.4.304 (#61113): honor botOwner.released so workspaces released from a Bot no longer bind to it
       if (!rec?.botOwner || rec.botOwner.released) return null;
@@ -431,12 +432,15 @@
       if (curStripped) seen.add(curStripped);
       if (botByFolderId.has(cur)) return botByFolderId.get(cur);
       if (curStripped && botByFolderId.has(curStripped)) return botByFolderId.get(curStripped);
+      const wtRec = allWts.get(cur) || (curStripped ? allWts.get(curStripped) : null) || null;
+      const folderRec = allFolders.get(cur) || (curStripped ? allFolders.get(curStripped) : null) || null;
+      // Orca v1.4.304 (#61113 bot-homes.ts): explicit botOwner.released === true stops ownership immediately
+      // and MUST NOT climb parentWorktreeId / worktreeLineageById / workspaceLineageByChildKey back to the former Bot
+      if (isReleasedBotOwner(wtRec) || isReleasedBotOwner(folderRec)) {
+        return null;
+      }
       // Orca v1.4.295: durable Worktree.botOwner / FolderWorkspace.botOwner stamp on created/handed-over workspaces
-      const stampedBot =
-        matchStampedBotOwner(allWts.get(cur)) ||
-        (curStripped ? matchStampedBotOwner(allWts.get(curStripped)) : null) ||
-        matchStampedBotOwner(allFolders.get(cur)) ||
-        (curStripped ? matchStampedBotOwner(allFolders.get(curStripped)) : null);
+      const stampedBot = matchStampedBotOwner(wtRec) || matchStampedBotOwner(folderRec);
       if (stampedBot) return stampedBot;
       const lineageParent =
         state?.worktreeLineageById?.[cur]?.parentWorktreeId ||
@@ -508,12 +512,19 @@
     }
   }
 
-  function resolveModelSync({ entry, state, paneKey, sessionId, tabId, ownerBot, modelCache, doc }) {
-    const entryAgent = String(entry?.agentType || entry?.agent || '').trim().toLowerCase();
+  function resolveModelSync({ entry, agentType, state, paneKey, sessionId, tabId, ownerBot, modelCache, doc, preferBotLaunch = false }) {
+    const entryAgent = String(agentType || entry?.agentType || entry?.agent || '').trim().toLowerCase();
     const hasEntryAgent = Boolean(entryAgent && entryAgent !== 'unknown');
     // Tier 1: Live entry.model (synchronous; covers Native Chat + CLI hooks)
     const liveModel = sanitizeResolvedModelLabel(entry?.model);
     if (liveModel) return liveModel;
+    // Bot launch config helper (Orca v1.4.304 #56200/#62029/#62387: guard provider switch & read launch.options.model)
+    const botAgent = String(ownerBot?.agent || ownerBot?.launch?.agent || '').trim().toLowerCase();
+    const botAgentMatches = !hasEntryAgent || !botAgent || botAgent === entryAgent;
+    const botModel = botAgentMatches
+      ? sanitizeResolvedModelLabel(ownerBot?.launch?.model || ownerBot?.launch?.options?.model)
+      : null;
+    if (preferBotLaunch && botModel) return botModel;
     // Tier 2: Launch config fallback before first hook/turn (Orca v1.4.304 #56200: skip stale pre-switch agent config)
     const launchRec = state?.agentLaunchConfigByPaneKey?.[paneKey];
     const launchAgent = String(launchRec?.agent || launchRec?.launchConfig?.agent || '').trim().toLowerCase();
@@ -527,12 +538,7 @@
       const cached = sanitizeResolvedModelLabel(modelCache.get(sessionId));
       if (cached) return cached;
     }
-    // Tier 3b: Bot launch model fallback (Orca v1.4.304 #56200/#62029: guard provider switch & read launch.options.model)
-    const botAgent = String(ownerBot?.agent || ownerBot?.launch?.agent || '').trim().toLowerCase();
-    const botAgentMatches = !hasEntryAgent || !botAgent || botAgent === entryAgent;
-    const botModel = botAgentMatches
-      ? sanitizeResolvedModelLabel(ownerBot?.launch?.model || ownerBot?.launch?.options?.model)
-      : null;
+    // Tier 3b: Bot launch model fallback
     if (botModel) return botModel;
     // Tier 4: Mounted Native Chat composer label DOM fallback
     const domLabel = readDomComposerModelLabel(doc, tabId);
@@ -2709,6 +2715,7 @@
         (parsed.sessionId ? directBotBySessionId.get(parsed.sessionId) || null : null);
       const model = resolveModelSync({
         entry,
+        agentType,
         state,
         paneKey,
         sessionId: parsed.sessionId,
@@ -2994,17 +3001,21 @@
           tab.contentType === 'agent-session'
             ? `${STRUCTURED_PREFIX}${tab.entityId}:default`
             : `${tab.entityId}:default`;
+        const idleSid = tab.entityId || null;
+        const isHomeTab = Boolean(!homeSid || (idleSid && idleSid === homeSid));
+        const idleAgentType = b.agent || b.launch?.agent || tab.agentSessionAgent || 'claude';
         const idleModel = resolveModelSync({
           entry: null,
+          agentType: idleAgentType,
           state,
           paneKey: idlePaneKey,
-          sessionId: tab.entityId || null,
+          sessionId: idleSid,
           tabId: tab.id || null,
           ownerBot: b,
           modelCache,
           doc,
+          preferBotLaunch: isHomeTab,
         });
-        const idleSid = tab.entityId || null;
         const idleStructuredStatus =
           idleSid && opts.structuredStatusBySessionId
             ? opts.structuredStatusBySessionId.get(idleSid) || null
@@ -3020,7 +3031,7 @@
           leafId: null,
           groupId: tab.groupId || null,
           worktreeId: botWorktreeKey,
-          agentType: b.agent || b.launch?.agent || tab.agentSessionAgent || 'claude',
+          agentType: idleAgentType,
           model: idleModel || '',
           sessionName: extractSessionName(
             {
@@ -3117,14 +3128,27 @@
         (homeSid && modelCache?.get(homeSid)) ||
         (primaryIdleIsHome && primaryIdleChat?.sessionId && modelCache?.get(primaryIdleChat.sessionId)) ||
         '';
+      const botHomeAgentNorm = String(b.agent || b.launch?.agent || '').trim().toLowerCase();
+      const homeDirectAgentNorm = String(homeDirectChat?.agentType || '').trim().toLowerCase();
+      const homeDirectMatchesBot =
+        !botHomeAgentNorm ||
+        !homeDirectAgentNorm ||
+        homeDirectAgentNorm === 'unknown' ||
+        homeDirectAgentNorm === botHomeAgentNorm;
+      const homeDirectLiveModel =
+        homeDirectMatchesBot && homeDirectChat?.entry?.model
+          ? sanitizeResolvedModelLabel(homeDirectChat.entry.model)
+          : null;
+      const botConfiguredModel = sanitizeResolvedModelLabel(
+        b.launch?.model || b.launch?.options?.model || b.model
+      );
       const homeModel =
-        homeDirectChat?.model ||
+        homeDirectLiveModel ||
+        botConfiguredModel ||
+        (homeDirectMatchesBot ? homeDirectChat?.model : '') ||
         (primaryIdleIsHome ? primaryIdleChat?.model : '') ||
         launchConfigHomeModel ||
         cachedHomeModel ||
-        b.launch?.model ||
-        b.launch?.options?.model ||
-        b.model ||
         primaryIdleChat?.model ||
         primaryActive?.model ||
         '';

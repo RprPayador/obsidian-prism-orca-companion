@@ -460,6 +460,7 @@ html[data-orca-prism="1"][data-orca-prism-theme="obsidian-dark"] body > :is([rol
   --sidebar-border: var(--op-hairline);
   --worktree-sidebar-border: var(--op-hairline);
   --worktree-sidebar-active-border: rgba(218, 228, 255, 0.20);
+  --editor-surface: #11141E;
   --tab-active-foreground: #F2F2F5;
   --tab-inactive-foreground: #8A8A98;
 }
@@ -474,6 +475,7 @@ html[data-orca-prism="1"][data-orca-prism-theme="warm-dark"] body > :is([role="d
   --sidebar-border: var(--op-hairline);
   --worktree-sidebar-border: var(--op-hairline);
   --worktree-sidebar-active-border: rgba(232, 204, 168, 0.20);
+  --editor-surface: #181715;
   --tab-active-foreground: #F2EFE9;
   --tab-inactive-foreground: #A39E93;
 }
@@ -1047,9 +1049,9 @@ html[data-orca-prism="1"] [data-native-chat-root] [data-native-chat-message-id] 
   text-shadow: none;
 }
 
-html[data-orca-prism="1"] [data-native-chat-root] [data-native-chat-code-block],
-html[data-orca-prism="1"] [data-native-chat-root] .bg-chat-code-surface,
-html[data-orca-prism="1"] [data-native-chat-root] pre {
+html[data-orca-prism="1"] [data-native-chat-root] [data-native-chat-code-block]:not(.plugin-security-chrome):not(.plugin-security-chrome *),
+html[data-orca-prism="1"] [data-native-chat-root] .bg-chat-code-surface:not(.plugin-security-chrome):not(.plugin-security-chrome *),
+html[data-orca-prism="1"] [data-native-chat-root] pre:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
   background-color: var(--op-code-block) !important;
   border: 1px solid var(--op-hairline);
   border-radius: 12px;
@@ -1057,7 +1059,7 @@ html[data-orca-prism="1"] [data-native-chat-root] pre {
   text-shadow: none;
 }
 
-html[data-orca-prism="1"] [data-native-chat-root] code:not(pre code) {
+html[data-orca-prism="1"] [data-native-chat-root] code:not(pre code):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
   background-color: var(--op-inline-code);
   border: 1px solid var(--op-hairline);
   border-radius: 6px;
@@ -1707,13 +1709,53 @@ html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca
   text-decoration-line: var(--syntax-light-decoration);
 }
 
-/* Orca v1.4.302-v1.4.304 (#61666/#61295): @pierre/highlights .orca-hl dual tokens in Markdown Preview & Rich Markdown Editor */
-html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) #root :is(.rich-markdown-code-block-wrapper, .rich-markdown-editor, .markdown-dark, .markdown-light, .markdown-preview, .markdown-body) .orca-hl:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+/* Orca v1.4.302-v1.4.304 (#61666/#61295): @pierre/highlights .orca-hl dual tokens & deferred markdown-preview.css / rich-markdown-editor.css cross-polarity surfaces (beats late-injected deferred chunks across #root AND Radix portals while strictly excluding .plugin-security-chrome) */
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) :is(.rich-markdown-code-block-wrapper, .rich-markdown-editor, .markdown-dark, .markdown-light, .markdown-preview, .markdown-body) .orca-hl:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
   color: var(--orca-hl-light);
 }
 
-html[data-orca-prism="1"]:is([data-orca-prism-theme="obsidian-dark"], [data-orca-prism-theme="warm-dark"]) #root :is(.rich-markdown-code-block-wrapper, .rich-markdown-editor, .markdown-dark, .markdown-light, .markdown-preview, .markdown-body) .orca-hl:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+html[data-orca-prism="1"]:is([data-orca-prism-theme="obsidian-dark"], [data-orca-prism-theme="warm-dark"]) :is(.rich-markdown-code-block-wrapper, .rich-markdown-editor, .markdown-dark, .markdown-light, .markdown-preview, .markdown-body) .orca-hl:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
   color: var(--orca-hl-dark);
+}
+
+html[data-orca-prism="1"] :is(.markdown-preview, .markdown-light, .markdown-dark) .markdown-body:not(.plugin-security-chrome):not(.plugin-security-chrome *),
+html[data-orca-prism="1"] .rich-markdown-editor:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: var(--op-fg);
+}
+
+html[data-orca-prism="1"] :is(.markdown-preview, .markdown-light, .markdown-dark) .markdown-body pre:not(.plugin-security-chrome):not(.plugin-security-chrome *),
+html[data-orca-prism="1"] .rich-markdown-editor .rich-markdown-code-block-wrapper:not(.plugin-security-chrome):not(.plugin-security-chrome *),
+html[data-orca-prism="1"] .rich-markdown-code-block-wrapper:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  background: var(--op-code-block);
+  border-color: var(--op-hairline);
+  color: var(--op-fg);
+}
+
+html[data-orca-prism="1"] :is(.markdown-preview, .markdown-light, .markdown-dark) .markdown-body code:not(pre code):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  background: var(--op-inline-code);
+  color: var(--op-fg);
+}
+
+html[data-orca-prism="1"] :is(.markdown-preview, .markdown-light, .markdown-dark) .markdown-body blockquote:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  background: color-mix(in srgb, var(--op-fg) 4%, transparent);
+  color: var(--op-muted-fg);
+  border-left-color: var(--op-hairline);
+}
+
+html[data-orca-prism="1"] :is(.markdown-preview, .markdown-light, .markdown-dark) .markdown-body th:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  background: color-mix(in srgb, var(--op-fg) 5%, transparent);
+}
+
+html[data-orca-prism="1"] :is(.markdown-preview, .markdown-light, .markdown-dark) .markdown-body tr:is(:nth-child(even):not([data-preview-table-row-even='false']), [data-preview-table-row-even='true']) td:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  background: color-mix(in srgb, var(--op-fg) 2%, transparent);
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) :is(.markdown-preview, .markdown-light, .markdown-dark, .markdown-body, .rich-markdown-editor) :is(a, .ProseMirror a, .rich-markdown-html-superscript-link, .rich-markdown-doc-link, .rich-markdown-doc-link-preview):not(.markdown-doc-link-broken):not(.rich-markdown-doc-link--missing):not(.rich-markdown-doc-link-preview--missing):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: #1D4ED8;
+}
+
+html[data-orca-prism="1"]:is([data-orca-prism-theme="obsidian-dark"], [data-orca-prism-theme="warm-dark"]) :is(.markdown-preview, .markdown-light, .markdown-dark, .markdown-body, .rich-markdown-editor) :is(a, .ProseMirror a, .rich-markdown-html-superscript-link, .rich-markdown-doc-link, .rich-markdown-doc-link-preview):not(.markdown-doc-link-broken):not(.rich-markdown-doc-link--missing):not(.rich-markdown-doc-link-preview--missing):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  color: #79B8FF;
 }
 
 /* Orca v1.4.302-v1.4.304 (#61308/#61624): Native Chat & Composer single-theme @pierre/highlights dark-plus -> WCAG AA/AAA light-plus remapping when light companion runs over dark host or dark chat scheme */

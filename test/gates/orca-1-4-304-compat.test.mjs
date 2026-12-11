@@ -140,11 +140,61 @@ function isPidAlive(pid) {
   }
 }
 
-async function acquireBrowserSlot(slotTag = 'orca-prism-blink-slot', maxSlots = 2, timeoutMs = 45000) {
+const SIBLING_GATE_BROWSER_PREFIXES = [
+  'orca-issue1-gate-',
+  'orca-item41-blink-',
+  'orca-item41-scroll-',
+  'orca-light-gate-',
+  'orca-lotus-edge-gate-',
+  'orca-lotus-s3b-gate-',
+  'orca-295-gate-',
+  'orca-299-gate-',
+  'orca-301-gate-',
+  'orca-gate60-',
+  'orca-gate63-',
+];
+
+function countActiveSiblingGateBrowsers() {
+  const tmpDir = os.tmpdir();
+  const now = Date.now();
+  let active = 0;
+  try {
+    for (const name of fs.readdirSync(tmpDir)) {
+      if (!SIBLING_GATE_BROWSER_PREFIXES.some((p) => name.startsWith(p))) continue;
+      const full = path.join(tmpDir, name);
+      try {
+        const st = fs.statSync(full);
+        if (!st.isDirectory()) continue;
+        const lockFile = path.join(full, 'lockfile');
+        if (fs.existsSync(lockFile)) {
+          try {
+            const fd = fs.openSync(lockFile, 'r+');
+            fs.closeSync(fd);
+          } catch (err) {
+            if (err && (err.code === 'EBUSY' || err.code === 'EPERM' || err.code === 'EACCES')) {
+              active += 1;
+              continue;
+            }
+          }
+        }
+        if (now - st.birthtimeMs < 15000 || now - st.mtimeMs < 15000) active += 1;
+      } catch {}
+    }
+  } catch {}
+  return active;
+}
+
+async function acquireBrowserSlot(slotTag = 'orca-prism-blink-slot', maxSlots = 1, timeoutMs = 60000) {
   const lockDir = path.join(os.tmpdir(), 'orca-prism-gate-locks');
   fs.mkdirSync(lockDir, { recursive: true });
   const deadline = Date.now() + timeoutMs;
+  const siblingWaitDeadline = Date.now() + Math.min(25000, timeoutMs);
   while (Date.now() < deadline) {
+    if (Date.now() < siblingWaitDeadline && countActiveSiblingGateBrowsers() > 0) {
+      await sleep(200);
+      continue;
+    }
+    try { fs.mkdirSync(lockDir, { recursive: true }); } catch {}
     for (let slot = 0; slot < maxSlots; slot += 1) {
       const lockPath = path.join(lockDir, `${slotTag}-${slot}.lock`);
       try {
@@ -156,6 +206,10 @@ async function acquireBrowserSlot(slotTag = 'orca-prism-blink-slot', maxSlots = 
           try { fs.rmdirSync(lockDir); } catch {}
         };
       } catch (err) {
+        if (err?.code === 'ENOENT') {
+          try { fs.mkdirSync(lockDir, { recursive: true }); } catch {}
+          continue;
+        }
         if (err?.code !== 'EEXIST') continue;
         try {
           const raw = fs.readFileSync(lockPath, 'utf8');
@@ -169,7 +223,7 @@ async function acquireBrowserSlot(slotTag = 'orca-prism-blink-slot', maxSlots = 
         }
       }
     }
-    await sleep(120);
+    await sleep(150);
   }
   return () => {};
 }
@@ -559,7 +613,7 @@ test('Gate 25.1: Multi-version selectors (v1.4.287..v1.4.304), static redlines, 
   }
 });
 
-test('Gate 25.2: Real Blink CSS engine verifies @pierre/highlights (deferred .orca-hl + single-theme inline dark-plus/light-plus), symmetric color-scheme, below-header shell card, legacy Shiki/hljs & strict 32/32 security chrome isolation', async (t) => {
+test('Gate 25.2: Real Blink CSS engine verifies @pierre/highlights (deferred .orca-hl + markdown-preview/rich-markdown-editor + single-theme inline), symmetric color-scheme, below-header shell card, legacy Shiki/hljs & strict 40/40 security chrome isolation', async (t) => {
   const browser = findBrowserBinary();
   if (!browser) {
     t.skip('No local Edge/Chrome binary available for live Blink verification');
@@ -578,6 +632,7 @@ test('Gate 25.2: Real Blink CSS engine verifies @pierre/highlights (deferred .or
   --popover-foreground: #0a0a0a;
   --dialog-surface: #ffffff;
   --sidebar: #fafafa;
+  --editor-surface: #ffffff;
   --border: #e5e5e5;
   --muted-foreground: #696969;
   --destructive: #e40014;
@@ -600,6 +655,7 @@ test('Gate 25.2: Real Blink CSS engine verifies @pierre/highlights (deferred .or
   --popover-foreground: #f0f0f0;
   --dialog-surface: #171717;
   --sidebar: #171717;
+  --editor-surface: #1e1e1e;
   --border: #ffffff12;
   --muted-foreground: #acacac;
   --destructive: #ff6568;
@@ -643,20 +699,25 @@ test('Gate 25.2: Real Blink CSS engine verifies @pierre/highlights (deferred .or
 .hljs-keyword { color: #c586c0; }
 `;
 
-  // Simulate Vite #61295 injecting exact upstream deferred feature CSS AFTER <style id="orca-prism-glass">!
+  // Simulate Vite #61295 injecting exact upstream deferred feature CSS (markdown-preview.css + rich-markdown-editor.css) AFTER <style id="orca-prism-glass">!
   const deferredMarkdownCss = `
-.markdown-light .orca-hl,
-.markdown-preview .orca-hl,
-.rich-markdown-code-block-wrapper .orca-hl,
-.rich-markdown-editor .orca-hl {
-  color: var(--orca-hl-light);
-}
-.markdown-dark .orca-hl,
-.dark .markdown-preview .orca-hl,
-.dark .rich-markdown-code-block-wrapper .orca-hl,
-.dark .rich-markdown-editor .orca-hl {
-  color: var(--orca-hl-dark);
-}
+.markdown-light .markdown-body a { color: var(--text-link, #0969da); }
+.markdown-dark .markdown-body a { color: var(--text-link, #58a6ff); }
+.markdown-dark .markdown-body code { background: rgba(255, 255, 255, 0.1); }
+.markdown-light .markdown-body code { background: rgba(0, 0, 0, 0.07); }
+.markdown-dark .markdown-body pre { background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.06); }
+.markdown-light .markdown-body pre { background: #f6f8fa; border: 1px solid rgba(0, 0, 0, 0.08); }
+.markdown-dark .markdown-body blockquote { background: rgba(255, 255, 255, 0.025); color: rgba(255, 255, 255, 0.72); }
+.markdown-light .markdown-body blockquote { background: rgba(0, 0, 0, 0.02); color: rgba(0, 0, 0, 0.6); }
+.markdown-light .orca-hl { color: var(--orca-hl-light); }
+.markdown-dark .orca-hl { color: var(--orca-hl-dark); }
+.rich-markdown-editor-shell, .rich-markdown-editor-layout { background: var(--editor-surface); }
+.rich-markdown-code-block-wrapper { background: color-mix(in srgb, var(--foreground) 6%, transparent); border: 1px solid color-mix(in srgb, var(--foreground) 6%, transparent); }
+.rich-markdown-editor pre { background: transparent; }
+.rich-markdown-code-block-wrapper .orca-hl { color: var(--orca-hl-light); }
+.dark .rich-markdown-code-block-wrapper .orca-hl { color: var(--orca-hl-dark); }
+.rich-markdown-editor a, .rich-markdown-editor .ProseMirror a { color: var(--text-link, #0969da); }
+.dark .rich-markdown-editor a { color: var(--text-link, #58a6ff); }
 `;
 
   const makeSec = (id) => `
@@ -664,7 +725,8 @@ test('Gate 25.2: Real Blink CSS engine verifies @pierre/highlights (deferred .or
       <span id="${id}-ld" class="ld-probe">Polarity</span>
       <span id="${id}-danger" class="text-destructive">Host Danger</span>
       <span id="${id}-warn" class="text-status-warning-text">Host Warn</span>
-      <div class="markdown-preview"><span id="${id}-hl" class="orca-hl" style="--orca-hl-light:#0000FF;--orca-hl-dark:#569CD6;">const</span></div>
+      <div class="markdown-preview sec-md-wrap"><div class="markdown-body"><pre id="${id}-pre"><code><span id="${id}-hl" class="orca-hl" style="--orca-hl-light:#0000FF;--orca-hl-dark:#569CD6;">const</span></code></pre><blockquote id="${id}-bq">Host Quote</blockquote><a id="${id}-link" href="#">Host Link</a></div></div>
+      <div class="rich-markdown-editor-layout" id="${id}-editor-layout"><div class="rich-markdown-editor"><div class="rich-markdown-code-block-wrapper" id="${id}-rich-wrap"></div></div></div>
       <div data-native-chat-code-block="true"><span id="${id}-inline" style="color: rgb(220, 220, 170);">fnName</span></div>
     </div>`;
 
@@ -687,12 +749,19 @@ test('Gate 25.2: Real Blink CSS engine verifies @pierre/highlights (deferred .or
         </div>
         <div id="teammate-row" data-teammate-viewing-row="">Viewing teammate</div>
 
-        <!-- @pierre/highlights dual-var .orca-hl inside deferred markdown preview & rich editor (#61666/#61295) -->
-        <div class="markdown-preview markdown-dark bg-chat-code-surface">
-          <pre><code><span id="md-hl-fn" class="orca-hl" style="--orca-hl-light:#795E26;--orca-hl-dark:#DCDCAA;">compute</span></code></pre>
+        <!-- Real upstream #61666/#61295 Markdown Preview & Rich Markdown Editor (NO artificial .bg-chat-code-surface! .markdown-dark/.markdown-light tracks host polarity dynamically) -->
+        <div id="md-preview-host" class="markdown-preview markdown-dark">
+          <div class="markdown-body">
+            <pre id="md-pre"><code><span id="md-hl-fn" class="orca-hl" style="--orca-hl-light:#795E26;--orca-hl-dark:#DCDCAA;">compute</span></code></pre>
+            <blockquote id="md-bq">Quoted architecture note</blockquote>
+            <p><a id="md-link" href="#">Documentation link</a></p>
+          </div>
         </div>
-        <div class="rich-markdown-editor bg-chat-code-surface">
-          <div class="rich-markdown-code-block-wrapper"><pre><code><span id="rich-hl-str" class="orca-hl" style="--orca-hl-light:#A31515;--orca-hl-dark:#CE9178;">"hello"</span></code></pre></div>
+        <div id="rich-editor-layout" class="rich-markdown-editor-layout">
+          <div class="rich-markdown-editor">
+            <div id="rich-code-wrap" class="rich-markdown-code-block-wrapper"><pre><code><span id="rich-hl-str" class="orca-hl" style="--orca-hl-light:#A31515;--orca-hl-dark:#CE9178;">"hello"</span> <span id="rich-hl-fn" class="orca-hl" style="--orca-hl-light:#795E26;--orca-hl-dark:#DCDCAA;">render</span></code></pre></div>
+            <p><a id="rich-link" href="#">Rich doc link</a></p>
+          </div>
         </div>
 
         <!-- @pierre/highlights single-theme inline style in NativeChatHighlightedCode (React rgb) & Composer (ProseMirror #hex) (#61308/#61624) -->
@@ -734,7 +803,7 @@ test('Gate 25.2: Real Blink CSS engine verifies @pierre/highlights (deferred .or
     </div>
     ${makeSec('sec-root')}
   </div>
-  <div id="portal-probe" data-radix-popper-content-wrapper=""><div class="bg-popover"><span id="portal-ld" class="ld-probe">Portal</span></div></div>
+  <div id="portal-probe" data-radix-popper-content-wrapper=""><div class="bg-popover"><span id="portal-ld" class="ld-probe">Portal</span><div id="portal-md-host" class="markdown-preview markdown-dark"><div class="markdown-body"><pre id="portal-md-pre"><code><span id="portal-hl-fn" class="orca-hl" style="--orca-hl-light:#795E26;--orca-hl-dark:#DCDCAA;">portalFn</span></code></pre></div></div></div></div>
   ${makeSec('sec-body')}
   <div data-radix-popper-content-wrapper="">${makeSec('sec-popper')}</div>
   <div role="dialog" class="plugin-security-chrome">${makeSec('sec-dialog')}</div>
@@ -746,7 +815,7 @@ test('Gate 25.2: Real Blink CSS engine verifies @pierre/highlights (deferred .or
   let proc = null;
   let cdp = null;
   try {
-    releaseSlot = await acquireBrowserSlot('orca-prism-blink-slot', 2, 45000);
+    releaseSlot = await acquireBrowserSlot('orca-prism-blink-slot', 1, 60000);
     server = http.createServer((_req, res) => {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       res.end(html);
@@ -821,6 +890,10 @@ test('Gate 25.2: Real Blink CSS engine verifies @pierre/highlights (deferred .or
           h.removeAttribute('data-orca-prism');
           h.removeAttribute('data-orca-prism-theme');
           h.removeAttribute('data-orca-prism-bg');
+          for (const md of document.querySelectorAll('.markdown-preview')) {
+            md.classList.toggle('markdown-dark', ${hostDark ? 'true' : 'false'});
+            md.classList.toggle('markdown-light', ${hostDark ? 'false' : 'true'});
+          }
           void document.body.offsetHeight;
           const id = 'sec-body';
           const el = document.getElementById(id);
@@ -831,6 +904,10 @@ test('Gate 25.2: Real Blink CSS engine verifies @pierre/highlights (deferred .or
             danger: getComputedStyle(document.getElementById(id + '-danger')).color,
             warn: getComputedStyle(document.getElementById(id + '-warn')).color,
             hl: getComputedStyle(document.getElementById(id + '-hl')).color,
+            preBg: getComputedStyle(document.getElementById(id + '-pre')).backgroundColor,
+            bqColor: getComputedStyle(document.getElementById(id + '-bq')).color,
+            linkColor: getComputedStyle(document.getElementById(id + '-link')).color,
+            editorBg: getComputedStyle(document.getElementById(id + '-editor-layout')).backgroundColor,
             inline: getComputedStyle(document.getElementById(id + '-inline')).color,
           };
         })()`,
@@ -849,6 +926,10 @@ test('Gate 25.2: Real Blink CSS engine verifies @pierre/highlights (deferred .or
             h.setAttribute('data-orca-prism', '1');
             h.setAttribute('data-orca-prism-theme', ${JSON.stringify(theme)});
             h.setAttribute('data-orca-prism-bg', 'lotus-pond');
+            for (const md of document.querySelectorAll('.markdown-preview')) {
+              md.classList.toggle('markdown-dark', ${hostDark ? 'true' : 'false'});
+              md.classList.toggle('markdown-light', ${hostDark ? 'false' : 'true'});
+            }
             void document.body.offsetHeight;
             const c = (id) => getComputedStyle(document.getElementById(id)).color;
             const bg = (id) => getComputedStyle(document.getElementById(id)).backgroundColor;
@@ -861,21 +942,36 @@ test('Gate 25.2: Real Blink CSS engine verifies @pierre/highlights (deferred .or
                 danger: c(id + '-danger'),
                 warn: c(id + '-warn'),
                 hl: c(id + '-hl'),
+                preBg: bg(id + '-pre'),
+                bqColor: c(id + '-bq'),
+                linkColor: c(id + '-link'),
+                editorBg: bg(id + '-editor-layout'),
                 inline: c(id + '-inline'),
               };
             };
             return {
+              baseBg: getComputedStyle(document.documentElement).getPropertyValue('--op-base-bg').trim(),
               rootCs: getComputedStyle(document.getElementById('root')).colorScheme,
               rootLd: c('root-ld'),
               portalCs: getComputedStyle(document.getElementById('portal-probe')).colorScheme,
               portalLd: c('portal-ld'),
+              portalHlFn: c('portal-hl-fn'),
+              portalPreBg: bg('portal-md-pre'),
               shellBelowBeforeBg: getComputedStyle(document.getElementById('shell-below'), '::before').backgroundColor,
               topStripBg: bg('top-strip'),
               teammateRowBg: bg('teammate-row'),
               rightColBg: bg('right-col'),
               tabRenameColor: c('tab-rename'),
               mdHlFn: c('md-hl-fn'),
+              mdPreBg: bg('md-pre'),
+              mdBqColor: c('md-bq'),
+              mdBqBg: bg('md-bq'),
+              mdLinkColor: c('md-link'),
+              richEditorBg: bg('rich-editor-layout'),
+              richCodeWrapBg: bg('rich-code-wrap'),
               richHlStr: c('rich-hl-str'),
+              richHlFn: c('rich-hl-fn'),
+              richLinkColor: c('rich-link'),
               dpFnRgb: c('dp-fn-rgb'),
               dpVarRgb: c('dp-var-rgb'),
               dpNumRgb: c('dp-num-rgb'),
@@ -915,12 +1011,28 @@ test('Gate 25.2: Real Blink CSS engine verifies @pierre/highlights (deferred .or
         assert.ok(parseCssColor(r.teammateRowBg)[3] < 0.9, `[${tag}] [data-teammate-viewing-row] must use translucent glass, got ${r.teammateRowBg}`);
         assert.ok(parseCssColor(r.rightColBg)[3] < 0.9, `[${tag}] [data-right-sidebar-panel-column] must use translucent glass, got ${r.rightColBg}`);
 
-        // 3. Deferred @pierre/highlights .orca-hl beats lazy CSS injected AFTER orca-prism-glass (#61666/#61295)
+        // 3. Real upstream deferred markdown-preview.css & rich-markdown-editor.css (#61666/#61295, P1-1 & P2-3)
+        // Compute ACTUAL rendered surfaces over --op-base-bg / --editor-surface (ZERO artificial .bg-chat-code-surface!)
+        const baseRgb = parseCssColor(r.baseBg);
+        const effMdPreBg = compositeOver(parseCssColor(r.mdPreBg), baseRgb);
+        const effRichEditorBg = compositeOver(parseCssColor(r.richEditorBg), baseRgb);
+        const effRichCodeBg = compositeOver(parseCssColor(r.richCodeWrapBg), effRichEditorBg);
+        const effPortalPreBg = compositeOver(parseCssColor(r.portalPreBg), baseRgb);
+        const effMdBqBg = compositeOver(parseCssColor(r.mdBqBg), baseRgb);
+
+        assert.ok(wcagContrast(r.mdHlFn, effMdPreBg) >= 4.5, `[${tag}] P1-1 deferred Markdown Preview .orca-hl contrast >= 4.5:1 (fg=${r.mdHlFn}, bg=${r.mdPreBg})`);
+        assert.ok(wcagContrast(r.richHlFn, effRichCodeBg) >= 4.5, `[${tag}] P1-1 deferred Rich Markdown Editor .orca-hl fn contrast >= 4.5:1 (fg=${r.richHlFn}, wrapBg=${r.richCodeWrapBg}, editorBg=${r.richEditorBg})`);
+        assert.ok(wcagContrast(r.richHlStr, effRichCodeBg) >= 4.5, `[${tag}] P1-1 deferred Rich Markdown Editor .orca-hl str contrast >= 4.5:1 (fg=${r.richHlStr}, wrapBg=${r.richCodeWrapBg})`);
+        assert.ok(wcagContrast(r.portalHlFn, effPortalPreBg) >= 4.5, `[${tag}] P2-3 portal-mounted .orca-hl contrast >= 4.5:1 (fg=${r.portalHlFn}, bg=${r.portalPreBg})`);
+        assert.ok(wcagContrast(r.mdBqColor, effMdBqBg) >= 4.5, `[${tag}] P1-1 deferred Markdown Preview blockquote contrast >= 4.5:1 (fg=${r.mdBqColor}, bg=${r.mdBqBg})`);
+        assert.ok(wcagContrast(r.mdLinkColor, baseRgb) >= 4.5, `[${tag}] P1-1 deferred Markdown Preview link contrast >= 4.5:1 (fg=${r.mdLinkColor}, base=${r.baseBg})`);
+        assert.ok(wcagContrast(r.richLinkColor, effRichEditorBg) >= 4.5, `[${tag}] P1-1 deferred Rich Markdown Editor link contrast >= 4.5:1 (fg=${r.richLinkColor}, editorBg=${r.richEditorBg})`);
+
         if (isLightTheme) {
           const lightCodeBg = theme === 'crystal-light' ? [237, 243, 250, 1] : [242, 237, 228, 1];
           assert.equal(r.mdHlFn, 'rgb(121, 94, 38)', `[${tag}] .markdown-preview .orca-hl must use --orca-hl-light (#795E26)`);
           assert.equal(r.richHlStr, 'rgb(163, 21, 21)', `[${tag}] .rich-markdown-editor .orca-hl must use --orca-hl-light (#A31515)`);
-          assert.ok(wcagContrast(r.mdHlFn, lightCodeBg) >= 4.5, `[${tag}] .orca-hl light fn contrast must be >= 4.5:1`);
+          assert.equal(r.portalHlFn, 'rgb(121, 94, 38)', `[${tag}] P2-3 portal .orca-hl must use --orca-hl-light (#795E26)`);
 
           // Single-theme dark-plus inline colors remapped to WCAG AA light-plus palette (both rgb() and #hex)
           for (const [label, col] of [
@@ -949,6 +1061,7 @@ test('Gate 25.2: Real Blink CSS engine verifies @pierre/highlights (deferred .or
           const darkCodeBg = theme === 'obsidian-dark' ? [12, 16, 26, 1] : [26, 22, 18, 1];
           assert.equal(r.mdHlFn, 'rgb(220, 220, 170)', `[${tag}] .markdown-preview .orca-hl must use --orca-hl-dark (#DCDCAA)`);
           assert.equal(r.richHlStr, 'rgb(206, 145, 120)', `[${tag}] .rich-markdown-editor .orca-hl must use --orca-hl-dark (#CE9178)`);
+          assert.equal(r.portalHlFn, 'rgb(220, 220, 170)', `[${tag}] P2-3 portal .orca-hl must use --orca-hl-dark (#DCDCAA)`);
 
           // Single-theme light-plus inline colors remapped to WCAG AA dark-plus palette on dark companion
           for (const [label, col] of [
@@ -985,6 +1098,10 @@ test('Gate 25.2: Real Blink CSS engine verifies @pierre/highlights (deferred .or
           assert.equal(sec.danger, hostBaseSec.danger, `[${tag} @ ${mName}] security chrome .text-destructive must match un-themed host`);
           assert.equal(sec.warn, hostBaseSec.warn, `[${tag} @ ${mName}] security chrome .text-status-warning-text must match un-themed host`);
           assert.equal(sec.hl, hostBaseSec.hl, `[${tag} @ ${mName}] security chrome .orca-hl must stay 100% host-native`);
+          assert.equal(sec.preBg, hostBaseSec.preBg, `[${tag} @ ${mName}] security chrome markdown <pre> bg must stay 100% host-native`);
+          assert.equal(sec.bqColor, hostBaseSec.bqColor, `[${tag} @ ${mName}] security chrome markdown blockquote must stay 100% host-native`);
+          assert.equal(sec.linkColor, hostBaseSec.linkColor, `[${tag} @ ${mName}] security chrome markdown link must stay 100% host-native`);
+          assert.equal(sec.editorBg, hostBaseSec.editorBg, `[${tag} @ ${mName}] security chrome --editor-surface must stay 100% host-native`);
           assert.equal(sec.inline, hostBaseSec.inline, `[${tag} @ ${mName}] security chrome inline code span must stay 100% host-native`);
         }
       }
@@ -1061,6 +1178,31 @@ test('Gate 25.3: Mid-chat agent switch (#56200) & per-bot model/effort live sync
   ctrl.upsertSession({ sessionId: 'chat-wall-1', agent: 'dsb', status: 'working' });
   assert.equal(ctrl.getPet('chat-wall-1').species, 'whale', 'dsb maps to whale');
   assert.equal(ctrl.getPet('chat-wall-1').surfaceKind, 'floor', 'Whale switched from wall-mounted Cat must detach cleanly to floor');
+
+  // 5. P2-1: Dragging guard & active toss/passing state reset on species morph
+  ctrl.upsertSession({ sessionId: 'chat-drag-1', agent: 'pi', status: 'working' });
+  for (let i = 0; i < 20; i += 1) ctrl.step(0.1);
+  ctrl.beginDrag('chat-drag-1', 500, 300);
+  ctrl.upsertSession({ sessionId: 'chat-drag-1', agent: 'codex', status: 'working' });
+  const draggedPet = ctrl.getPet('chat-drag-1');
+  assert.equal(draggedPet.species, 'dragon', 'P2-1: dragged pet must morph species cleanly');
+  assert.equal(draggedPet.dragging, true, 'P2-1: dragged pet must stay held during morph');
+  assert.equal(draggedPet.y, 300, 'P2-1: dragged pet must NOT teleport to floor while held at cursor');
+  assert.equal(draggedPet.pose, 'dangle', 'P2-1: dragged pet must keep dangle pose while held');
+  const endRes = ctrl.endDrag('chat-drag-1', 500, 300, 0, 0);
+  assert.equal(endRes.kind, 'toss_fall', 'P2-1: releasing morphed dragon enters grounded gravity fall');
+
+  // Active toss + passing state cleared cleanly when morphing while NOT dragging
+  const tossInternal = ctrl.getInternalPetsMap().get('chat-drag-1');
+  tossInternal.inTossFall = true;
+  tossInternal.tossRestackTargetId = 'chat-wall-1';
+  tossInternal.passingState = { mode: 'polite_pass_go', peerId: 'chat-wall-1' };
+  ctrl.upsertSession({ sessionId: 'chat-drag-1', agent: 'claude', status: 'working' });
+  assert.equal(tossInternal.species, 'clawd');
+  assert.equal(tossInternal.inTossFall, false, 'P2-1: morph must reset inTossFall');
+  assert.equal(tossInternal.tossRestackTargetId, null, 'P2-1: morph must clear tossRestackTargetId');
+  assert.equal(tossInternal.passingState, null, 'P2-1: morph must clear passingState');
+  assert.equal(tossInternal.surfaceKind, 'floor', 'P2-1: morphed non-flying pet settles cleanly onto floor');
 
   // --- B. Live Bridge mid-chat agent switch cache eviction & stale launch-config guard ---
   const paneKey = 'structured-agent-session-sess-switch:default';
@@ -1195,32 +1337,111 @@ test('Gate 25.3: Mid-chat agent switch (#56200) & per-bot model/effort live sync
 });
 
 test('Gate 25.4: Released botOwner (#61113), terminal auto account switch (#61080/#61644), quiet bot side-chat close (#60211) & new dsb/bigmodel mappings (#61383)', () => {
-  // 1. Released botOwner (#61113) must NOT bind workspace to the former Bot
+  // 1. Released botOwner (#61113 + P1-3) must terminate immediately & NEVER climb parentWorktreeId or lineage back to former Bot
   const bots = [{ id: 'bot-a', name: 'Alpha', folderWorkspaceId: 'folder-bot-a', agent: 'claude' }];
   const stateReleased = {
     worktreesByRepo: {
       r1: [
         { id: 'wt-released', botOwner: { botId: 'bot-a', released: true } },
+        { id: 'wt-released-with-parent', parentWorktreeId: 'folder-bot-a', botOwner: { botId: 'bot-a', released: true } },
+        { id: 'wt-released-with-lineage', botOwner: { botId: 'bot-a', released: true } },
+        { id: 'wt-child-of-released', parentWorktreeId: 'wt-released-with-parent' },
         { id: 'wt-active', botOwner: { botId: 'bot-a', released: false } },
         { id: 'wt-legacy', botOwner: { botId: 'bot-a' } },
       ],
     },
+    worktreeLineageById: {
+      'wt-released-with-lineage': { parentWorktreeId: 'folder-bot-a' },
+    },
+    workspaceLineageByChildKey: {
+      'folder-released-with-lineage': { parentWorktreeId: 'folder-bot-a' },
+    },
     folderWorkspaces: [
       { id: 'folder-released', botOwner: { botId: 'bot-a', released: true } },
+      { id: 'folder-released-with-lineage', botOwner: { botId: 'bot-a', released: true } },
     ],
   };
-  assert.equal(
-    bridgeMod.resolveBotOwnerForWorktree(stateReleased, 'wt-released', bots),
-    null,
-    'Released worktree botOwner (#61113) must not resolve to former Bot'
-  );
-  assert.equal(
-    bridgeMod.resolveBotOwnerForWorktree(stateReleased, 'folder-released', bots),
-    null,
-    'Released folderWorkspace botOwner (#61113) must not resolve to former Bot'
-  );
+  assert.equal(bridgeMod.resolveBotOwnerForWorktree(stateReleased, 'wt-released', bots), null);
+  assert.equal(bridgeMod.resolveBotOwnerForWorktree(stateReleased, 'wt-released-with-parent', bots), null, 'P1-3: released worktree must NOT climb parentWorktreeId back to former Bot');
+  assert.equal(bridgeMod.resolveBotOwnerForWorktree(stateReleased, 'wt-released-with-lineage', bots), null, 'P1-3: released worktree must NOT climb worktreeLineageById back to former Bot');
+  assert.equal(bridgeMod.resolveBotOwnerForWorktree(stateReleased, 'wt-child-of-released', bots), null, 'P1-3: child of released worktree must stop at released ancestor');
+  assert.equal(bridgeMod.resolveBotOwnerForWorktree(stateReleased, 'folder-released', bots), null);
+  assert.equal(bridgeMod.resolveBotOwnerForWorktree(stateReleased, 'folder-released-with-lineage', bots), null, 'P1-3: released folderWorkspace must NOT climb workspaceLineageByChildKey back to former Bot');
   assert.equal(bridgeMod.resolveBotOwnerForWorktree(stateReleased, 'wt-active', bots)?.id, 'bot-a');
   assert.equal(bridgeMod.resolveBotOwnerForWorktree(stateReleased, 'wt-legacy', bots)?.id, 'bot-a');
+
+  // 1b. P1-2: Idle Bot Home tab must NOT leak stale agentLaunchConfigByPaneKey on cross-agent switch OR same-agent model edit
+  const homePaneKey = 'structured-agent-session-sid-idle-home:default';
+  const makeIdleBotState = (launchEntry, extraStatus = {}) => ({
+    activeView: 'terminal',
+    activeWorktreeId: 'folder:folder-bot-p12',
+    repos: [],
+    worktreesByRepo: {},
+    folderWorkspaces: [{ id: 'folder-bot-p12', displayName: 'SwitchBot' }],
+    unifiedTabsByWorktree: {
+      'folder:folder-bot-p12': [
+        { id: 'tab-idle-home', contentType: 'agent-session', entityId: 'sid-idle-home', agentSessionAgent: 'claude', label: 'Home' },
+      ],
+      'wt-p12': [
+        { id: 'tab-omitted', contentType: 'agent-session', entityId: 'sess-omitted', agentSessionAgent: 'codex', label: 'Tab' },
+      ],
+    },
+    tabsByWorktree: {},
+    agentLaunchConfigByPaneKey: {
+      [homePaneKey]: launchEntry,
+      'structured-agent-session-sess-omitted:default': { agent: 'claude', launchConfig: { model: 'claude-opus-4-6' } },
+    },
+    agentStatusByPaneKey: extraStatus,
+    acknowledgedAgentsByPaneKey: {},
+    manuallyUnreadTurnsByPaneKey: {},
+  });
+
+  // Case A: Bot switched claude -> codex (gpt-5.4) with idle Home tab & stale claude launch config
+  const botCrossSwitched = [
+    { id: 'bot-p12', name: 'SwitchBot', folderWorkspaceId: 'folder-bot-p12', chatSessionId: 'sid-idle-home', agent: 'codex', launch: { model: 'gpt-5.4' } },
+  ];
+  const resCross = bridgeMod.discoverLiveConversations(
+    { getState: () => makeIdleBotState({ agent: 'claude', launchConfig: { model: 'claude-opus-4-6' } }) },
+    botCrossSwitched
+  );
+  assert.equal(resCross[0].agentType, 'codex');
+  assert.equal(resCross[0].species, 'dragon');
+  assert.equal(resCross[0].model, 'gpt-5.4', 'P1-2: cross-agent Bot switch on idle Home tab must report gpt-5.4, NOT stale claude-opus-4-6');
+
+  // Case A2: Cross-agent switch without b.launch.model must STILL block stale claude launch config
+  const botCrossNoLaunchModel = [
+    { id: 'bot-p12', name: 'SwitchBot', folderWorkspaceId: 'folder-bot-p12', chatSessionId: 'sid-idle-home', agent: 'codex' },
+  ];
+  const resCrossNoModel = bridgeMod.discoverLiveConversations(
+    { getState: () => makeIdleBotState({ agent: 'claude', launchConfig: { model: 'claude-opus-4-6' } }) },
+    botCrossNoLaunchModel
+  );
+  assert.notEqual(resCrossNoModel[0].model, 'claude-opus-4-6', 'P1-2: buildIdleChatFromTab must pass resolved agentType so stale cross-agent launchConfig is blocked');
+
+  // Case B: Same-agent per-bot model edit (claude-sonnet-4-5 -> claude-opus-4-6) must beat stale same-agent launchConfig on idle Home tab
+  const botSameAgentEdited = [
+    { id: 'bot-p12', name: 'SwitchBot', folderWorkspaceId: 'folder-bot-p12', chatSessionId: 'sid-idle-home', agent: 'claude', launch: { model: 'claude-opus-4-6' } },
+  ];
+  const resSameEdited = bridgeMod.discoverLiveConversations(
+    { getState: () => makeIdleBotState({ agent: 'claude', launchConfig: { model: 'claude-sonnet-4-5' } }) },
+    botSameAgentEdited
+  );
+  assert.equal(resSameEdited[0].model, 'claude-opus-4-6', 'P1-2: same-agent Bot launch.model edit must immediately supersede stale idle launchConfig');
+
+  // Case C: discoverLiveConversations passes resolved tab agentType into resolveModelSync even when entry.agentType is omitted
+  const resOmittedAgent = bridgeMod.discoverLiveConversations(
+    {
+      getState: () =>
+        makeIdleBotState(
+          { agent: 'claude', launchConfig: { model: 'claude-opus-4-6' } },
+          { 'structured-agent-session-sess-omitted:default': { worktreeId: 'wt-p12', state: 'working' } }
+        ),
+    },
+    [],
+    { includeResidentBots: false }
+  );
+  assert.equal(resOmittedAgent[0].agentType, 'codex');
+  assert.notEqual(resOmittedAgent[0].model, 'claude-opus-4-6', 'P1-2: discoverLiveConversations must pass resolved agentType into resolveModelSync');
 
   // 2. Terminal auto account switch (#61080/#59801/#61644) + AgentTurnFailure.resetsAt tolerance
   const failureWithReset = bridgeMod.classifyWorkPhase({

@@ -260,7 +260,7 @@ src/runtime/    WebGL2 background host, glass CSS, model insignia, terrain physi
 src/utils/      Symlink-safe atomic file I/O helpers
 vendor/         Upstream WebGL2 flowing code engine & faithful 32px pixel mascot rigs
 scripts/        Offline mascot HTML inspector builder, compatibility probe & visual harnesses
-test/gates/     Complete 168-test automated verification suite
+test/gates/     Complete 176-test automated verification suite
 docs/media/     Visual showcase GIFs, animated pixel mascots & theme/UI screenshots
 ```
 
