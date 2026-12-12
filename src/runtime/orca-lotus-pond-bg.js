@@ -581,11 +581,52 @@ void main() {
 }
 `;
 
+  function createMotionUpload() {
+    const motion = new Float32Array(8 * 4);
+    const turn = 2 * Math.PI;
+    function grid(offset, horizontal, vertical) {
+      const column = Math.floor(horizontal);
+      const row = Math.floor(vertical);
+      motion[offset] = column % 10000;
+      motion[offset + 1] = row % 10000;
+      motion[offset + 2] = horizontal - column;
+      motion[offset + 3] = vertical - row;
+    }
+    function harmonic(offset, baseCycles, cyclesPerUnit) {
+      motion[offset] = baseCycles % 1;
+      motion[offset + 1] = cyclesPerUnit % 1;
+      motion[offset + 2] = (cyclesPerUnit * 64) % 1;
+      motion[offset + 3] = (cyclesPerUnit * 4096) % 1;
+    }
+    function stream(offset, seconds, velocity, pulseFreq, cometSpeed) {
+      const comet = seconds * cometSpeed * 0.26;
+      harmonic(offset, seconds * velocity * pulseFreq - comet * 0.86, -comet * 0.28 / 25500);
+    }
+    return (gl, location, animMs) => {
+      const seconds = animMs * 0.001;
+      motion[0] = (-0.056 * seconds) % 1;
+      motion[1] = (-0.002 * seconds) % 1;
+      motion[2] = (-0.030 * seconds) % 1;
+      motion[3] = (-0.001 * seconds) % 1;
+      stream(4, seconds, -0.056, 1.45, 2.35);
+      stream(8, seconds, -0.030, 1.20, 1.95);
+      const horizontal = -0.070 * seconds;
+      const vertical = 0.028 * seconds;
+      grid(12, horizontal, vertical);
+      grid(16, (0.80 * horizontal + 0.60 * vertical) * 2.03, (0.80 * vertical - 0.60 * horizontal) * 2.03);
+      grid(20, -0.036 * seconds, -0.022 * seconds);
+      harmonic(24, seconds * 0.95 / turn, seconds * 0.85 / (262144 * turn));
+      motion[28] = (seconds * 0.48) % turn;
+      motion[29] = (seconds * 0.42) % turn;
+      gl.uniform4fv(location, motion);
+    };
+  }
+
   const FRAG_SHADER_SRC = `
 precision highp float;
 
 uniform vec2 u_resolution;
-uniform float u_time;
+uniform vec4 u_motion[8];
 uniform float u_ambient;
 uniform float u_spotStrength;
 uniform float u_isLight;
@@ -629,15 +670,32 @@ vec2 hash22(vec2 p) {
   return fract((p3.xx + p3.yz) * p3.zy);
 }
 
-float vnoise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
+float interpolateNoise(vec2 lower, vec2 upper, vec2 f) {
   vec2 u = f * f * (3.0 - 2.0 * f);
   return mix(
-    mix(hash21(i + vec2(0.0, 0.0)), hash21(i + vec2(1.0, 0.0)), u.x),
-    mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
+    mix(hash21(lower), hash21(vec2(upper.x, lower.y)), u.x),
+    mix(hash21(vec2(lower.x, upper.y)), hash21(upper), u.x),
     u.y
   );
+}
+
+float vnoise(vec2 p) {
+  return interpolateNoise(floor(p), floor(p) + 1.0, fract(p));
+}
+
+vec2 wrapCell(vec2 cell) {
+  return mod(cell + 5000.0, 10000.0) - 5000.0;
+}
+
+float movingNoise(vec2 position, vec4 grid) {
+  vec2 local = position + grid.zw;
+  vec2 cell = floor(local) + grid.xy;
+  return interpolateNoise(wrapCell(cell), wrapCell(cell + 1.0), fract(local));
+}
+
+float harmonicPhase(vec4 cycles, float units) {
+  vec3 digits = vec3(mod(units, 64.0), mod(floor(units / 64.0), 64.0), floor(units / 4096.0));
+  return fract(cycles.x + dot(cycles.yzw, digits));
 }
 
 float fbm2Soft(vec2 p) {
@@ -677,27 +735,28 @@ float voronoiCausticDiff(vec2 p, float phase) {
 
 // Continuous Deep Submerged Kernel Bitstream Bus Layer (3-channel POT atlas: R=0/1 & hex, G=rails, B=flat lane phase)
 vec2 evalKernelBusLayer(
-  vec2 pw, vec2 binWarp, float tSec,
-  float depthPar, vec2 dirU, float uvScale, vec2 flowVel,
-  float pulseFreq, float laneJitter, float cometSpeed, float tailPow,
+  vec2 pw, vec2 binWarp, vec2 translation, vec4 cycles,
+  float depthPar, vec2 dirU, float uvScale,
+  float pulseFreq, float laneJitter, float tailPow,
   float steadyFloor, float railGain
 ) {
   // Canvas2D y=0 (top of glyph) uploads to WebGL v=0 (UNPACK_FLIP_Y_WEBGL=false).
   // In +y-up world space, +v (top->bottom of glyph) is 90 deg CW from +u (left->right): vec2(dirU.y, -dirU.x)!
   vec2 dirV = vec2(dirU.y, -dirU.x);
   vec2 deepPos = pw * (1.0 + depthPar) + binWarp;
-  vec2 buv = vec2(dot(deepPos, dirU), dot(deepPos, dirV)) * uvScale + flowVel * tSec;
-  vec3 s = texture2D(u_binaryTex, buv).rgb;
+  vec2 buv = vec2(dot(deepPos, dirU), dot(deepPos, dirV)) * uvScale;
+  vec3 s = texture2D(u_binaryTex, buv + translation).rgb;
   float glyph = s.r;
   float rail = s.g;
   if (glyph < 0.015 && rail < 0.015) return vec2(0.0);
 
-  float lanePhase = s.b;
-  float laneSpeed = cometSpeed * (0.86 + 0.28 * fract(lanePhase * 7.31));
-  float xHead = fract(buv.x * pulseFreq + lanePhase * (1.0 + laneJitter * 4.0) - tSec * laneSpeed * 0.26);
+  float laneByte = floor(s.b * 255.0 + 0.5);
+  float lanePhase = laneByte / 255.0;
+  float pulse = harmonicPhase(cycles, mod(laneByte * 731.0, 25500.0));
+  float xHead = fract(buv.x * pulseFreq + lanePhase * (1.0 + laneJitter * 4.0) + pulse);
   float tail = pow(max(1e-4, xHead), tailPow);
-  float head = smoothstep(0.84, 0.985, xHead) * smoothstep(1.0, 0.988, xHead);
-  float pkt = clamp(tail * 0.56 + head * 0.92, 0.0, 1.0);
+  float head = smoothstep(0.84, 0.985, xHead);
+  float pkt = clamp(tail * 0.56 + head * 0.92, 0.0, 1.0) * (1.0 - smoothstep(0.96, 1.0, xHead));
 
   float glyphLum = glyph * mix(steadyFloor, 1.0, pkt);
   float railLum = rail * mix(0.34 * railGain, 0.82 * railGain, pkt);
@@ -705,22 +764,23 @@ vec2 evalKernelBusLayer(
 }
 
 // Restrained Caustic-Coupled Water Stardust / Bokeh Motes (sparse & breathing, never noisy snow!)
-vec3 evalWaterStardust(vec2 pw, float tSec, float causticEnergy, float vigMask, vec3 tintBase) {
+vec3 evalWaterStardust(vec2 pw, float causticEnergy, float vigMask, vec3 tintBase) {
   if (vigMask <= 0.005) return vec3(0.0);
-  vec2 driftP = pw * 2.55 + vec2(-tSec * 0.036, -tSec * 0.022);
-  vec2 cell = floor(driftP);
+  vec2 driftP = pw * 2.55 + u_motion[5].zw;
+  vec2 cell = wrapCell(floor(driftP) + u_motion[5].xy);
   vec2 f = fract(driftP);
   vec2 h = hash22(cell + vec2(17.3, 31.7));
   float occ = hash21(cell + vec2(73.1, 47.9));
   if (occ < 0.78) return vec3(0.0);
 
-  vec2 jitter = 0.18 + 0.64 * h + 0.055 * vec2(sin(tSec * 0.48 + h.x * TAU_VAL), cos(tSec * 0.42 + h.y * TAU_VAL));
+  vec2 jitter = 0.18 + 0.64 * h + 0.055 * vec2(sin(u_motion[7].x + h.x * TAU_VAL), cos(u_motion[7].y + h.y * TAU_VAL));
   vec2 diff = f - jitter;
   float r = length(diff);
   float starRad = mix(0.015, 0.028, fract(occ * 11.7));
   if (r > starRad * 4.5) return vec3(0.0);
 
-  float breath = 0.30 + 0.70 * pow(max(1e-4, 0.5 + 0.5 * sin(tSec * (0.95 + h.x * 0.85) + h.y * TAU_VAL)), 2.0);
+  float breathPhase = harmonicPhase(u_motion[6], floor(h.x * 262144.0 + 0.5));
+  float breath = 0.30 + 0.70 * pow(max(1e-4, 0.5 + 0.5 * sin((breathPhase + h.y) * TAU_VAL)), 2.0);
   // Gently brightens when drifting over caustic veins & intersections, whispers softly in open troughs!
   float causticBoost = mix(0.36, 1.25, clamp(causticEnergy, 0.0, 1.0));
   float core = exp(-r * r / max(1e-5, starRad * starRad * 0.48));
@@ -901,7 +961,9 @@ void main() {
   // 5B. Layer 2: Continuous Upright Deep Submerged Kernel Bitstream Rivers
   //     Gentle 0.68..1.00 ocean-current floor, settled deeply beneath caustics!
   // -------------------------------------------------------------------------
-  float binCorridorN = fbm2Soft(pw * 0.40 + vec2(-0.070 * u_time, 0.028 * u_time));
+  vec2 corridorPos = pw * 0.40;
+  vec2 octavePos = mat2(0.80, -0.60, 0.60, 0.80) * corridorPos * 2.03 + vec2(7.1, 3.3);
+  float binCorridorN = 0.667 * movingNoise(corridorPos, u_motion[3]) + 0.333 * movingNoise(octavePos, u_motion[4]);
   float binCorridor = mix(0.68, 1.00, smoothstep(0.22, 0.78, binCorridorN));
   float binOuterVig = mix(0.32, 1.00, smoothstep(1.62, 0.46, vigLen));
   float binSpatial = binCorridor * binOuterVig * binaryMicroDuck * u_ambient;
@@ -911,9 +973,9 @@ void main() {
 
   // Layer B: Abyssal Deep Core Bitstream Matrix (+13 deg)
   vec2 busB = evalKernelBusLayer(
-    pw, binWarpB, u_time,
-    0.22, vec2(0.974370, 0.224951), 0.82, vec2(-0.030, -0.001),
-    1.20, 0.18, 1.95, 0.30,
+    pw, binWarpB, u_motion[0].zw, u_motion[2],
+    0.22, vec2(0.974370, 0.224951), 0.82,
+    1.20, 0.18, 0.30,
     0.46, 0.44
   );
   vec3 colBinB = mix(u_colBinBaseB, u_colBinCometB, busB.y);
@@ -921,9 +983,9 @@ void main() {
 
   // Layer A: Continuous Mid-Deep Parallel Kernel Bitstream Buses (+22 deg, strictly upright & left-to-right!)
   vec2 busA = evalKernelBusLayer(
-    pw, binWarpA, u_time,
-    0.08, vec2(0.927184, 0.374607), 0.48, vec2(-0.056, -0.002),
-    1.45, 0.34, 2.35, 0.54,
+    pw, binWarpA, u_motion[0].xy, u_motion[1],
+    0.08, vec2(0.927184, 0.374607), 0.48,
+    1.45, 0.34, 0.54,
     0.54, 0.72
   );
   vec3 colBinA = mix(u_colBinBaseA, u_colBinCometA, busA.y);
@@ -1008,7 +1070,7 @@ void main() {
   // -------------------------------------------------------------------------
   float causticEnergy = ridgeHalo * 0.60 + ridgeCore * 0.60 + junctionStar * 0.80;
   float dustMask = radVignette * u_gains.w * u_ecoParams.z * u_ambient;
-  vec3 starCol = evalWaterStardust(pw, u_time, causticEnergy, dustMask, u_colStardust);
+  vec3 starCol = evalWaterStardust(pw, causticEnergy, dustMask, u_colStardust);
   if (u_isLight < 0.5) {
     col += starCol;
   } else {
@@ -1189,6 +1251,7 @@ void main() {
   const LOTUS_WORKER_SRC = [
     "'use strict';",
     `const WAVE_LOOP_MS=${WAVE_LOOP_MS};`,
+    `const uploadMotion=(${createMotionUpload.toString()})();`,
     "var MAX_RIPPLES=8,PERSP_Y=1.15,M=Math,cl=(v,a,b)=>M.max(a,M.min(b,v));",
     "var cv=null,gl=null,prog=null,qBuf=null,tTex=null,bTex=null,u=null,aPos=-1;",
     "var pals=null,cssW=1280,cssH=800,dpr=1,rafId=0,disposed=false,ctxLost=false,paused=false,released=false,stillMode=false,drawnOnce=false;",
@@ -1208,14 +1271,14 @@ void main() {
     "var applySize=()=>{if(!cv||released)return;var bw=M.max(1,M.round(cssW*dpr)),bh=M.max(1,M.round(cssH*dpr));if(cv.width!==bw||cv.height!==bh){cv.width=bw;cv.height=bh;}};",
     "var cleanGl=(lose)=>{if(!gl)return;try{tTex&&gl.deleteTexture(tTex);bTex&&gl.deleteTexture(bTex);qBuf&&gl.deleteBuffer(qBuf);prog&&gl.deleteProgram(prog);if(lose&&!gl.isContextLost?.())gl.getExtension('WEBGL_lose_context')?.loseContext?.()}catch{}tTex=bTex=qBuf=prog=u=null;aPos=-1;staticBound=false;lastPalKey='';};",
     "var compile=(t,s)=>{var sh=gl.createShader(t);gl.shaderSource(sh,s);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS)){var l=gl.getShaderInfoLog(sh)||'sh';gl.deleteShader(sh);throw new Error(l)}return sh;};",
-    "var renderOne=(stFlag)=>{if(disposed||ctxLost||!gl||!prog||!u||!cv||released)return false;if(cv.width<=0||cv.height<=0)applySize();var bw=M.max(1,cv.width),bh=M.max(1,cv.height);var pal=(pals&&pals[state.theme])||(pals&&pals['obsidian-dark']);if(!pal)return false;var t0=nowMs();var aspect=M.max(1,cssW)/M.max(1,cssH);var act=stepEco(animMs,aspect,Boolean(stFlag));gl.viewport(0,0,bw,bh);if(!staticBound){gl.useProgram(prog);gl.bindBuffer(gl.ARRAY_BUFFER,qBuf);if(aPos>=0){gl.enableVertexAttribArray(aPos);gl.vertexAttribPointer(aPos,2,gl.FLOAT,false,0,0)}gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tTex);gl.uniform1i(u.textTex,0);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,bTex);gl.uniform1i(u.binaryTex,1);staticBound=true;}var amb=cl(Number(state.ambientIntensity??1),0,1),spot=state.homeGlow!==false?1.0:0.42,cs=state.causticScale!==undefined?cl(Number(state.causticScale),0,1):1.0;gl.uniform2f(u.resolution,bw,bh);gl.uniform1f(u.time,animMs*0.001);gl.uniform1f(u.ambient,amb);gl.uniform1f(u.spotStrength,spot);var pk=state.theme+'|'+cs;if(lastPalKey!==pk){lastPalKey=pk;gl.uniform1f(u.isLight,pal.isLight);gl.uniform3f(u.colCorner,pal.corner[0],pal.corner[1],pal.corner[2]);gl.uniform3f(u.colMid,pal.mid[0],pal.mid[1],pal.mid[2]);gl.uniform3f(u.colSpot,pal.spot[0],pal.spot[1],pal.spot[2]);gl.uniform3f(u.colCausticA,pal.causticA[0],pal.causticA[1],pal.causticA[2]);gl.uniform3f(u.colCausticB,pal.causticB[0],pal.causticB[1],pal.causticB[2]);gl.uniform3f(u.colRipple,pal.ripple[0],pal.ripple[1],pal.ripple[2]);gl.uniform3f(u.colSpark,pal.spark[0],pal.spark[1],pal.spark[2]);gl.uniform3f(u.colTextA,pal.textA[0],pal.textA[1],pal.textA[2]);gl.uniform3f(u.colTextB,pal.textB[0],pal.textB[1],pal.textB[2]);gl.uniform3f(u.colStardust,pal.stardust[0],pal.stardust[1],pal.stardust[2]);gl.uniform3f(u.colBinBaseB,pal.binBaseB[0],pal.binBaseB[1],pal.binBaseB[2]);gl.uniform3f(u.colBinCometB,pal.binCometB[0],pal.binCometB[1],pal.binCometB[2]);gl.uniform3f(u.colBinBaseA,pal.binBaseA[0],pal.binBaseA[1],pal.binBaseA[2]);gl.uniform3f(u.colBinCometA,pal.binCometA[0],pal.binCometA[1],pal.binCometA[2]);gl.uniform4f(u.binParams,pal.binGainA,pal.binGainB,pal.binCometGlow,0);gl.uniform4f(u.gains,pal.causticGain*cs,pal.textGain,pal.rippleGain,pal.stardustGain);}var packed=0;for(var i=0;i<MAX_RIPPLES;i++){var r=ripples[i];if(r.strength>0.001&&r.age>=0&&r.age<=7.4){var o=packed*4;ripBuf[o]=r.x;ripBuf[o+1]=r.y;ripBuf[o+2]=r.age;ripBuf[o+3]=r.strength;packed++}}var sm=state.perfMode==='eco'?0.55:(state.perfMode==='quality'||state.perfMode==='high')?1.0:0.88;",
+    "var renderOne=(stFlag)=>{if(disposed||ctxLost||!gl||!prog||!u||!cv||released)return false;if(cv.width<=0||cv.height<=0)applySize();var bw=M.max(1,cv.width),bh=M.max(1,cv.height);var pal=(pals&&pals[state.theme])||(pals&&pals['obsidian-dark']);if(!pal)return false;var t0=nowMs();var aspect=M.max(1,cssW)/M.max(1,cssH);var act=stepEco(animMs,aspect,Boolean(stFlag));gl.viewport(0,0,bw,bh);if(!staticBound){gl.useProgram(prog);gl.bindBuffer(gl.ARRAY_BUFFER,qBuf);if(aPos>=0){gl.enableVertexAttribArray(aPos);gl.vertexAttribPointer(aPos,2,gl.FLOAT,false,0,0)}gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tTex);gl.uniform1i(u.textTex,0);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,bTex);gl.uniform1i(u.binaryTex,1);staticBound=true;}var amb=cl(Number(state.ambientIntensity??1),0,1),spot=state.homeGlow!==false?1.0:0.42,cs=state.causticScale!==undefined?cl(Number(state.causticScale),0,1):1.0;gl.uniform2f(u.resolution,bw,bh);uploadMotion(gl,u.motion,animMs);gl.uniform1f(u.ambient,amb);gl.uniform1f(u.spotStrength,spot);var pk=state.theme+'|'+cs;if(lastPalKey!==pk){lastPalKey=pk;gl.uniform1f(u.isLight,pal.isLight);gl.uniform3f(u.colCorner,pal.corner[0],pal.corner[1],pal.corner[2]);gl.uniform3f(u.colMid,pal.mid[0],pal.mid[1],pal.mid[2]);gl.uniform3f(u.colSpot,pal.spot[0],pal.spot[1],pal.spot[2]);gl.uniform3f(u.colCausticA,pal.causticA[0],pal.causticA[1],pal.causticA[2]);gl.uniform3f(u.colCausticB,pal.causticB[0],pal.causticB[1],pal.causticB[2]);gl.uniform3f(u.colRipple,pal.ripple[0],pal.ripple[1],pal.ripple[2]);gl.uniform3f(u.colSpark,pal.spark[0],pal.spark[1],pal.spark[2]);gl.uniform3f(u.colTextA,pal.textA[0],pal.textA[1],pal.textA[2]);gl.uniform3f(u.colTextB,pal.textB[0],pal.textB[1],pal.textB[2]);gl.uniform3f(u.colStardust,pal.stardust[0],pal.stardust[1],pal.stardust[2]);gl.uniform3f(u.colBinBaseB,pal.binBaseB[0],pal.binBaseB[1],pal.binBaseB[2]);gl.uniform3f(u.colBinCometB,pal.binCometB[0],pal.binCometB[1],pal.binCometB[2]);gl.uniform3f(u.colBinBaseA,pal.binBaseA[0],pal.binBaseA[1],pal.binBaseA[2]);gl.uniform3f(u.colBinCometA,pal.binCometA[0],pal.binCometA[1],pal.binCometA[2]);gl.uniform4f(u.binParams,pal.binGainA,pal.binGainB,pal.binCometGlow,0);gl.uniform4f(u.gains,pal.causticGain*cs,pal.textGain,pal.rippleGain,pal.stardustGain);}var packed=0;for(var i=0;i<MAX_RIPPLES;i++){var r=ripples[i];if(r.strength>0.001&&r.age>=0&&r.age<=7.4){var o=packed*4;ripBuf[o]=r.x;ripBuf[o+1]=r.y;ripBuf[o+2]=r.age;ripBuf[o+3]=r.strength;packed++}}var sm=state.perfMode==='eco'?0.55:(state.perfMode==='quality'||state.perfMode==='high')?1.0:0.88;",
     "gl.uniform4f(u.ecoParams,animMs%WAVE_LOOP_MS,0,sm,packed);",
     "if(packed>0)gl.uniform4fv(u.ripples,ripBuf);gl.drawArrays(gl.TRIANGLES,0,6);var dt=nowMs()-t0;drawCalls++;drawnOnce=true;lastFrameMs=+dt.toFixed(3);avgFrameMs=drawCalls===1?lastFrameMs:+(avgFrameMs*0.92+lastFrameMs*0.08).toFixed(3);pm({type:'frame',drawCalls,lastFrameMs,avgFrameMs,activeRipples:act,hasInteractive:hasInter(),backingWidth:bw,backingHeight:bh,theme:state.theme,ambientRipples:ambRipples,totalRipplesSpawned:totRipples,clickRipples:clickR,brushRipples:brushR,mascotRipples:mascotR});return true;};",
     "var targetGap=()=>{var act=hasInter();if(state.perfMode==='eco')return act?56:78;if(state.perfMode==='quality'||state.perfMode==='high')return act?20:33;return act?33:42;};",
     "var tick=(ts)=>{rafId=0;if(disposed||ctxLost||paused||released||stillMode)return;var n=typeof ts==='number'&&isFinite(ts)?ts:nowMs();var g=targetGap();var tol=M.max(0,M.min(g*0.88,g-(g>=42?8:4)));if(drawnOnce&&lastDrawTs>0&&n-lastDrawTs<tol){if(typeof requestAnimationFrame==='function')rafId=requestAnimationFrame(tick);return}var dt=prevTs>0?cl(n-prevTs,0,50):16;prevTs=n;lastDrawTs=n;animMs+=dt;renderOne(false);if(!disposed&&!ctxLost&&!paused&&!released&&!stillMode&&typeof requestAnimationFrame==='function')rafId=requestAnimationFrame(tick);};",
     "var kick=()=>{if(disposed||ctxLost||paused||released||stillMode||rafId)return;prevTs=nowMs();if(typeof requestAnimationFrame==='function')rafId=requestAnimationFrame(tick);};",
     "self.onmessage=(ev)=>{var m=ev&&ev.data;if(!m||disposed)return;var tp=m.type;",
-    "if(tp==='init'){try{cv=m.canvas;pals=m.palettes;cssW=M.max(1,m.cssW||1280);cssH=M.max(1,m.cssH||800);dpr=cl(m.dpr||1,0.5,1.5);if(m.state)Object.assign(state,m.state);paused=Boolean(m.paused);stillMode=Boolean(m.still);released=Boolean(m.released);cv.addEventListener&&cv.addEventListener('webglcontextlost',e=>{e&&e.preventDefault&&e.preventDefault();ctxLost=true;stopRaf();cleanGl(false);pm({type:'contextlost'})});var opts={alpha:false,antialias:false,depth:false,stencil:false,premultipliedAlpha:false,preserveDrawingBuffer:false,powerPreference:'default'};gl=cv.getContext('webgl2',opts)||cv.getContext('webgl',opts)||null;if(!gl||gl.isContextLost?.())throw new Error('worker-webgl-null');var vs=compile(gl.VERTEX_SHADER,m.vs),fs=compile(gl.FRAGMENT_SHADER,m.fs);prog=gl.createProgram();gl.attachShader(prog,vs);gl.attachShader(prog,fs);gl.linkProgram(prog);gl.deleteShader(vs);gl.deleteShader(fs);if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(prog)||'link');qBuf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,qBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,-1,1,1,-1,1,1]),gl.STATIC_DRAW);aPos=gl.getAttribLocation(prog,'a_pos');tTex=gl.createTexture();gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tTex);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);if(m.textBitmap){gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,m.textBitmap);try{m.textBitmap.close&&m.textBitmap.close()}catch{}if(gl.generateMipmap){gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)}else gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR)}else{gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,255]))}bTex=gl.createTexture();gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,bTex);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);if(m.binaryBitmap){gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,m.binaryBitmap);try{m.binaryBitmap.close&&m.binaryBitmap.close()}catch{}}else{gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,128,255]))}var loc=n=>gl.getUniformLocation(prog,n);u={resolution:loc('u_resolution'),time:loc('u_time'),ambient:loc('u_ambient'),spotStrength:loc('u_spotStrength'),isLight:loc('u_isLight'),colCorner:loc('u_colCorner'),colMid:loc('u_colMid'),colSpot:loc('u_colSpot'),colCausticA:loc('u_colCausticA'),colCausticB:loc('u_colCausticB'),colRipple:loc('u_colRipple'),colSpark:loc('u_colSpark'),colTextA:loc('u_colTextA'),colTextB:loc('u_colTextB'),colStardust:loc('u_colStardust'),colBinBaseB:loc('u_colBinBaseB'),colBinCometB:loc('u_colBinCometB'),colBinBaseA:loc('u_colBinBaseA'),colBinCometA:loc('u_colBinCometA'),binParams:loc('u_binParams'),gains:loc('u_gains'),ecoParams:loc('u_ecoParams'),textTex:loc('u_textTex'),binaryTex:loc('u_binaryTex'),ripples:loc('u_ripples[0]')||loc('u_ripples')};if(released){cv.width=0;cv.height=0;}else{applySize();renderOne(stillMode||paused);}pm({type:'ready',glMode:(typeof WebGL2RenderingContext!=='undefined'&&gl instanceof WebGL2RenderingContext)?'webgl2':'webgl'});if(!paused&&!stillMode&&!released)kick()}catch(er){try{m.textBitmap&&m.textBitmap.close&&m.textBitmap.close();m.binaryBitmap&&m.binaryBitmap.close&&m.binaryBitmap.close()}catch{}stopRaf();cleanGl(false);pm({type:'error',reason:String(er&&er.message||er||'init-err')})}return}",
+    "if(tp==='init'){try{cv=m.canvas;pals=m.palettes;cssW=M.max(1,m.cssW||1280);cssH=M.max(1,m.cssH||800);dpr=cl(m.dpr||1,0.5,1.5);if(m.state)Object.assign(state,m.state);paused=Boolean(m.paused);stillMode=Boolean(m.still);released=Boolean(m.released);cv.addEventListener&&cv.addEventListener('webglcontextlost',e=>{e&&e.preventDefault&&e.preventDefault();ctxLost=true;stopRaf();cleanGl(false);pm({type:'contextlost'})});var opts={alpha:false,antialias:false,depth:false,stencil:false,premultipliedAlpha:false,preserveDrawingBuffer:false,powerPreference:'default'};gl=cv.getContext('webgl2',opts)||cv.getContext('webgl',opts)||null;if(!gl||gl.isContextLost?.())throw new Error('worker-webgl-null');var vs=compile(gl.VERTEX_SHADER,m.vs),fs=compile(gl.FRAGMENT_SHADER,m.fs);prog=gl.createProgram();gl.attachShader(prog,vs);gl.attachShader(prog,fs);gl.linkProgram(prog);gl.deleteShader(vs);gl.deleteShader(fs);if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(prog)||'link');qBuf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,qBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,-1,1,1,-1,1,1]),gl.STATIC_DRAW);aPos=gl.getAttribLocation(prog,'a_pos');tTex=gl.createTexture();gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tTex);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);if(m.textBitmap){gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,m.textBitmap);try{m.textBitmap.close&&m.textBitmap.close()}catch{}if(gl.generateMipmap){gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)}else gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR)}else{gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,255]))}bTex=gl.createTexture();gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,bTex);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);if(m.binaryBitmap){gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,m.binaryBitmap);try{m.binaryBitmap.close&&m.binaryBitmap.close()}catch{}}else{gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,128,255]))}var loc=n=>gl.getUniformLocation(prog,n);u={resolution:loc('u_resolution'),motion:loc('u_motion[0]'),ambient:loc('u_ambient'),spotStrength:loc('u_spotStrength'),isLight:loc('u_isLight'),colCorner:loc('u_colCorner'),colMid:loc('u_colMid'),colSpot:loc('u_colSpot'),colCausticA:loc('u_colCausticA'),colCausticB:loc('u_colCausticB'),colRipple:loc('u_colRipple'),colSpark:loc('u_colSpark'),colTextA:loc('u_colTextA'),colTextB:loc('u_colTextB'),colStardust:loc('u_colStardust'),colBinBaseB:loc('u_colBinBaseB'),colBinCometB:loc('u_colBinCometB'),colBinBaseA:loc('u_colBinBaseA'),colBinCometA:loc('u_colBinCometA'),binParams:loc('u_binParams'),gains:loc('u_gains'),ecoParams:loc('u_ecoParams'),textTex:loc('u_textTex'),binaryTex:loc('u_binaryTex'),ripples:loc('u_ripples[0]')||loc('u_ripples')};if(released){cv.width=0;cv.height=0;}else{applySize();renderOne(stillMode||paused);}pm({type:'ready',glMode:(typeof WebGL2RenderingContext!=='undefined'&&gl instanceof WebGL2RenderingContext)?'webgl2':'webgl'});if(!paused&&!stillMode&&!released)kick()}catch(er){try{m.textBitmap&&m.textBitmap.close&&m.textBitmap.close();m.binaryBitmap&&m.binaryBitmap.close&&m.binaryBitmap.close()}catch{}stopRaf();cleanGl(false);pm({type:'error',reason:String(er&&er.message||er||'init-err')})}return}",
     "if(tp==='resize'){cssW=M.max(1,m.cssW||cssW);cssH=M.max(1,m.cssH||cssH);if(m.dpr!==undefined)dpr=cl(m.dpr||1,0.5,1.5);if(!released){applySize();renderOne(stillMode||paused);}return}",
     "if(tp==='draw'){if(m.state)Object.assign(state,m.state);if(m.still){stillMode=true;paused=true;stopRaf();if(released){released=false;applySize();}renderOne(true);return}stillMode=false;if(released){released=false;applySize();}lastDrawTs=nowMs();prevTs=lastDrawTs;renderOne(false);if(!paused)kick();return}",
     "if(tp==='pause'){paused=true;stopRaf();return}",
@@ -1654,6 +1717,7 @@ void main() {
     };
 
     const uRipplesBuf = new Float32Array(MAX_RIPPLES * 4);
+    const uploadMotion = createMotionUpload();
     let lastUploadedPaletteKey = '';
     let glStaticStateBound = false;
 
@@ -1772,7 +1836,7 @@ void main() {
       const loc = (n) => gl.getUniformLocation(prog, n);
       uLoc = {
         resolution: loc('u_resolution'),
-        time: loc('u_time'),
+        motion: loc('u_motion[0]'),
         ambient: loc('u_ambient'),
         spotStrength: loc('u_spotStrength'),
         isLight: loc('u_isLight'),
@@ -2117,12 +2181,15 @@ void main() {
 
         // 5) Sparse Caustic-Coupled Water Stardust ONLY (zero floating petals)
         if (isFn(ctx2d.beginPath) && isFn(ctx2d.arc)) {
+          const driftPhase = (tSec * 0.15 % 1) * TAU;
+          const breathPhase = (tSec * 1.15) % TAU;
           for (let s = 0; s < STARDUST_COUNT; s += 1) {
             const ang = (s / STARDUST_COUNT) * TAU + 0.31;
             const ringR = 0.22 + 0.26 * (0.5 + 0.5 * sin(s * 3.7));
             const sx = w * (0.5 + cos(ang) * ringR);
-            const sy = h * (0.5 + sin(ang) * ringR - ((tSec * 0.012 + s * 0.07) % 0.08));
-            const tw = 0.30 + 0.70 * (0.5 + 0.5 * sin(tSec * 1.15 + s * 2.3));
+            const drift = 0.04 * (1 - cos(driftPhase - (s % 8) * TAU / 8));
+            const sy = h * (0.5 + sin(ang) * ringR - drift);
+            const tw = 0.30 + 0.70 * (0.5 + 0.5 * sin(breathPhase + s * 2.3));
             ctx2d.fillStyle = rgbCss(pal.stardust, tw * pal.stardustGain * counts.stardustMul * amb * 0.68);
             ctx2d.beginPath();
             ctx2d.arc(sx, sy, max(1.0, (1.1 + (s % 3) * 0.45) * dpr), 0, TAU);
@@ -2172,7 +2239,7 @@ void main() {
         const spotStrength = state.homeGlow !== false ? 1.0 : 0.42;
 
         gl.uniform2f(uLoc.resolution, bw, bh);
-        gl.uniform1f(uLoc.time, animMs * 0.001);
+        uploadMotion(gl, uLoc.motion, animMs);
         gl.uniform1f(uLoc.ambient, amb);
         gl.uniform1f(uLoc.spotStrength, spotStrength);
 

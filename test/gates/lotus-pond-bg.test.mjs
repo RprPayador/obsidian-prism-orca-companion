@@ -2085,11 +2085,9 @@ test('Gate 21.5 (Stage 3B): Real headless Edge/Blink P1-1 static snapshot under 
       `RVE restore composited pixels must genuinely switch from crystal-light to obsidian-dark, got ${JSON.stringify(pxAfterRestoreDark)}`
     );
 
-    await t.test('Refracted glyphs stay continuous across wave cycles and long uptimes in both renderers', async () => {
-      const probeSource = lotusPondSrc
-        .replace('gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);',
-          'gl_FragColor = vec4(glyphCrisp, step(8.0, u_time), 0.0, 1.0);')
-        .replace('const api = {', 'const api = { LOTUS_WORKER_SRC, VERT_SHADER_SRC, FRAG_SHADER_SRC,');
+    const finalColor = 'gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);';
+    const probeSource = lotusPondSrc.replace('const api = {', 'const api = { LOTUS_WORKER_SRC, VERT_SHADER_SRC, FRAG_SHADER_SRC,');
+    const runPondProbe = async (source, width, height, check) => {
       const workerProbe = `
         self.addEventListener('message', ({data}) => {
           if (data.type !== 'sample') return;
@@ -2100,18 +2098,28 @@ test('Gate 21.5 (Stage 3B): Real headless Edge/Blink P1-1 static snapshot under 
           self.postMessage({type:'pixels', pixels}, [pixels.buffer]);
         });
       `;
-      const results = await cdp.evaluate(`${probeSource}
+      return cdp.evaluate(`${source}
         ;(async () => {
           const pond = window.__orcaPrismLotusPondBg;
-          const width = 320, height = 200;
-          const canvas = document.createElement('canvas');
-          const renderer = pond.createLotusPondRenderer(canvas, {width, height, dpr:1, allowWorker:false});
-          const gl = canvas.getContext(renderer.mode);
-          const sampleMain = ms => {
-            renderer.draw(ms, {}, true);
-            const pixels = new Uint8Array(width * height * 4);
-            gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-            return pixels;
+          const width = ${width}, height = ${height};
+          const state = {theme:'warm-dark', perfMode:'balanced', ambientIntensity:1, homeGlow:true};
+          const check = ${check};
+          const checkMain = async mode => {
+            const canvas = document.createElement('canvas');
+            if (mode === 'webgl') canvas.getContext(mode, {alpha:false, antialias:false});
+            const renderer = pond.createLotusPondRenderer(canvas, {width, height, dpr:1, allowWorker:false});
+            try {
+              if (renderer.mode !== mode) throw Error('Expected ' + mode + ', got ' + renderer.mode);
+              const gl = canvas.getContext(mode);
+              return await check(ms => {
+                renderer.draw(ms, state, true);
+                const pixels = new Uint8Array(width * height * 4);
+                gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+                return pixels;
+              });
+            } finally {
+              renderer.dispose();
+            }
           };
           const url = URL.createObjectURL(new Blob([pond.LOTUS_WORKER_SRC, ${JSON.stringify(workerProbe)}], {type:'application/javascript'}));
           const worker = new Worker(url);
@@ -2119,49 +2127,163 @@ test('Gate 21.5 (Stage 3B): Real headless Edge/Blink P1-1 static snapshot under 
             worker.onerror = event => reject(Error(event.message));
             worker.onmessage = ({data}) => {
               if (data.type === 'error') reject(Error(data.reason));
-              if (data.type === expected) resolve(data.pixels);
+              if (data.type === expected) resolve(data.pixels ?? data.glMode);
             };
             worker.postMessage(message, transfer);
           });
-          const compare = (left, right) => {
-            let sum = 0;
-            for (let index = 0; index < left.length; index += 4) sum += Math.abs(left[index] - right[index]);
-            return sum / (width * height);
-          };
-          const check = async sample => {
-            let maxError = 0, minMotion = Infinity;
-            const offsets = [0, 25, 2000, 7975, 7999.999];
-            const reference = [];
-            for (const offset of offsets) reference.push(await sample(offset));
-            for (const base of [8000, 3600000, 36000000, 86400000, 604800000, 2592000000]) {
-              for (const [index, offset] of offsets.entries()) {
-                const actual = await sample(base + offset);
-                if (actual[1] !== 255) throw Error('Nonperiodic time was reset');
-                maxError = Math.max(maxError, compare(actual, reference[index]));
-              }
-              const center = await sample(base);
-              minMotion = Math.min(minMotion, compare(center, await sample(base - 25)), compare(center, await sample(base + 25)));
-            }
-            return {maxError, minMotion, seam:compare(reference[4], reference[0])};
-          };
           try {
             const offscreen = document.createElement('canvas').transferControlToOffscreen();
             const textBitmap = await createImageBitmap(pond.createMonospaceTextAtlas(document));
-            await request({type:'init', canvas:offscreen, textBitmap, paused:true, still:true,
+            const binaryBitmap = await createImageBitmap(pond.createBinaryBusAtlas(document));
+            const mode = await request({type:'init', canvas:offscreen, textBitmap, binaryBitmap, state, paused:true, still:true,
               cssW:width, cssH:height, dpr:1, palettes:pond.PALETTES, vs:pond.VERT_SHADER_SRC, fs:pond.FRAG_SHADER_SRC},
-              'ready', [offscreen, textBitmap]);
-            return {main:await check(sampleMain), worker:await check(ms => request({type:'sample', ms}, 'pixels'))};
+              'ready', [offscreen, textBitmap, binaryBitmap]);
+            if (mode !== 'webgl2') throw Error('Expected WebGL2 Worker, got ' + mode);
+            return {worker:await check(ms => request({type:'sample', ms}, 'pixels')),
+              webgl2:await checkMain('webgl2'), webgl:await checkMain('webgl')};
           } finally {
             worker.terminate();
             URL.revokeObjectURL(url);
-            renderer.dispose();
           }
-        })()`, true, 20000);
+        })()`, true, 30000);
+    };
+
+    await t.test('Refracted glyphs stay continuous across wave cycles and long uptimes in both renderers', async () => {
+      const source = probeSource.replace(finalColor, 'gl_FragColor = vec4(glyphCrisp, u_motion[7].x / TAU_VAL, 0.0, 1.0);');
+      const results = await runPondProbe(source, 320, 200, async sample => {
+        const compare = (left, right) => {
+          let sum = 0;
+          for (let index = 0; index < left.length; index += 4) sum += Math.abs(left[index] - right[index]);
+          return sum / (left.length / 4);
+        };
+        let maxError = 0, minMotion = Infinity;
+        const offsets = [0, 25, 2000, 7975, 7999.999];
+        const reference = [];
+        for (const offset of offsets) reference.push(await sample(offset));
+        for (const base of [8000, 3600000, 36000000, 86400000, 604800000, 2592000000]) {
+          for (const [index, offset] of offsets.entries()) {
+            const actual = await sample(base + offset);
+            const expectedPhase = ((base + offset) * 0.00048 / (2 * Math.PI)) % 1;
+            if (Math.abs(actual[1] - expectedPhase * 255) > 1) throw Error('Nonperiodic time was reset');
+            maxError = Math.max(maxError, compare(actual, reference[index]));
+          }
+          const center = await sample(base);
+          minMotion = Math.min(minMotion, compare(center, await sample(base - 25)), compare(center, await sample(base + 25)));
+        }
+        return {maxError, minMotion, seam:compare(reference[4], reference[0])};
+      });
       for (const [mode, metrics] of Object.entries(results)) {
         assert.ok(metrics.maxError < 0.001, `${mode} long-uptime glyph drift ${metrics.maxError}`);
         assert.ok(metrics.minMotion > 0.01, `${mode} frozen glyphs near cycle boundary`);
         assert.ok(metrics.seam < 0.01, `${mode} glyph jump at wrap ${metrics.seam}`);
       }
+    });
+
+    for (const isolated of [false, true]) {
+      const layers = isolated ? ['stream A', 'stream B', 'stardust'] : ['composite'];
+      await t.test(`Lotus ${layers.join(', ')} advance every 25 ms through day 30`, async () => {
+        const source = isolated ? probeSource
+          .replace('float ph = u_ecoParams.x', 'float ph = 0.0')
+          .replace(finalColor, 'gl_FragColor = vec4(busA.x, busB.x, starCol.r, 1.0);') : probeSource;
+        const results = await runPondProbe(source, 640, 400, async sample => {
+          const difference = (left, right) => {
+            const sums = [0, 0, 0, 0], peaks = [0, 0, 0, 0];
+            for (let index = 0; index < left.length; index += 4) {
+              let largest = 0;
+              for (let channel = 0; channel < 3; channel++) {
+                const delta = Math.abs(left[index + channel] - right[index + channel]);
+                sums[channel] += delta;
+                peaks[channel] = Math.max(peaks[channel], delta);
+                largest = Math.max(largest, delta);
+              }
+              sums[3] += largest;
+              peaks[3] = Math.max(peaks[3], largest);
+            }
+            return sums.map((sum, index) => ({mean: sum / (left.length / 4), peak: peaks[index]}));
+          };
+          const windows = {};
+          for (const base of [7875, 86400000, 604800000, 2592000000]) {
+            let previous = await sample(base);
+            windows[base] = [];
+            for (let step = 1; step <= 10; step++) {
+              const current = await sample(base + step * 25);
+              windows[base].push(difference(current, previous));
+              previous = current;
+            }
+          }
+          let seam = 0;
+          for (const seconds of [8, 1 / 0.056, 1 / 0.030, 10000 / 0.070, 10000 / 0.036, 2 * Math.PI / 0.95]) {
+            const earlier = await sample(seconds * 1000 - 0.001);
+            const later = await sample(seconds * 1000 + 0.001);
+            seam = Math.max(seam, difference(earlier, later)[3].peak);
+          }
+          return {windows, seam};
+        });
+        for (const [mode, {windows, seam}] of Object.entries(results)) {
+          assert.ok(seam <= 10, `${mode} ${layers} discontinuity of ${seam} at wrap`);
+          for (const [base, steps] of Object.entries(windows)) {
+            for (const [index, layer] of layers.entries()) {
+              const channel = isolated ? index : 3;
+              const means = steps.map(step => step[channel].mean);
+              const peak = Math.max(...steps.map(step => step[channel].peak));
+              const label = `${mode} ${layer} at ${base} ms`;
+              assert.equal(means.filter(mean => mean === 0).length, 0, `${label} stalled`);
+              assert.ok(peak <= [235, 190, 32, 96][channel], `${label} peak ${peak}`);
+              if (layer !== 'stardust') {
+                assert.ok(Math.max(...means) < 1.20 * Math.min(...means), `${label} uneven motion ${means}`);
+              }
+              const reference = results.worker.windows[base];
+              assert.ok(means.every((mean, step) => Math.abs(mean - reference[step][channel].mean) <= 0.01 * mean),
+                `${label} motion differs from Worker`);
+            }
+          }
+        }
+      });
+    }
+
+    await t.test('Canvas2D stardust crosses every drift boundary without teleporting', async () => {
+      const source = lotusPondSrc.replace('for (let s = 0; s < STARDUST_COUNT;',
+        'ctx2d.fillStyle = "black"; ctx2d.fillRect(0, 0, w, h); for (let s = 0; s < STARDUST_COUNT;');
+      const results = await cdp.evaluate(`${source}
+        ;(() => {
+          const pond = window.__orcaPrismLotusPondBg;
+          const canvas = document.createElement('canvas');
+          const context = canvas.getContext('2d', {alpha:false, willReadFrequently:true});
+          const renderer = pond.createLotusPondRenderer(canvas, {width:640, height:400, dpr:1, allowWorker:false});
+          const positions = [];
+          const arc = context.arc.bind(context);
+          context.arc = (...args) => { positions.push(args[1]); arc(...args); };
+          const sample = ms => {
+            positions.length = 0;
+            renderer.draw(ms, {theme:'warm-dark'}, true);
+            if (positions.length < pond.STARDUST_COUNT) throw Error('Missing stardust');
+            return positions.slice(-pond.STARDUST_COUNT);
+          };
+          try {
+            let drift = 0, peak = 0, motion = 0;
+            for (const base of [20000 / 3, 86400000, 604800000, 2592000000]) {
+              for (let group = 0; group < 8; group++) {
+                const boundary = base + group * 2500 / 3;
+                const left = sample(boundary - 0.001);
+                const pixels = group === 0 && context.getImageData(0, 0, 640, 400).data;
+                const right = sample(boundary + 0.001);
+                drift = Math.max(drift, ...left.map((value, index) => Math.abs(value - right[index])));
+                if (pixels) {
+                  const next = context.getImageData(0, 0, 640, 400).data;
+                  for (let index = 0; index < pixels.length; index++) peak = Math.max(peak, Math.abs(pixels[index] - next[index]));
+                }
+                const advanced = sample(boundary + 25);
+                motion = Math.max(motion, ...right.map((value, index) => Math.abs(value - advanced[index])));
+              }
+            }
+            return {mode:renderer.mode, drift, peak, motion};
+          } finally {
+            renderer.dispose();
+          }
+        })()`, true, 20000);
+      assert.equal(results.mode, '2d');
+      assert.ok(results.drift < 0.001 && results.peak <= 2, `Canvas2D wrap ${JSON.stringify(results)}`);
+      assert.ok(results.motion > 0.01 && results.motion < 0.5, `Canvas2D drift ${results.motion}`);
     });
 
     assert.equal(consoleErrors.length, 0, `Console errors: ${consoleErrors.join('; ')}`);
