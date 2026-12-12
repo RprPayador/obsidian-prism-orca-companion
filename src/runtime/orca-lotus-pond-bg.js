@@ -25,6 +25,7 @@
   const MAX_RIPPLES = 8;
   const STARDUST_COUNT = 28;
   const WAVE_LOOP_SEC = 8.0; // Calm 8.0s periodic wave rhythm
+  const WAVE_LOOP_MS = WAVE_LOOP_SEC * 1000;
   const PERSPECTIVE_Y = 1.15; // Gentle oblique overhead pond perspective foreshortening
 
   // Exact 4-frequency traveling swells (irrational angular spacing, calm organic pond breath)
@@ -605,7 +606,7 @@ uniform vec3 u_colBinBaseA;
 uniform vec3 u_colBinCometA;
 uniform vec4 u_binParams;      // (binGainA, binGainB, binCometGlow, unused)
 uniform vec4 u_gains;          // (causticGain, textGain, rippleGain, stardustGain)
-uniform vec4 u_ecoParams;      // (unused, unused, stardustMul, activeRippleCount)
+uniform vec4 u_ecoParams;      // (waveTimeMs, unused, stardustMul, activeRippleCount)
 
 uniform sampler2D u_textTex;   // R = full-canvas airy BSOD glyphs, G = tight ~3px hairline micro-shadow
 uniform sampler2D u_binaryTex; // R = continuous edge-to-edge 0/1 & hex words, G = bus rails, B = flat lane phase
@@ -737,7 +738,7 @@ void main() {
   float aspect = u_resolution.x / max(u_resolution.y, 1.0);
   vec2 pScreen = (uv - 0.5) * vec2(aspect * 2.45, 2.45);
   vec2 pw = vec2(pScreen.x, pScreen.y * PERSP_Y);
-  float ph = u_time * (TAU_VAL / ${WAVE_LOOP_SEC.toFixed(1)});
+  float ph = u_ecoParams.x * (TAU_VAL / ${WAVE_LOOP_MS.toFixed(1)});
 
   // -------------------------------------------------------------------------
   // 1. Unified 4-Frequency Traveling Swell Field
@@ -1187,6 +1188,7 @@ void main() {
   // ============================================================================
   const LOTUS_WORKER_SRC = [
     "'use strict';",
+    `const WAVE_LOOP_MS=${WAVE_LOOP_MS};`,
     "var MAX_RIPPLES=8,PERSP_Y=1.15,M=Math,cl=(v,a,b)=>M.max(a,M.min(b,v));",
     "var cv=null,gl=null,prog=null,qBuf=null,tTex=null,bTex=null,u=null,aPos=-1;",
     "var pals=null,cssW=1280,cssH=800,dpr=1,rafId=0,disposed=false,ctxLost=false,paused=false,released=false,stillMode=false,drawnOnce=false;",
@@ -1206,7 +1208,9 @@ void main() {
     "var applySize=()=>{if(!cv||released)return;var bw=M.max(1,M.round(cssW*dpr)),bh=M.max(1,M.round(cssH*dpr));if(cv.width!==bw||cv.height!==bh){cv.width=bw;cv.height=bh;}};",
     "var cleanGl=(lose)=>{if(!gl)return;try{tTex&&gl.deleteTexture(tTex);bTex&&gl.deleteTexture(bTex);qBuf&&gl.deleteBuffer(qBuf);prog&&gl.deleteProgram(prog);if(lose&&!gl.isContextLost?.())gl.getExtension('WEBGL_lose_context')?.loseContext?.()}catch{}tTex=bTex=qBuf=prog=u=null;aPos=-1;staticBound=false;lastPalKey='';};",
     "var compile=(t,s)=>{var sh=gl.createShader(t);gl.shaderSource(sh,s);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS)){var l=gl.getShaderInfoLog(sh)||'sh';gl.deleteShader(sh);throw new Error(l)}return sh;};",
-    "var renderOne=(stFlag)=>{if(disposed||ctxLost||!gl||!prog||!u||!cv||released)return false;if(cv.width<=0||cv.height<=0)applySize();var bw=M.max(1,cv.width),bh=M.max(1,cv.height);var pal=(pals&&pals[state.theme])||(pals&&pals['obsidian-dark']);if(!pal)return false;var t0=nowMs();var aspect=M.max(1,cssW)/M.max(1,cssH);var act=stepEco(animMs,aspect,Boolean(stFlag));gl.viewport(0,0,bw,bh);if(!staticBound){gl.useProgram(prog);gl.bindBuffer(gl.ARRAY_BUFFER,qBuf);if(aPos>=0){gl.enableVertexAttribArray(aPos);gl.vertexAttribPointer(aPos,2,gl.FLOAT,false,0,0)}gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tTex);gl.uniform1i(u.textTex,0);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,bTex);gl.uniform1i(u.binaryTex,1);staticBound=true;}var amb=cl(Number(state.ambientIntensity??1),0,1),spot=state.homeGlow!==false?1.0:0.42,cs=state.causticScale!==undefined?cl(Number(state.causticScale),0,1):1.0;gl.uniform2f(u.resolution,bw,bh);gl.uniform1f(u.time,animMs*0.001);gl.uniform1f(u.ambient,amb);gl.uniform1f(u.spotStrength,spot);var pk=state.theme+'|'+cs;if(lastPalKey!==pk){lastPalKey=pk;gl.uniform1f(u.isLight,pal.isLight);gl.uniform3f(u.colCorner,pal.corner[0],pal.corner[1],pal.corner[2]);gl.uniform3f(u.colMid,pal.mid[0],pal.mid[1],pal.mid[2]);gl.uniform3f(u.colSpot,pal.spot[0],pal.spot[1],pal.spot[2]);gl.uniform3f(u.colCausticA,pal.causticA[0],pal.causticA[1],pal.causticA[2]);gl.uniform3f(u.colCausticB,pal.causticB[0],pal.causticB[1],pal.causticB[2]);gl.uniform3f(u.colRipple,pal.ripple[0],pal.ripple[1],pal.ripple[2]);gl.uniform3f(u.colSpark,pal.spark[0],pal.spark[1],pal.spark[2]);gl.uniform3f(u.colTextA,pal.textA[0],pal.textA[1],pal.textA[2]);gl.uniform3f(u.colTextB,pal.textB[0],pal.textB[1],pal.textB[2]);gl.uniform3f(u.colStardust,pal.stardust[0],pal.stardust[1],pal.stardust[2]);gl.uniform3f(u.colBinBaseB,pal.binBaseB[0],pal.binBaseB[1],pal.binBaseB[2]);gl.uniform3f(u.colBinCometB,pal.binCometB[0],pal.binCometB[1],pal.binCometB[2]);gl.uniform3f(u.colBinBaseA,pal.binBaseA[0],pal.binBaseA[1],pal.binBaseA[2]);gl.uniform3f(u.colBinCometA,pal.binCometA[0],pal.binCometA[1],pal.binCometA[2]);gl.uniform4f(u.binParams,pal.binGainA,pal.binGainB,pal.binCometGlow,0);gl.uniform4f(u.gains,pal.causticGain*cs,pal.textGain,pal.rippleGain,pal.stardustGain);}var packed=0;for(var i=0;i<MAX_RIPPLES;i++){var r=ripples[i];if(r.strength>0.001&&r.age>=0&&r.age<=7.4){var o=packed*4;ripBuf[o]=r.x;ripBuf[o+1]=r.y;ripBuf[o+2]=r.age;ripBuf[o+3]=r.strength;packed++}}var sm=state.perfMode==='eco'?0.55:(state.perfMode==='quality'||state.perfMode==='high')?1.0:0.88;gl.uniform4f(u.ecoParams,0,0,sm,packed);if(packed>0)gl.uniform4fv(u.ripples,ripBuf);gl.drawArrays(gl.TRIANGLES,0,6);var dt=nowMs()-t0;drawCalls++;drawnOnce=true;lastFrameMs=+dt.toFixed(3);avgFrameMs=drawCalls===1?lastFrameMs:+(avgFrameMs*0.92+lastFrameMs*0.08).toFixed(3);pm({type:'frame',drawCalls,lastFrameMs,avgFrameMs,activeRipples:act,hasInteractive:hasInter(),backingWidth:bw,backingHeight:bh,theme:state.theme,ambientRipples:ambRipples,totalRipplesSpawned:totRipples,clickRipples:clickR,brushRipples:brushR,mascotRipples:mascotR});return true;};",
+    "var renderOne=(stFlag)=>{if(disposed||ctxLost||!gl||!prog||!u||!cv||released)return false;if(cv.width<=0||cv.height<=0)applySize();var bw=M.max(1,cv.width),bh=M.max(1,cv.height);var pal=(pals&&pals[state.theme])||(pals&&pals['obsidian-dark']);if(!pal)return false;var t0=nowMs();var aspect=M.max(1,cssW)/M.max(1,cssH);var act=stepEco(animMs,aspect,Boolean(stFlag));gl.viewport(0,0,bw,bh);if(!staticBound){gl.useProgram(prog);gl.bindBuffer(gl.ARRAY_BUFFER,qBuf);if(aPos>=0){gl.enableVertexAttribArray(aPos);gl.vertexAttribPointer(aPos,2,gl.FLOAT,false,0,0)}gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tTex);gl.uniform1i(u.textTex,0);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,bTex);gl.uniform1i(u.binaryTex,1);staticBound=true;}var amb=cl(Number(state.ambientIntensity??1),0,1),spot=state.homeGlow!==false?1.0:0.42,cs=state.causticScale!==undefined?cl(Number(state.causticScale),0,1):1.0;gl.uniform2f(u.resolution,bw,bh);gl.uniform1f(u.time,animMs*0.001);gl.uniform1f(u.ambient,amb);gl.uniform1f(u.spotStrength,spot);var pk=state.theme+'|'+cs;if(lastPalKey!==pk){lastPalKey=pk;gl.uniform1f(u.isLight,pal.isLight);gl.uniform3f(u.colCorner,pal.corner[0],pal.corner[1],pal.corner[2]);gl.uniform3f(u.colMid,pal.mid[0],pal.mid[1],pal.mid[2]);gl.uniform3f(u.colSpot,pal.spot[0],pal.spot[1],pal.spot[2]);gl.uniform3f(u.colCausticA,pal.causticA[0],pal.causticA[1],pal.causticA[2]);gl.uniform3f(u.colCausticB,pal.causticB[0],pal.causticB[1],pal.causticB[2]);gl.uniform3f(u.colRipple,pal.ripple[0],pal.ripple[1],pal.ripple[2]);gl.uniform3f(u.colSpark,pal.spark[0],pal.spark[1],pal.spark[2]);gl.uniform3f(u.colTextA,pal.textA[0],pal.textA[1],pal.textA[2]);gl.uniform3f(u.colTextB,pal.textB[0],pal.textB[1],pal.textB[2]);gl.uniform3f(u.colStardust,pal.stardust[0],pal.stardust[1],pal.stardust[2]);gl.uniform3f(u.colBinBaseB,pal.binBaseB[0],pal.binBaseB[1],pal.binBaseB[2]);gl.uniform3f(u.colBinCometB,pal.binCometB[0],pal.binCometB[1],pal.binCometB[2]);gl.uniform3f(u.colBinBaseA,pal.binBaseA[0],pal.binBaseA[1],pal.binBaseA[2]);gl.uniform3f(u.colBinCometA,pal.binCometA[0],pal.binCometA[1],pal.binCometA[2]);gl.uniform4f(u.binParams,pal.binGainA,pal.binGainB,pal.binCometGlow,0);gl.uniform4f(u.gains,pal.causticGain*cs,pal.textGain,pal.rippleGain,pal.stardustGain);}var packed=0;for(var i=0;i<MAX_RIPPLES;i++){var r=ripples[i];if(r.strength>0.001&&r.age>=0&&r.age<=7.4){var o=packed*4;ripBuf[o]=r.x;ripBuf[o+1]=r.y;ripBuf[o+2]=r.age;ripBuf[o+3]=r.strength;packed++}}var sm=state.perfMode==='eco'?0.55:(state.perfMode==='quality'||state.perfMode==='high')?1.0:0.88;",
+    "gl.uniform4f(u.ecoParams,animMs%WAVE_LOOP_MS,0,sm,packed);",
+    "if(packed>0)gl.uniform4fv(u.ripples,ripBuf);gl.drawArrays(gl.TRIANGLES,0,6);var dt=nowMs()-t0;drawCalls++;drawnOnce=true;lastFrameMs=+dt.toFixed(3);avgFrameMs=drawCalls===1?lastFrameMs:+(avgFrameMs*0.92+lastFrameMs*0.08).toFixed(3);pm({type:'frame',drawCalls,lastFrameMs,avgFrameMs,activeRipples:act,hasInteractive:hasInter(),backingWidth:bw,backingHeight:bh,theme:state.theme,ambientRipples:ambRipples,totalRipplesSpawned:totRipples,clickRipples:clickR,brushRipples:brushR,mascotRipples:mascotR});return true;};",
     "var targetGap=()=>{var act=hasInter();if(state.perfMode==='eco')return act?56:78;if(state.perfMode==='quality'||state.perfMode==='high')return act?20:33;return act?33:42;};",
     "var tick=(ts)=>{rafId=0;if(disposed||ctxLost||paused||released||stillMode)return;var n=typeof ts==='number'&&isFinite(ts)?ts:nowMs();var g=targetGap();var tol=M.max(0,M.min(g*0.88,g-(g>=42?8:4)));if(drawnOnce&&lastDrawTs>0&&n-lastDrawTs<tol){if(typeof requestAnimationFrame==='function')rafId=requestAnimationFrame(tick);return}var dt=prevTs>0?cl(n-prevTs,0,50):16;prevTs=n;lastDrawTs=n;animMs+=dt;renderOne(false);if(!disposed&&!ctxLost&&!paused&&!released&&!stillMode&&typeof requestAnimationFrame==='function')rafId=requestAnimationFrame(tick);};",
     "var kick=()=>{if(disposed||ctxLost||paused||released||stillMode||rafId)return;prevTs=nowMs();if(typeof requestAnimationFrame==='function')rafId=requestAnimationFrame(tick);};",
@@ -1874,7 +1878,7 @@ void main() {
       const amb = clamp(Number(state.ambientIntensity ?? 1), 0, 1);
       const spotOn = state.homeGlow !== false ? 1 : 0.45;
       const tSec = animMs * 0.001;
-      const ph = tSec * (TAU / WAVE_LOOP_SEC);
+      const ph = (animMs % WAVE_LOOP_MS) * (TAU / WAVE_LOOP_MS);
       const worldToPxX = (wx) => (0.5 + wx / (aspect * 2.45)) * w;
       const worldToPxY = (wy) => (0.5 - wy / (2.45 * PERSPECTIVE_Y)) * h;
       const unitPx = h / 2.45;
@@ -2207,7 +2211,7 @@ void main() {
             packedRipples += 1;
           }
         }
-        gl.uniform4f(uLoc.ecoParams, 0, 0, counts.stardustMul, packedRipples);
+        gl.uniform4f(uLoc.ecoParams, animMs % WAVE_LOOP_MS, 0, counts.stardustMul, packedRipples);
         if (packedRipples > 0) {
           gl.uniform4fv(uLoc.ripples, uRipplesBuf);
         }

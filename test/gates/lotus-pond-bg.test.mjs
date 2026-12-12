@@ -2085,6 +2085,85 @@ test('Gate 21.5 (Stage 3B): Real headless Edge/Blink P1-1 static snapshot under 
       `RVE restore composited pixels must genuinely switch from crystal-light to obsidian-dark, got ${JSON.stringify(pxAfterRestoreDark)}`
     );
 
+    await t.test('Refracted glyphs stay continuous across wave cycles and long uptimes in both renderers', async () => {
+      const probeSource = lotusPondSrc
+        .replace('gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);',
+          'gl_FragColor = vec4(glyphCrisp, step(8.0, u_time), 0.0, 1.0);')
+        .replace('const api = {', 'const api = { LOTUS_WORKER_SRC, VERT_SHADER_SRC, FRAG_SHADER_SRC,');
+      const workerProbe = `
+        self.addEventListener('message', ({data}) => {
+          if (data.type !== 'sample') return;
+          animMs = data.ms;
+          renderOne(true);
+          const pixels = new Uint8Array(cv.width * cv.height * 4);
+          gl.readPixels(0, 0, cv.width, cv.height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+          self.postMessage({type:'pixels', pixels}, [pixels.buffer]);
+        });
+      `;
+      const results = await cdp.evaluate(`${probeSource}
+        ;(async () => {
+          const pond = window.__orcaPrismLotusPondBg;
+          const width = 320, height = 200;
+          const canvas = document.createElement('canvas');
+          const renderer = pond.createLotusPondRenderer(canvas, {width, height, dpr:1, allowWorker:false});
+          const gl = canvas.getContext(renderer.mode);
+          const sampleMain = ms => {
+            renderer.draw(ms, {}, true);
+            const pixels = new Uint8Array(width * height * 4);
+            gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+            return pixels;
+          };
+          const url = URL.createObjectURL(new Blob([pond.LOTUS_WORKER_SRC, ${JSON.stringify(workerProbe)}], {type:'application/javascript'}));
+          const worker = new Worker(url);
+          const request = (message, expected, transfer = []) => new Promise((resolve, reject) => {
+            worker.onerror = event => reject(Error(event.message));
+            worker.onmessage = ({data}) => {
+              if (data.type === 'error') reject(Error(data.reason));
+              if (data.type === expected) resolve(data.pixels);
+            };
+            worker.postMessage(message, transfer);
+          });
+          const compare = (left, right) => {
+            let sum = 0;
+            for (let index = 0; index < left.length; index += 4) sum += Math.abs(left[index] - right[index]);
+            return sum / (width * height);
+          };
+          const check = async sample => {
+            let maxError = 0, minMotion = Infinity;
+            const offsets = [0, 25, 2000, 7975, 7999.999];
+            const reference = [];
+            for (const offset of offsets) reference.push(await sample(offset));
+            for (const base of [8000, 3600000, 36000000, 86400000, 604800000, 2592000000]) {
+              for (const [index, offset] of offsets.entries()) {
+                const actual = await sample(base + offset);
+                if (actual[1] !== 255) throw Error('Nonperiodic time was reset');
+                maxError = Math.max(maxError, compare(actual, reference[index]));
+              }
+              const center = await sample(base);
+              minMotion = Math.min(minMotion, compare(center, await sample(base - 25)), compare(center, await sample(base + 25)));
+            }
+            return {maxError, minMotion, seam:compare(reference[4], reference[0])};
+          };
+          try {
+            const offscreen = document.createElement('canvas').transferControlToOffscreen();
+            const textBitmap = await createImageBitmap(pond.createMonospaceTextAtlas(document));
+            await request({type:'init', canvas:offscreen, textBitmap, paused:true, still:true,
+              cssW:width, cssH:height, dpr:1, palettes:pond.PALETTES, vs:pond.VERT_SHADER_SRC, fs:pond.FRAG_SHADER_SRC},
+              'ready', [offscreen, textBitmap]);
+            return {main:await check(sampleMain), worker:await check(ms => request({type:'sample', ms}, 'pixels'))};
+          } finally {
+            worker.terminate();
+            URL.revokeObjectURL(url);
+            renderer.dispose();
+          }
+        })()`, true, 20000);
+      for (const [mode, metrics] of Object.entries(results)) {
+        assert.ok(metrics.maxError < 0.001, `${mode} long-uptime glyph drift ${metrics.maxError}`);
+        assert.ok(metrics.minMotion > 0.01, `${mode} frozen glyphs near cycle boundary`);
+        assert.ok(metrics.seam < 0.01, `${mode} glyph jump at wrap ${metrics.seam}`);
+      }
+    });
+
     assert.equal(consoleErrors.length, 0, `Console errors: ${consoleErrors.join('; ')}`);
     assert.equal(pageErrors.length, 0, `Page errors: ${pageErrors.join('; ')}`);
   } finally {
