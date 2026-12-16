@@ -1,4 +1,4 @@
-// Centralized 3-tier resilient selector registry for Orca Desktop v1.4.287-v1.4.304 (L0 readonly data + evaluator, zero deps)
+// Centralized 3-tier resilient selector registry for Orca Desktop v1.4.287-v1.4.310 (L0 readonly data + evaluator, zero deps)
 'use strict';
 
 const CONTRACT_TIERS = Object.freeze({
@@ -156,6 +156,72 @@ const ORCA_SELECTOR_CONTRACTS = Object.freeze([
     ['[data-settings-group-heading]', 'Orca v1.4.287 native Settings section group heading'],
     ['section.scroll-mt-8 h3, [data-app-page-column] section h3', 'Settings section heading fallback'],
     ['main section h3', 'Main section heading structural fallback']
+  ),
+  // ---------------------------------------------------------------------------------------------
+  // Orca Desktop v1.4.305-v1.4.310 additions (#63447 "main-owned layout and multiple windows",
+  // #66804 right-sidebar width, status-bar usage machine switcher, composer popover surfaces).
+  // All are `optional`: they are advisory surfaces the companion styles when present, so an
+  // older DOM (v1.4.287-v1.4.304) never degrades the probe to FALLBACK_ONLY/BROKEN_CRITICAL.
+  // ---------------------------------------------------------------------------------------------
+  mkContract(
+    'multiWindowShell',
+    'optional',
+    'shell',
+    '1.4.310',
+    ['orca-glass.css'],
+    ['[data-shell-card][data-workspace-window], [data-shell-card][data-bot-window]', 'v1.4.310 #63447 shell card tagged as a workspace window or bot window'],
+    ['[data-workspace-window], [data-bot-window], [data-shell-card]', 'Window-scoped shell card marker fallback'],
+    ['.app-shell-frame, [data-shell-card]', 'App shell frame structural fallback']
+  ),
+  mkContract(
+    'tabWindowChip',
+    'optional',
+    'shell',
+    '1.4.310',
+    ['orca-glass.css'],
+    ['[data-tab-window-chip]', 'v1.4.310 TabWindowStripChips owner-window chip inside the tab strip'],
+    ['[data-tab-window-fallback], [data-scoped-window-sidebar]', 'Tab hosted inside the left sidebar (TabWindowSidebarHost)'],
+    ['[data-tab-group-strip-id], [data-worktree-sidebar-container]', 'Tab strip / sidebar structural fallback']
+  ),
+  mkContract(
+    'windowMarkerBadge',
+    'optional',
+    'shell',
+    '1.4.310',
+    ['orca-glass.css'],
+    ['[data-window-marker-badge], [data-window-marker-avatar]', 'v1.4.310 WindowMarkerBadge owner-window avatar/badge'],
+    ['[data-worktree-window-marker], [data-project-window-marker], [data-window-number]', 'Sidebar worktree/project window marker fallback'],
+    ['[data-worktree-sidebar-container], [data-worktree-id]', 'Sidebar structural fallback']
+  ),
+  mkContract(
+    'usageMachinePicker',
+    'optional',
+    'shell',
+    '1.4.310',
+    ['orca-settings-ui.js', 'orca-glass.css'],
+    ['[data-usage-machine-picker]', 'v1.4.310 UsageMachineSwitcher inside the status-bar usage area'],
+    ['[data-usage-options-menu], [data-usage-area]', 'Usage options menu / usage area fallback'],
+    ['[data-orca-status-bar]', 'Status bar structural fallback']
+  ),
+  mkContract(
+    'panelSurfacePopover',
+    'optional',
+    'conversation',
+    '1.4.310',
+    ['orca-glass.css'],
+    ['.bg-panel-surface', 'v1.4.310 PopoverContent uses --panel-surface/--panel-border-default (composer model & attach pickers)'],
+    ['[data-radix-popper-content-wrapper], [role="menu"], [role="listbox"]', 'Radix popper / menu / listbox surface fallback'],
+    ['body', 'Document body structural fallback']
+  ),
+  mkContract(
+    'quietBannerSurface',
+    'optional',
+    'conversation',
+    '1.4.310',
+    ['orca-glass.css'],
+    ['.bg-quiet-banner-surface', 'v1.4.310 PaneTopWarningBanner uses --quiet-banner-surface'],
+    ['[data-pane-top-banner], .pane-top-banner', 'Pane top banner fallback'],
+    ['[data-terminal-workbench-container], [data-workspace-shell-content]', 'Pane/workbench structural fallback']
   ),
 ]);
 

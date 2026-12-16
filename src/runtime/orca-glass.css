@@ -1,5 +1,5 @@
-/* Obsidian Prism Route B-CDP — Zero-Veil Obsidian/Crystal Glass Surface System for Orca Desktop v1.4.287-v1.4.304
- * Calibrated directly against Orca v1.4.287, v1.4.294, v1.4.295, v1.4.297, v1.4.299, v1.4.300-v1.4.301 and v1.4.302-v1.4.304 renderer CSS/JSX (shell-card data attributes & below-header collapsed-sidebar card mode, floating workspace shared tab strips & splits, pane-matched rounded pill tabs, inline borderless tab rename, auto-hide app rail, split terminal status pills, composer-surface question cards & worker dock pill, unified browser import modal, redesigned workspace cleanup settings & review dialog, grouped resumed-agents toast, media viewer scrim, Settings card, and @pierre/highlights / @pierre/diffs syntax surfaces).
+/* Obsidian Prism Route B-CDP — Zero-Veil Obsidian/Crystal Glass Surface System for Orca Desktop v1.4.287-v1.4.310
+ * Calibrated directly against Orca v1.4.287, v1.4.294, v1.4.295, v1.4.297, v1.4.299, v1.4.300-v1.4.301, v1.4.302-v1.4.304 and v1.4.305-v1.4.310 renderer CSS/JSX (shell-card data attributes & below-header collapsed-sidebar card mode, floating workspace shared tab strips & splits, pane-matched rounded pill tabs, inline borderless tab rename, auto-hide app rail, split terminal status pills, composer-surface question cards & worker dock pill, unified browser import modal, redesigned workspace cleanup settings & review dialog, grouped resumed-agents toast, media viewer scrim, Settings card, @pierre/highlights / @pierre/diffs syntax surfaces, and v1.4.305-v1.4.310 main-owned multi-window markers/tab window chips, usage machine picker popover and the curated --panel-surface token for .bg-panel-surface popovers).
  * Performance Iron Law: ZERO blur filters on scrolling or full-window containers.
  * Security Iron Law: NEVER touches security-dialog custom properties, --discord-mention*, or .plugin-security-chrome; modals and popovers stay opaque.
  */
@@ -62,6 +62,7 @@ html[data-orca-prism="1"][data-orca-prism-theme="obsidian-dark"] {
   --floating-border: rgba(218, 228, 255, 0.16);
   --menu-separator: rgba(218, 228, 255, 0.12);
   --dialog-surface: #17181E;
+  --panel-surface: #17181E;
   --notice-surface: #17181E;
   --notice-border: rgba(218, 228, 255, 0.16);
   --notice-muted: #1E212D;
@@ -146,6 +147,7 @@ html[data-orca-prism="1"][data-orca-prism-theme="crystal-light"] {
   --floating-border: rgba(15, 23, 42, 0.14);
   --menu-separator: rgba(15, 23, 42, 0.11);
   --dialog-surface: #FFFFFF;
+  --panel-surface: #FFFFFF;
   --notice-surface: #FFFFFF;
   --notice-border: rgba(15, 23, 42, 0.14);
   --notice-muted: #EBF0F8;
@@ -237,6 +239,7 @@ html[data-orca-prism="1"][data-orca-prism-theme="warm-dark"] {
   --floating-border: rgba(245, 240, 230, 0.16);
   --menu-separator: rgba(245, 240, 230, 0.11);
   --dialog-surface: #191816;
+  --panel-surface: #191816;
   --notice-surface: #191816;
   --notice-border: rgba(245, 240, 230, 0.16);
   --notice-muted: #24221F;
@@ -321,6 +324,7 @@ html[data-orca-prism="1"][data-orca-prism-theme="alabaster-light"] {
   --floating-border: rgba(42, 32, 20, 0.15);
   --menu-separator: rgba(42, 32, 20, 0.12);
   --dialog-surface: #FDFBF7;
+  --panel-surface: #FDFBF7;
   --notice-surface: #FDFBF7;
   --notice-border: rgba(42, 32, 20, 0.15);
   --notice-muted: #EFE9DC;
