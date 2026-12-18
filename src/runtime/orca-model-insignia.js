@@ -918,9 +918,33 @@
   const PROVIDER_COLON_PREFIX_RE = /^([a-z][a-z_-]{1,24}):(.*)$/i;
   const PURE_MODEL_TAG_RE = /^(?:\d+(?:\.\d+)?[a-z0-9_-]*|latest|free|beta|alpha|preview|thinking|instruct|chat|fast|mini|pro|max|high|low|medium)$/i;
 
+  // Orca v1.4.311+ (dsh-model-id.ts): DSH names models by JSON `[provider, model]` wire tuples,
+  // e.g. `["deepseek-official","deepseek-flash"]`. Unwrap cleanly to [provider, model].
+  function parseDshModelTuple(rawModel) {
+    if (typeof rawModel !== 'string') return null;
+    const trimmed = rawModel.trim();
+    if (!trimmed.startsWith('[')) return null;
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (
+        Array.isArray(parsed) &&
+        parsed.length === 2 &&
+        typeof parsed[0] === 'string' &&
+        typeof parsed[1] === 'string'
+      ) {
+        const provider = parsed[0].trim();
+        const model = parsed[1].trim();
+        if (provider || model) return [provider, model];
+      }
+    } catch {}
+    return null;
+  }
+
   function formatShortModelName(rawModel, fallback) {
     const fb = fallback == null ? '' : String(fallback).trim();
-    const raw = String(rawModel == null ? '' : rawModel).replace(/\s+/g, ' ').trim();
+    const tuple = parseDshModelTuple(rawModel);
+    const unwrapped = tuple ? (tuple[1] || tuple[0]) : rawModel;
+    const raw = String(unwrapped == null ? '' : unwrapped).replace(/\s+/g, ' ').trim();
     if (!raw) return fb;
     let s = raw;
     if (s.includes('/')) {
@@ -939,7 +963,9 @@
   }
 
   function cleanModelDisplay(rawModel, fallbackName) {
-    const s = String(rawModel == null ? '' : rawModel).replace(/\s+/g, ' ').trim();
+    const tuple = parseDshModelTuple(rawModel);
+    const unwrapped = tuple ? (tuple[1] || tuple[0]) : rawModel;
+    const s = String(unwrapped == null ? '' : unwrapped).replace(/\s+/g, ' ').trim();
     if (!s) return fallbackName;
     if (s.length <= 48) return s;
     return s.slice(0, 45) + '...';
@@ -955,14 +981,18 @@
     const cached = RESOLVE_FAMILY_CACHE.get(cacheKey);
     if (cached) return cached;
 
+    const dshTuple = parseDshModelTuple(rawModel);
+    const effectiveModel = dshTuple ? (dshTuple[1] || dshTuple[0]) : rawModel;
+    const effectiveHint = rawHint || (dshTuple ? dshTuple[0] : '');
+
     let matched = null;
     let matchedBy = 'fallback';
 
-    if (rawModel) {
+    if (effectiveModel) {
       // Pass 1: explicit provider/family names take precedence (e.g. gpt-6.2-sol -> openai, not claude via sol)
       for (let i = 0; i < MAINSTREAM_FAMILIES.length; i++) {
         const fam = MAINSTREAM_FAMILIES[i];
-        if (fam.primaryRegex.test(rawModel)) {
+        if (fam.primaryRegex.test(effectiveModel)) {
           matched = fam;
           matchedBy = 'model';
           break;
@@ -972,7 +1002,7 @@
       if (!matched) {
         for (let i = 0; i < MAINSTREAM_FAMILIES.length; i++) {
           const fam = MAINSTREAM_FAMILIES[i];
-          if (fam.regex.test(rawModel)) {
+          if (fam.regex.test(effectiveModel)) {
             matched = fam;
             matchedBy = 'model';
             break;
@@ -981,10 +1011,10 @@
       }
     }
 
-    if (!matched && rawHint) {
+    if (!matched && effectiveHint) {
       for (let i = 0; i < MAINSTREAM_FAMILIES.length; i++) {
         const fam = MAINSTREAM_FAMILIES[i];
-        if (fam.primaryRegex.test(rawHint)) {
+        if (fam.primaryRegex.test(effectiveHint)) {
           matched = fam;
           matchedBy = 'agentHint';
           break;
@@ -993,7 +1023,7 @@
       if (!matched) {
         for (let i = 0; i < MAINSTREAM_FAMILIES.length; i++) {
           const fam = MAINSTREAM_FAMILIES[i];
-          if (fam.regex.test(rawHint) || fam.agentHintRegex.test(rawHint)) {
+          if (fam.regex.test(effectiveHint) || fam.agentHintRegex.test(effectiveHint)) {
             matched = fam;
             matchedBy = 'agentHint';
             break;
@@ -2939,6 +2969,7 @@
     relativeLuminance,
     contrastRatio,
     formatShortModelName,
+    parseDshModelTuple,
     resolveModelFamily,
     computeCrystalAnchor,
     drawModelCrystal,

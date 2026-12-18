@@ -10,8 +10,8 @@
   const CARD_ID = 'orca-prism-appearance-card';
   const TRIGGER_ID = 'orca-prism-statusbar-trigger';
   const POPOVER_ID = 'orca-prism-quick-popover';
-  const APPEARANCE_TEXT_RE = /^(?:外观|Appearance)$/i;
-  const SETTINGS_EXCLUDE_TAB_RE = /^(?:通用|General|入门清单|新手指南|Onboarding\s*checklist|代理|Agents?|MCP(?:\s*(?:服务器|servers?))?|AI\s*提供商账户.*|AI\s*Provider\s*Accounts?.*|Accounts?|账户|Orca\s*账户|Orca\s*Account|编排|Orchestration|Linear|Discord|计算机控制|Computer\s*Use|语音|Voice|工作区清理.*|Workspace\s*Cleanup.*|集成|Integrations?|移动端|Mobile|Bots|自动化|Automations?|产物.*|Artifacts?.*|分享技能.*|Shared\s*Skills?.*|Share\s*Skills?.*|分享链接|Shared\s*Links?|代理会话搜索|Agent\s*Session\s*Search|Git\s*和源代码控制|Git\s*&\s*Source\s*Control|Source\s*Control|任务来源|Task\s*Sources?|终端|Terminal|快捷命令|Quick\s*Commands?|浏览器|Browser|手机模拟器|Mobile\s*Simulator|Mobile\s*Emulator|浮动工作区|悬浮工作区|Floating\s*Workspace|聊天界面|Chat\s*(?:Interface|UI)|输入与编辑|Input\s*&\s*Editing|通知|Notifications?|快捷键|Shortcuts?|统计和使用情况|统计与使用情况|Usage(?:\s*&\s*Stats)?|Stats\s*&\s*Usage|SSH(?:\s*(?:主机|Hosts?))?|远程(?:\s*Orca\s*服务器)?|Remote(?:\s*Orca\s*Servers?)?|macOS\s*(?:Permissions|权限)|隐私(?:与遥测)?|Privacy(?:\s*&\s*Telemetry)?|插件.*|Plugins?.*|实验性|Experimental|高级|Advanced|开发工具.*|Dev\s*Tools.*|项目设置|Project\s*Settings|项目|Projects?|脚本(?:\s*[（(][^）)]*[）)])?|Scripts(?:\s*[（(][^）)]*[）)])?)$/i;
+  const APPEARANCE_TEXT_RE = /^(?:外观|外觀|Appearance)$/i;
+  const SETTINGS_EXCLUDE_TAB_RE = /^(?:通用|一般|General|入门清单|新手指南|Onboarding\s*checklist|代理|代理程式|智能体|Agents?|MCP(?:\s*(?:服务器|servers?))?|技能与\s*MCP|技能與\s*MCP|Skills?\s*&\s*MCP|AI\s*提供商账户.*|AI\s*Provider\s*Accounts?.*|Accounts?|账户|Orca\s*账户|Orca\s*Account|用量与账户|用量與帳戶|Usage\s*&\s*Accounts?|编排|編排|Orchestration|Linear|Discord|计算机控制|电脑操控|Computer\s*Use|浏览器与电脑操控|瀏覽器與電腦操控|Browser\s*&\s*Computer\s*Use|语音|語音|Voice|聊天与语音|聊天與語音|Chat\s*&\s*Voice|工作区清理.*|Workspace\s*Cleanup.*|工作区与输入|工作區與輸入|Workspaces?\s*&\s*Input|集成|整合|Integrations?|移动端|行動裝置|Mobile|Bots|机器人|機器人|自动化|自動化|Automations?|产物.*|Artifacts?.*|分享技能.*|Shared\s*Skills?.*|Share\s*Skills?.*|分享链接|Shared\s*Links?|共享|分享|Sharing|代理会话搜索|Agent\s*Session\s*Search|Git\s*和源代码控制|Git\s*&\s*Source\s*Control|Git\s*与代码审查|Git\s*與審查|Git\s*&\s*Review|Source\s*Control|任务来源|Task\s*Sources?|终端|終端機|Terminal|快捷命令|Quick\s*Commands?|浏览器|Browser|手机模拟器|Mobile\s*Simulator|Mobile\s*Emulator|浮动工作区|悬浮工作区|Floating\s*Workspace|聊天界面|Chat\s*(?:Interface|UI)|输入与编辑|Input\s*&\s*Editing|通知|Notifications?|快捷键|键盘快捷键|鍵盤快速鍵|Shortcuts?|Keyboard\s*Shortcuts?|统计和使用情况|统计与使用情况|Usage(?:\s*&\s*Stats)?|Stats\s*&\s*Usage|SSH(?:\s*(?:主机|Hosts?))?|远程主机|遠端主機|Remote\s*Hosts?|远程(?:\s*Orca\s*服务器)?|Remote(?:\s*Orca\s*Servers?)?|macOS\s*(?:Permissions|权限)|隐私(?:与遥测|与安全)?|隱私權與安全性|Privacy(?:\s*&\s*(?:Telemetry|Security))?|插件.*|外掛.*|Plugins?.*|实验性|Experimental|高级|Advanced|开发工具.*|Dev\s*Tools.*|项目设置|Project\s*Settings|项目|Projects?|脚本(?:\s*[（(][^）)]*[）)])?|Scripts(?:\s*[（(][^）)]*[）)])?)$/i;
 
   const THEME_OPTIONS = Object.freeze([
     { id: 'auto',            label: '跟随系统', short: '跟随', c1: '#151924', c2: '#eef3fb', accent: '#5ba4cf' },
@@ -612,9 +612,26 @@
     // Fast short-circuit when no Settings container or <section> exists in the DOM (0 getBoundingClientRect reflows during chat/typing!)
     if (typeof doc.querySelector === 'function') {
       const hasSettingsOrSection = doc.querySelector(
-        '[data-settings-appearance], [data-settings-section="appearance"], [data-settings-group-heading], [data-settings-sidebar], [data-settings-card], .settings-view-shell, section'
+        '[data-settings-appearance], [data-settings-section="appearance"], [data-settings-active-section], [data-settings-group-heading], [data-settings-sidebar], [data-settings-card], .settings-view-shell, section'
       );
       if (!hasSettingsOrSection) return null;
+    }
+
+    // 0) Orca v1.4.313+ locale-independent active Settings section attribute on .settings-content-scroll
+    let sawActiveAppearanceSection = false;
+    if (typeof doc.querySelector === 'function') {
+      const activeSectionEl = doc.querySelector('[data-settings-active-section]');
+      if (activeSectionEl) {
+        const activeSectionId = String(activeSectionEl.getAttribute?.('data-settings-active-section') || '').trim().toLowerCase();
+        if (activeSectionId === 'appearance') {
+          sawActiveAppearanceSection = true;
+        } else if (activeSectionId) {
+          const explicitAppearanceSec = doc.querySelector('[data-settings-appearance], [data-settings-section="appearance"]');
+          if (!explicitAppearanceSec || !isElementVisible(explicitAppearanceSec)) {
+            return null;
+          }
+        }
+      }
     }
 
     // 1) Check active Settings navigation item first (strictly unmounts when user switches to another tab!)
@@ -622,7 +639,7 @@
     const activeNavs = Array.from(
       doc.querySelectorAll('button[aria-current="page"], button[data-current="true"], [role="tab"][aria-selected="true"]')
     );
-    let sawActiveAppearanceNav = false;
+    let sawActiveAppearanceNav = sawActiveAppearanceSection;
     let sawOtherSettingsNav = false;
     for (let i = 0; i < activeNavs.length; i += 1) {
       const nav = activeNavs[i];
@@ -1372,7 +1389,7 @@
         observer = new win.MutationObserver((records) => {
           if (!disposed && isRelevantMutationBatch(records)) scheduleDomScan();
         });
-        observer.observe(doc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-current', 'data-current', 'aria-selected'] });
+        observer.observe(doc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-current', 'data-current', 'aria-selected', 'data-settings-active-section'] });
       } catch {
         observer = null;
       }

@@ -1,5 +1,5 @@
-/* Obsidian Prism Route B-CDP — Zero-Veil Obsidian/Crystal Glass Surface System for Orca Desktop v1.4.287-v1.4.310
- * Calibrated directly against Orca v1.4.287, v1.4.294, v1.4.295, v1.4.297, v1.4.299, v1.4.300-v1.4.301, v1.4.302-v1.4.304 and v1.4.305-v1.4.310 renderer CSS/JSX (shell-card data attributes & below-header collapsed-sidebar card mode, floating workspace shared tab strips & splits, pane-matched rounded pill tabs, inline borderless tab rename, auto-hide app rail, split terminal status pills, composer-surface question cards & worker dock pill, unified browser import modal, redesigned workspace cleanup settings & review dialog, grouped resumed-agents toast, media viewer scrim, Settings card, @pierre/highlights / @pierre/diffs syntax surfaces, and v1.4.305-v1.4.310 main-owned multi-window markers/tab window chips, usage machine picker popover and the curated --panel-surface token for .bg-panel-surface popovers).
+/* Obsidian Prism Route B-CDP — Zero-Veil Obsidian/Crystal Glass Surface System for Orca Desktop v1.4.287-v1.4.314
+ * Calibrated directly against Orca v1.4.287, v1.4.294, v1.4.295, v1.4.297, v1.4.299, v1.4.300-v1.4.301, v1.4.302-v1.4.304, v1.4.305-v1.4.310 and v1.4.311-v1.4.314 renderer CSS/JSX (shell-card data attributes, below-header collapsed-sidebar card mode & non-workspace [data-shell-card-page] transparency, floating workspace shared tab strips & splits, pane-matched rounded pill tabs, inline borderless tab rename, auto-hide app rail, split terminal status pills, lazy xterm CSS resilience, unified composer tray stack & tucked opaque composer card, composer-surface question cards & worker dock pill, unified browser import modal, redesigned workspace cleanup settings & review dialog, grouped resumed-agents toast, media viewer scrim, Settings card, @pierre/highlights / @pierre/diffs syntax surfaces, and v1.4.305-v1.4.314 main-owned multi-window markers/tab window chips, usage machine picker popover and the curated --panel-surface token for .bg-panel-surface popovers).
  * Performance Iron Law: ZERO blur filters on scrolling or full-window containers.
  * Security Iron Law: NEVER touches security-dialog custom properties, --discord-mention*, or .plugin-security-chrome; modals and popovers stay opaque.
  */
@@ -807,7 +807,10 @@ html[data-orca-prism="1"] .terminal-pane-root,
 html[data-orca-prism="1"] .terminal-pane-root.has-multiple-panes:not([data-pane-zoomed]) .pane,
 html[data-orca-prism="1"] [data-terminal-tab-id] .terminal.xterm,
 html[data-orca-prism="1"] [data-terminal-tab-id] .xterm-viewport,
-html[data-orca-prism="1"] [data-terminal-tab-id] .xterm-scrollable-element {
+html[data-orca-prism="1"] [data-terminal-tab-id] .xterm-scrollable-element,
+html[data-orca-prism="1"] .pane-manager-root .terminal.xterm,
+html[data-orca-prism="1"] .pane-manager-root .xterm-viewport,
+html[data-orca-prism="1"] .pane-manager-root .xterm-scrollable-element {
   background-color: transparent !important;
 }
 
@@ -844,6 +847,7 @@ html[data-orca-prism="1"] [data-shell-card] [data-workspace-shell-content] {
 
 html[data-orca-prism="1"] [data-shell-card] [data-workspace-shell-content]::before,
 html[data-orca-prism="1"] [data-shell-card] [data-workspace-shell-content][data-shell-card-settings]::before,
+html[data-orca-prism="1"] [data-shell-card] [data-workspace-shell-content][data-shell-card-page]::before,
 html[data-orca-prism="1"] [data-shell-card] [data-workspace-shell-content][data-shell-card-below-header]::before,
 html[data-orca-prism="1"] .tab-group-canvas,
 html[data-orca-prism="1"] [data-shell-card] .tab-group-canvas,
@@ -881,6 +885,7 @@ html[data-orca-prism="1"] #root [data-shell-card] [data-settings-card] {
 
 /* Real Orca non-terminal tab bodies & pending/empty shell .bg-background wrappers (excluding modals/dialogs/security chrome) */
 html[data-orca-prism="1"] [data-workspace-shell-content],
+html[data-orca-prism="1"]:is([data-window-material], [data-theme-background]) [data-shell-card] [data-workspace-shell-content]:is([data-shell-card-page], [data-shell-card-settings]),
 html[data-orca-prism="1"] [data-app-page-column],
 html[data-orca-prism="1"] [data-terminal-workbench-container] {
   background-color: transparent !important;
@@ -1077,6 +1082,22 @@ html[data-orca-prism="1"] [data-native-chat-root] .bg-chat-composer-surface {
   border-radius: 14px;
   box-shadow: inset 0 1px 0 var(--op-specular-top), var(--op-card-shadow);
   text-shadow: none;
+}
+
+/* Orca v1.4.311+ (#68001) unified docked composer tray stack: when tucked behind .native-chat-composer-card
+ * (margin-bottom: -0.5rem), keep the card base opaque (--op-modal-solid) so the tucked tray seam never bleeds through. */
+html[data-orca-prism="1"] [data-native-chat-root] [data-native-chat-composer-tray-stack]:has([data-composer-tray-row]) + :is(
+  [data-native-chat-composer-scope]:not([data-composer-has-notices]),
+  [data-native-chat-composer-dock-sibling]:not([hidden]):not([data-composer-has-notices])
+) .native-chat-composer-card:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  background-color: var(--op-modal-solid) !important;
+}
+
+html[data-orca-prism="1"] [data-native-chat-root] :is(
+  [data-native-chat-composer-tray-frame],
+  [data-native-chat-joined-card]
+):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  border-color: var(--op-hairline);
 }
 
 /* Orca v1.4.296-v1.4.299 (#59397) question cards paint via bg-chat-canvas + linear-gradient(var(--chat-composer-surface)):

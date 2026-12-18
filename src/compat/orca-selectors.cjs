@@ -1,4 +1,4 @@
-// Centralized 3-tier resilient selector registry for Orca Desktop v1.4.287-v1.4.310 (L0 readonly data + evaluator, zero deps)
+// Centralized 3-tier resilient selector registry for Orca Desktop v1.4.287-v1.4.314 (L0 readonly data + evaluator, zero deps)
 'use strict';
 
 const CONTRACT_TIERS = Object.freeze({
@@ -222,6 +222,52 @@ const ORCA_SELECTOR_CONTRACTS = Object.freeze([
     ['.bg-quiet-banner-surface', 'v1.4.310 PaneTopWarningBanner uses --quiet-banner-surface'],
     ['[data-pane-top-banner], .pane-top-banner', 'Pane top banner fallback'],
     ['[data-terminal-workbench-container], [data-workspace-shell-content]', 'Pane/workbench structural fallback']
+  ),
+  // ---------------------------------------------------------------------------------------------
+  // Orca Desktop v1.4.311-v1.4.314 additions (#68001 unified composer tray stack, v1.4.313 grouped
+  // Settings pages with [data-settings-active-section] & CommandDialog [data-command-dialog-surface],
+  // and v1.4.314 non-workspace [data-shell-card-page] / .app-layout[data-landing] shell markers).
+  // All remain `optional` so v1.4.287-v1.4.310 DOM snapshots always probe OK.
+  // ---------------------------------------------------------------------------------------------
+  mkContract(
+    'composerTrayStack',
+    'optional',
+    'conversation',
+    '1.4.311',
+    ['orca-glass.css'],
+    ['[data-native-chat-composer-tray-stack], [data-native-chat-composer-tray-frame]', 'v1.4.311 #68001 unified docked composer tray stack above .native-chat-composer-card'],
+    ['[data-native-chat-joined-card], [data-native-chat-tasks-slot], [data-native-chat-mcp-tray]', 'Composer joined card / tasks slot / MCP tray fallback'],
+    ['[data-native-chat-dock], [data-native-chat-root]', 'Native chat dock structural fallback']
+  ),
+  mkContract(
+    'settingsActiveSection',
+    'optional',
+    'settings',
+    '1.4.313',
+    ['orca-settings-ui.js', 'orca-glass.css'],
+    ['[data-settings-active-section]', 'v1.4.313 Settings scroll container stamping activeSectionId across grouped pages'],
+    ['.settings-content-scroll, [data-settings-section]', 'Settings scroll / section fallback'],
+    ['.settings-view-shell, [data-app-page-column]', 'Settings shell / page column structural fallback']
+  ),
+  mkContract(
+    'commandDialogSurface',
+    'optional',
+    'overlay',
+    '1.4.313',
+    ['orca-glass.css'],
+    ['[data-command-dialog-surface]', 'v1.4.313 CommandDialog overlay & content surface marker'],
+    ['[data-slot="command-dialog-content"], [role="dialog"]', 'Command dialog content / dialog fallback'],
+    ['body', 'Document body structural fallback']
+  ),
+  mkContract(
+    'shellCardPage',
+    'optional',
+    'shell',
+    '1.4.314',
+    ['orca-glass.css'],
+    ['[data-shell-card] [data-workspace-shell-content][data-shell-card-page], .app-layout[data-landing]', 'v1.4.314 non-workspace shell card page & Landing layout marker'],
+    ['[data-shell-card] [data-workspace-shell-content][data-shell-card-settings], [data-window-controls-inset]', 'Settings shell card / window controls inset fallback'],
+    ['[data-workspace-shell-content], [data-shell-card]', 'Workspace shell card structural fallback']
   ),
 ]);
 

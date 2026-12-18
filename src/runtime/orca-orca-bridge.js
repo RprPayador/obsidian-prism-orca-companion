@@ -1,4 +1,4 @@
-// Obsidian Prism Orca Companion — Verified Orca Desktop v1.4.287-v1.4.310 Live Data & Interaction Bridge
+// Obsidian Prism Orca Companion — Verified Orca Desktop v1.4.287-v1.4.314 Live Data & Interaction Bridge
 // Zero external dependencies. Dual Node (CommonJS module.exports) + Browser/Electron (window.__ORCA_PRISM_BRIDGE__).
 // Event-driven subscriptions ONLY (zero per-frame DOM polling). Never calls popout-gated revealAgent.
 (function (root) {
@@ -463,9 +463,32 @@
   const MODEL_PLACEHOLDER_RE =
     /^(?:模型|选择模型|默认模型|默认|加载中[….\s]*|model|models|select\s+model|choose\s+model|default|loading[….\s]*)$/i;
 
+  // Orca v1.4.311+ (dsh-model-id.ts): DSH wire IDs encode `[provider, model]` JSON tuples
+  // such as `["deepseek-official","deepseek-flash"]`. Unwrap to the model element cleanly.
+  function parseDshModelTuple(raw) {
+    if (typeof raw !== 'string') return null;
+    const trimmed = raw.trim();
+    if (!trimmed.startsWith('[')) return null;
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (
+        Array.isArray(parsed) &&
+        parsed.length === 2 &&
+        typeof parsed[0] === 'string' &&
+        typeof parsed[1] === 'string'
+      ) {
+        const provider = parsed[0].trim();
+        const model = parsed[1].trim();
+        if (provider || model) return [provider, model];
+      }
+    } catch {}
+    return null;
+  }
+
   function sanitizeResolvedModelLabel(raw) {
     if (typeof raw !== 'string') return null;
-    const txt = raw.trim();
+    const tuple = parseDshModelTuple(raw);
+    const txt = (tuple ? (tuple[1] || tuple[0]) : raw).trim();
     if (!txt || MODEL_PLACEHOLDER_RE.test(txt)) return null;
     return txt;
   }
@@ -5129,6 +5152,8 @@
     stripWorkspacePrefix,
     resolveBotOwnerForWorktree,
     fetchStructuredSessionModel,
+    parseDshModelTuple,
+    sanitizeResolvedModelLabel,
     readDomComposerModelLabel,
     hasApprovalWaitTerminalTitle,
     resolveRuntimeTerminalTitle,
