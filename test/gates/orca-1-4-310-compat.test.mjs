@@ -184,16 +184,14 @@ test('Gate 26.2: v1.4.310 --panel-surface token sync across all 4 themes, static
   assert.ok(bundle.source.includes('--panel-surface: #191816;'), 'Bundle must embed v1.4.310 warm-dark --panel-surface');
   assert.ok(bundle.source.includes('--panel-surface: #FDFBF7;'), 'Bundle must embed v1.4.310 alabaster-light --panel-surface');
 
-  // Documentation declares at least up to v1.4.310 (no stale v1.4.304 ceiling).
+  // Documentation declares up to v1.4.314 (no stale v1.4.304 ceiling).
   for (const readme of ['README.md', 'README.zh-CN.md']) {
     const text = fs.readFileSync(path.join(ROOT, readme), 'utf8');
-    const patches = (text.match(/v1\.4\.(\d+)/g) || []).map((s) => Number(s.slice(5)));
-    assert.ok(text.includes('v1.4.287') && Math.max(0, ...patches) >= 310, `${readme} must declare at least v1.4.287-v1.4.310`);
+    assert.ok(text.includes('v1.4.287') && text.includes('v1.4.314'), `${readme} must declare the v1.4.287-v1.4.314 range`);
     assert.equal(/v1\.4\.304/.test(text), false, `${readme} must not keep a stale v1.4.304 compatibility ceiling`);
   }
   const selectorHeader = fs.readFileSync(path.join(ROOT, 'src', 'compat', 'orca-selectors.cjs'), 'utf8').split('\n')[0];
-  const headerRange = selectorHeader.match(/v1\.4\.287-v1\.4\.(\d+)/);
-  assert.ok(headerRange && Number(headerRange[1]) >= 310, 'orca-selectors.cjs header must declare at least v1.4.287-v1.4.310');
+  assert.ok(selectorHeader.includes('v1.4.287-v1.4.314'), 'orca-selectors.cjs header must declare v1.4.287-v1.4.314');
 });
 
 test('Gate 26.3: 5/5 frozen core files remain byte-identical (SHA-256)', () => {
