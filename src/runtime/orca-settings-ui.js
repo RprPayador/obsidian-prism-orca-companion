@@ -643,6 +643,8 @@
     let sawOtherSettingsNav = false;
     for (let i = 0; i < activeNavs.length; i += 1) {
       const nav = activeNavs[i];
+      // Orca v1.4.316+ Sidebar Threads ThreadCard stamps button[data-thread-target][data-current="true"]
+      if (nav.hasAttribute?.('data-thread-target')) continue;
       const txt = getTrimmedText(nav);
       const isApp = APPEARANCE_TEXT_RE.test(txt);
       const isOther = !isApp && SETTINGS_EXCLUDE_TAB_RE.test(txt);

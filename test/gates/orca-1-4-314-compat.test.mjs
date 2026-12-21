@@ -414,10 +414,10 @@ test('Gate 27.4: v1.4.311-v1.4.314 glass CSS adaptations, static redlines, bundl
   assert.ok(bundle.source.includes('parseDshModelTuple'), 'built bundle must embed v1.4.311 DSH tuple parser');
   assert.ok(bundle.source.includes('data-settings-active-section'), 'built bundle must embed v1.4.313 Settings active-section tracker');
 
-  // Documentation & headers declare up to v1.4.314 (no stale v1.4.310 ceiling in READMEs)
+  // Documentation & headers declare up to v1.4.317 (no stale v1.4.310 ceiling in READMEs)
   for (const readme of ['README.md', 'README.zh-CN.md']) {
     const text = fs.readFileSync(path.join(ROOT, readme), 'utf8');
-    assert.ok(text.includes('v1.4.287') && text.includes('v1.4.314'), `${readme} must declare v1.4.287-v1.4.314`);
+    assert.ok(text.includes('v1.4.287') && text.includes('v1.4.317'), `${readme} must declare v1.4.287-v1.4.317`);
     assert.equal(/v1\.4\.310/.test(text), false, `${readme} must not keep a stale v1.4.310 ceiling`);
   }
   for (const rel of [
@@ -427,7 +427,7 @@ test('Gate 27.4: v1.4.311-v1.4.314 glass CSS adaptations, static redlines, bundl
     'src/runtime/orca-orca-bridge.js',
   ]) {
     const firstLine = fs.readFileSync(path.join(ROOT, rel), 'utf8').split('\n')[0];
-    assert.ok(firstLine.includes('v1.4.287-v1.4.314'), `${rel} header must declare v1.4.287-v1.4.314`);
+    assert.ok(firstLine.includes('v1.4.287-v1.4.317'), `${rel} header must declare v1.4.287-v1.4.317`);
   }
 });
 

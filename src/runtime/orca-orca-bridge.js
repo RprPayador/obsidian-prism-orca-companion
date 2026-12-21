@@ -1,4 +1,4 @@
-// Obsidian Prism Orca Companion — Verified Orca Desktop v1.4.287-v1.4.314 Live Data & Interaction Bridge
+// Obsidian Prism Orca Companion — Verified Orca Desktop v1.4.287-v1.4.317 Live Data & Interaction Bridge
 // Zero external dependencies. Dual Node (CommonJS module.exports) + Browser/Electron (window.__ORCA_PRISM_BRIDGE__).
 // Event-driven subscriptions ONLY (zero per-frame DOM polling). Never calls popout-gated revealAgent.
 (function (root) {
@@ -485,10 +485,22 @@
     return null;
   }
 
+  // Orca v1.4.315-v1.4.317 (model-id-label.ts): strip trailing context-window bracket suffixes (`claude-opus-5-5[1m]`).
+  const MODEL_WINDOW_SUFFIX_RE = /\[[^\]]*\]$/;
+
+  function stripModelWindowSuffix(raw) {
+    if (typeof raw !== 'string') return '';
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed.startsWith('[')) return trimmed;
+    const stripped = trimmed.replace(MODEL_WINDOW_SUFFIX_RE, '').trim();
+    return stripped || trimmed;
+  }
+
   function sanitizeResolvedModelLabel(raw) {
     if (typeof raw !== 'string') return null;
     const tuple = parseDshModelTuple(raw);
-    const txt = (tuple ? (tuple[1] || tuple[0]) : raw).trim();
+    const unwrapped = (tuple ? (tuple[1] || tuple[0]) : raw).trim();
+    const txt = stripModelWindowSuffix(unwrapped);
     if (!txt || MODEL_PLACEHOLDER_RE.test(txt)) return null;
     return txt;
   }
@@ -5153,6 +5165,7 @@
     resolveBotOwnerForWorktree,
     fetchStructuredSessionModel,
     parseDshModelTuple,
+    stripModelWindowSuffix,
     sanitizeResolvedModelLabel,
     readDomComposerModelLabel,
     hasApprovalWaitTerminalTitle,

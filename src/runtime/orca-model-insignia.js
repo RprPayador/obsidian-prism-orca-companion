@@ -562,7 +562,7 @@
       displayName: 'Mistral',
       shortBadge: 'Ms',
       regex: /mistral|codestral|devstral|mixtral|pixtral|ministral|magistral/i,
-      agentHintRegex: /\b(?:mistral|codestral|devstral|mixtral|pixtral)\b/i,
+      agentHintRegex: /\b(?:mistral(?:[-_]?vibe)?|codestral|devstral|mixtral|pixtral)\b/i,
       crystalShape: 'Flame stepped-chevron triple crystal',
       shimmerStyle: 'flameStep',
       trailStyle: 'flameCascadeSand',
@@ -917,6 +917,8 @@
 
   const PROVIDER_COLON_PREFIX_RE = /^([a-z][a-z_-]{1,24}):(.*)$/i;
   const PURE_MODEL_TAG_RE = /^(?:\d+(?:\.\d+)?[a-z0-9_-]*|latest|free|beta|alpha|preview|thinking|instruct|chat|fast|mini|pro|max|high|low|medium)$/i;
+  // Orca v1.4.315-v1.4.317 (model-id-label.ts): context-window bracket suffixes like `claude-opus-5-5[1m]`
+  const MODEL_WINDOW_SUFFIX_RE = /\[[^\]]*\]$/;
 
   // Orca v1.4.311+ (dsh-model-id.ts): DSH names models by JSON `[provider, model]` wire tuples,
   // e.g. `["deepseek-official","deepseek-flash"]`. Unwrap cleanly to [provider, model].
@@ -940,11 +942,19 @@
     return null;
   }
 
+  function stripModelWindowSuffix(rawModel) {
+    if (typeof rawModel !== 'string') return '';
+    const trimmed = rawModel.trim();
+    if (!trimmed || trimmed.startsWith('[')) return trimmed;
+    const stripped = trimmed.replace(MODEL_WINDOW_SUFFIX_RE, '').trim();
+    return stripped || trimmed;
+  }
+
   function formatShortModelName(rawModel, fallback) {
     const fb = fallback == null ? '' : String(fallback).trim();
     const tuple = parseDshModelTuple(rawModel);
     const unwrapped = tuple ? (tuple[1] || tuple[0]) : rawModel;
-    const raw = String(unwrapped == null ? '' : unwrapped).replace(/\s+/g, ' ').trim();
+    const raw = stripModelWindowSuffix(String(unwrapped == null ? '' : unwrapped).replace(/\s+/g, ' ').trim());
     if (!raw) return fb;
     let s = raw;
     if (s.includes('/')) {
@@ -958,14 +968,14 @@
         s = rhs;
       }
     }
-    s = s.replace(/\s+\(default\)$/i, '').replace(/\s+/g, ' ').trim();
+    s = stripModelWindowSuffix(s.replace(/\s+\(default\)$/i, '').replace(/\s+/g, ' ').trim());
     return s || fb;
   }
 
   function cleanModelDisplay(rawModel, fallbackName) {
     const tuple = parseDshModelTuple(rawModel);
     const unwrapped = tuple ? (tuple[1] || tuple[0]) : rawModel;
-    const s = String(unwrapped == null ? '' : unwrapped).replace(/\s+/g, ' ').trim();
+    const s = stripModelWindowSuffix(String(unwrapped == null ? '' : unwrapped).replace(/\s+/g, ' ').trim());
     if (!s) return fallbackName;
     if (s.length <= 48) return s;
     return s.slice(0, 45) + '...';
@@ -2970,6 +2980,7 @@
     contrastRatio,
     formatShortModelName,
     parseDshModelTuple,
+    stripModelWindowSuffix,
     resolveModelFamily,
     computeCrystalAnchor,
     drawModelCrystal,

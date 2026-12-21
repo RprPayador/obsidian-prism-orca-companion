@@ -1,4 +1,4 @@
-// Centralized 3-tier resilient selector registry for Orca Desktop v1.4.287-v1.4.314 (L0 readonly data + evaluator, zero deps)
+// Centralized 3-tier resilient selector registry for Orca Desktop v1.4.287-v1.4.317 (L0 readonly data + evaluator, zero deps)
 'use strict';
 
 const CONTRACT_TIERS = Object.freeze({
@@ -268,6 +268,52 @@ const ORCA_SELECTOR_CONTRACTS = Object.freeze([
     ['[data-shell-card] [data-workspace-shell-content][data-shell-card-page], .app-layout[data-landing]', 'v1.4.314 non-workspace shell card page & Landing layout marker'],
     ['[data-shell-card] [data-workspace-shell-content][data-shell-card-settings], [data-window-controls-inset]', 'Settings shell card / window controls inset fallback'],
     ['[data-workspace-shell-content], [data-shell-card]', 'Workspace shell card structural fallback']
+  ),
+  // ---------------------------------------------------------------------------------------------
+  // Orca Desktop v1.4.315-v1.4.317 additions (Bot Folders [data-bot-folder] / [data-bot-no-folder],
+  // Sidebar Threads [data-sidebar-threads-split] / [data-thread-target], redesigned
+  // [data-agent-launch-card], and main-window Settings layout [data-main-settings] /
+  // [data-settings-navigation-sheet]). All stay `optional` so v1.4.287-v1.4.314 shells probe OK.
+  // ---------------------------------------------------------------------------------------------
+  mkContract(
+    'botFolder',
+    'optional',
+    'shell',
+    '1.4.315',
+    ['orca-glass.css'],
+    ['[data-bot-folder], [data-bot-folder-header], [data-bot-no-folder]', 'v1.4.315-v1.4.317 Bot Folders row, folder header & sticky No-folder drop bar'],
+    ['[data-bot-new-menu], [data-bot-parent-folder], [data-bot-group-header]', 'Bot new menu / parent folder / group header fallback'],
+    ['[data-bot-sidebar-list], [data-worktree-sidebar-container]', 'Bot sidebar list / worktree sidebar structural fallback']
+  ),
+  mkContract(
+    'sidebarThreads',
+    'optional',
+    'shell',
+    '1.4.316',
+    ['orca-glass.css', 'orca-settings-ui.js'],
+    ['[data-sidebar-threads-split], [data-thread-target]', 'v1.4.316-v1.4.317 Sidebar Threads split section & thread card trigger'],
+    ['[data-sidebar-bots-split], [data-worktree-sidebar-container]', 'Sidebar bots split / worktree sidebar fallback'],
+    ['[data-app-left-column] aside, [data-app-left-column]', 'Left sidebar column structural fallback']
+  ),
+  mkContract(
+    'agentLaunchCard',
+    'optional',
+    'overlay',
+    '1.4.317',
+    ['orca-glass.css'],
+    ['[data-agent-launch-card]', 'v1.4.316-v1.4.317 redesigned AgentLaunchCard with inline prompt composer & model button'],
+    ['[data-agent-launch-picker], [data-agent-launch-setup]', 'Legacy agent launch picker / setup container fallback'],
+    ['[data-radix-popper-content-wrapper], [role="dialog"]', 'Popper / dialog structural fallback']
+  ),
+  mkContract(
+    'mainSettingsShell',
+    'optional',
+    'settings',
+    '1.4.317',
+    ['orca-glass.css', 'orca-settings-ui.js'],
+    ['.app-layout[data-main-settings], [data-settings-navigation-sheet]', 'v1.4.317 main-window Settings layout attribute & navigation sheet marker'],
+    ['[data-settings-active-section], .settings-view-shell', 'Settings active section / view shell fallback'],
+    ['[data-shell-card] [data-workspace-shell-content], #root', 'Shell content / root structural fallback']
   ),
 ]);
 

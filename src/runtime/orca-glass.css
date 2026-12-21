@@ -1,5 +1,5 @@
-/* Obsidian Prism Route B-CDP — Zero-Veil Obsidian/Crystal Glass Surface System for Orca Desktop v1.4.287-v1.4.314
- * Calibrated directly against Orca v1.4.287, v1.4.294, v1.4.295, v1.4.297, v1.4.299, v1.4.300-v1.4.301, v1.4.302-v1.4.304, v1.4.305-v1.4.310 and v1.4.311-v1.4.314 renderer CSS/JSX (shell-card data attributes, below-header collapsed-sidebar card mode & non-workspace [data-shell-card-page] transparency, floating workspace shared tab strips & splits, pane-matched rounded pill tabs, inline borderless tab rename, auto-hide app rail, split terminal status pills, lazy xterm CSS resilience, unified composer tray stack & tucked opaque composer card, composer-surface question cards & worker dock pill, unified browser import modal, redesigned workspace cleanup settings & review dialog, grouped resumed-agents toast, media viewer scrim, Settings card, @pierre/highlights / @pierre/diffs syntax surfaces, and v1.4.305-v1.4.314 main-owned multi-window markers/tab window chips, usage machine picker popover and the curated --panel-surface token for .bg-panel-surface popovers).
+/* Obsidian Prism Route B-CDP — Zero-Veil Obsidian/Crystal Glass Surface System for Orca Desktop v1.4.287-v1.4.317
+ * Calibrated directly against Orca v1.4.287, v1.4.294, v1.4.295, v1.4.297, v1.4.299, v1.4.300-v1.4.301, v1.4.302-v1.4.304, v1.4.305-v1.4.310, v1.4.311-v1.4.314 and v1.4.315-v1.4.317 renderer CSS/JSX (shell-card data attributes, below-header collapsed-sidebar card mode & non-workspace [data-shell-card-page] / [data-main-settings] transparency, floating workspace shared tab strips & splits, pane-matched rounded pill tabs, inline borderless tab rename, auto-hide app rail, Bot Folders & sticky [data-bot-no-folder] drop bar, Sidebar Threads [data-sidebar-threads-split] sticky Done header & scroll layer, redesigned [data-agent-launch-card], split terminal status pills, lazy xterm CSS resilience, unified composer tray stack & tucked opaque composer card, composer-surface question cards & worker dock pill, unified browser import modal, redesigned workspace cleanup settings & review dialog, grouped resumed-agents toast, media & video-notes viewer scrim, file explorer flashing-row contrast, Settings card, @pierre/highlights / @pierre/diffs syntax surfaces, and v1.4.305-v1.4.317 main-owned multi-window markers/tab window chips, usage machine picker popover and the curated --panel-surface token for .bg-panel-surface popovers).
  * Performance Iron Law: ZERO blur filters on scrolling or full-window containers.
  * Security Iron Law: NEVER touches security-dialog custom properties, --discord-mention*, or .plugin-security-chrome; modals and popovers stay opaque.
  */
@@ -792,7 +792,8 @@ html[data-orca-prism="1"] [data-room-overlay-tab-id] {
 /* Promote primary transparent scroll containers to independent GPU scroll layers so scrolling over WebGL2 never forces full-viewport main-thread repaints */
 html[data-orca-prism="1"] [data-native-chat-scroll],
 html[data-orca-prism="1"] [data-worktree-sidebar],
-html[data-orca-prism="1"] [data-bot-sidebar-list] {
+html[data-orca-prism="1"] [data-bot-sidebar-list],
+html[data-orca-prism="1"] [data-sidebar-threads-split] .worktree-sidebar-scrollbar {
   will-change: scroll-position;
 }
 
@@ -884,6 +885,7 @@ html[data-orca-prism="1"] #root [data-shell-card] [data-settings-card] {
 }
 
 /* Real Orca non-terminal tab bodies & pending/empty shell .bg-background wrappers (excluding modals/dialogs/security chrome) */
+html[data-orca-prism="1"] .app-layout[data-main-settings],
 html[data-orca-prism="1"] [data-workspace-shell-content],
 html[data-orca-prism="1"]:is([data-window-material], [data-theme-background]) [data-shell-card] [data-workspace-shell-content]:is([data-shell-card-page], [data-shell-card-settings]),
 html[data-orca-prism="1"] [data-app-page-column],
@@ -931,6 +933,17 @@ html[data-orca-prism="1"] [data-app-left-column] .titlebar-left {
   background: transparent !important;
   background-color: transparent !important;
   border-right-color: transparent;
+}
+
+/* Orca v1.4.315-v1.4.317 sticky left-sidebar overlays (Bot Folders "No folder" drop bar &
+ * expanded Sidebar Threads sticky "Done" header) sit over scrolling rows: keep solid theme-synced backing */
+html[data-orca-prism="1"] [data-app-left-column] :is(
+  [data-bot-no-folder],
+  [data-bot-no-folder].bg-worktree-sidebar,
+  [data-sidebar-threads-split] .sticky.bg-worktree-sidebar
+):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  background-color: var(--op-modal-solid) !important;
+  border-color: var(--op-hairline);
 }
 
 /* v1.4.294 auto-hidden / peeking floating App Rail keeps crisp opaque surface over workspace content */
@@ -1143,7 +1156,7 @@ html[data-orca-prism="1"] .monaco-editor .monaco-editor-background {
 html[data-orca-prism="1"] [role="dialog"]:not(.plugin-security-chrome):not(:has(.plugin-security-chrome)):not(.bg-media-canvas):not(:has(.bg-media-canvas)):where(:not(.bg-transparent):not(.text-media-canvas-foreground):not([data-native-chat-copy-image-src]):not(:has(.bg-media-surface))),
 html[data-orca-prism="1"] [role="alertdialog"]:not(.plugin-security-chrome):not(:has(.plugin-security-chrome)),
 html[data-orca-prism="1"] [role="menu"]:not(.plugin-security-chrome),
-html[data-orca-prism="1"] [role="listbox"]:not(.plugin-security-chrome):not([data-worktree-sidebar]):not([data-app-left-column] *):not([data-radix-popper-content-wrapper] *):not([role="dialog"] *):not([data-agent-launch-picker] *),
+html[data-orca-prism="1"] [role="listbox"]:not(.plugin-security-chrome):not([data-worktree-sidebar]):not([data-app-left-column] *):not([data-radix-popper-content-wrapper] *):not([role="dialog"] *):not([data-agent-launch-picker] *):not([data-agent-launch-card] *),
 html[data-orca-prism="1"] [data-radix-popper-content-wrapper] > :not(.plugin-security-chrome):not(:has(.plugin-security-chrome)):not(.bg-media-canvas):not(:has(.bg-media-canvas)):where(:not(.bg-transparent):not(:has(.bg-media-surface))) {
   background-color: var(--op-modal-solid);
   color: var(--op-fg);
@@ -1609,6 +1622,12 @@ html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca
 
 html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) .border-status-warning-border:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
   border-color: var(--op-warning-border);
+}
+
+/* Orca v1.4.315-v1.4.317 File Explorer flashing-row ::before highlight: sync warning tint under cross-host light themes */
+html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) [data-file-explorer-row][data-flashing='true']:not(.plugin-security-chrome):not(.plugin-security-chrome *)::before {
+  background: var(--op-warning-bg);
+  box-shadow: inset 0 0 0 1px var(--op-warning-border);
 }
 
 /* Floating workspace panel light-mode elevation under dark host (v1.4.299 #57500) */
