@@ -273,7 +273,7 @@ const ORCA_SELECTOR_CONTRACTS = Object.freeze([
   // Orca Desktop v1.4.315-v1.4.317 additions (Bot Folders [data-bot-folder] / [data-bot-no-folder],
   // Sidebar Threads [data-sidebar-threads-split] / [data-thread-target], redesigned
   // [data-agent-launch-card], and main-window Settings layout [data-main-settings] /
-  // [data-settings-navigation-sheet]). All stay `optional` so v1.4.287-v1.4.314 shells probe OK.
+  // [data-settings-navigation-sheet]). All stay `optional` so v1.4.287-v1.4.317 shells probe OK.
   // ---------------------------------------------------------------------------------------------
   mkContract(
     'botFolder',

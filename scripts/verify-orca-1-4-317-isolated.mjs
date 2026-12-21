@@ -4,14 +4,16 @@
 // Strictly isolated from the user's live Orca Desktop instance:
 //   1. Launches a dedicated Orca Desktop v1.4.317 binary in a throw-away sandbox
 //      (separate --user-data-dir, separate HOME/APPDATA/LOCALAPPDATA, ephemeral DevTools port).
-//   2. Verifies the live renderer reports version 1.4.317 via window.api.app.getVersion().
+//   2. Records live renderer & diagnostics version metadata (window.api version probes +
+//      sandbox runtime diagnostics) alongside Electron/Chromium userAgent.
 //   3. Records the live 3-tier selector contract probe BEFORE and AFTER injection.
 //   4. Captures Page.captureScreenshot evidence (>= 9 screenshots) across untouched host,
 //      obsidian-dark / crystal-light / alabaster-light / warm-dark themes, lotus-pond & flowing-code
-//      backgrounds, model/agent picker (.bg-panel-surface / [data-agent-launch-card]),
-//      status-bar quick popover, grouped Settings -> Appearance card mount/unmount (dark & light),
-//      and Bot Folders / Sidebar Threads / tab-bar chrome.
-//   5. Always terminates the sandbox process and deletes the temporary sandbox directory on exit.
+//      backgrounds, composer model picker, Bot "+" menu / Agent Launch surfaces,
+//      status-bar quick popover, and grouped Settings -> Appearance card mount/unmount (dark & light).
+//   5. Gracefully shuts down the entire sandbox Electron + runtime child process tree via
+//      allowlisted CDP Page.close / Runtime.evaluate + pure-Node sandbox PID teardown, deletes the
+//      temporary sandbox directory, and fails with a non-zero exit code if cleanup.removed !== true.
 //
 // Usage:
 //   ORCA_EXE=%TEMP%\orca-317-app\Orca.exe node scripts/verify-orca-1-4-317-isolated.mjs
@@ -67,24 +69,197 @@ function makeSandboxDirs() {
   return dirs;
 }
 
+function waitForProcExit(proc, timeoutMs = 8000) {
+  if (!proc || proc.exitCode !== null || proc.signalCode !== null) {
+    return Promise.resolve(true);
+  }
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (exited) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      proc.removeListener?.('exit', onExit);
+      resolve(exited);
+    };
+    const onExit = () => finish(true);
+    const timer = setTimeout(() => finish(proc.exitCode !== null || proc.signalCode !== null), timeoutMs);
+    proc.once?.('exit', onExit);
+  });
+}
+
+// Discover any numeric PIDs persisted strictly inside our throw-away sandbox directory
+// (e.g. daemon/runtime .pid or lock JSON files) so orphaned child runtimes can be stopped
+// with pure Node process.kill() without invoking any disallowed shell primitives.
+function collectSandboxRecordedPids(rootDir) {
+  const pids = new Set();
+  if (!rootDir || !fs.existsSync(rootDir)) return pids;
+  const stack = [{ dir: rootDir, depth: 0 }];
+  let visited = 0;
+  while (stack.length > 0 && visited < 400) {
+    const { dir, depth } = stack.pop();
+    visited += 1;
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const ent of entries) {
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) {
+        if (depth < 6 && !/^(?:Cache|Code Cache|GPUCache|DawnGraphiteCache|DawnWebGPUCache|IndexedDB|Local Storage)$/i.test(ent.name)) {
+          stack.push({ dir: full, depth: depth + 1 });
+        }
+        continue;
+      }
+      if (!ent.isFile()) continue;
+      if (!/(?:\.pid|\.lock|daemon.*\.json|runtime.*\.json|server.*\.json)$/i.test(ent.name)) continue;
+      try {
+        const st = fs.statSync(full);
+        if (st.size <= 0 || st.size > 65536) continue;
+        const txt = fs.readFileSync(full, 'utf8').trim();
+        if (/^\d{2,7}$/.test(txt)) {
+          const n = Number(txt);
+          if (n > 4 && n !== process.pid) pids.add(n);
+        } else if (txt.startsWith('{')) {
+          const parsed = JSON.parse(txt);
+          for (const key of ['pid', 'daemonPid', 'runtimePid', 'serverPid']) {
+            const n = Number(parsed?.[key]);
+            if (Number.isInteger(n) && n > 4 && n !== process.pid) pids.add(n);
+          }
+        }
+      } catch {}
+    }
+  }
+  return pids;
+}
+
+function killSandboxRecordedPids(rootDir, mainPid) {
+  const pids = collectSandboxRecordedPids(rootDir);
+  if (mainPid && Number.isInteger(mainPid) && mainPid > 4 && mainPid !== process.pid) {
+    pids.delete(mainPid);
+  }
+  const stopped = [];
+  for (const pid of pids) {
+    try {
+      process.kill(pid, 0);
+      process.kill(pid);
+      stopped.push(pid);
+    } catch {}
+  }
+  return stopped;
+}
+
 function terminateProc(proc) {
   if (!proc || typeof proc.kill !== 'function') return;
   try {
-    proc.kill();
+    if (proc.exitCode === null && proc.signalCode === null) {
+      proc.kill();
+    }
   } catch {}
   if (activeProc === proc) activeProc = null;
 }
 
-async function removeDirWithRetry(dir, retries = 14) {
+async function shutdownSandboxProcessTree(launched, session, dirs) {
+  const proc = launched?.proc || null;
+  const mainPid = proc?.pid || null;
+  const info = {
+    mainPid,
+    gracefulCloseAttempted: false,
+    gracefulExited: false,
+    forcedKill: false,
+    sandboxChildPidsStopped: [],
+    finalExitCode: proc?.exitCode ?? null,
+    finalSignalCode: proc?.signalCode ?? null,
+  };
+
+  // 1) Trigger Electron's own graceful shutdown via allowlisted CDP (Page.close + window.close)
+  //    so Electron tears down all GPU/renderer/utility/orca-runtime child processes and closes
+  //    every file handle in user-data cleanly.
+  if (session) {
+    info.gracefulCloseAttempted = true;
+    await session
+      .evaluate(
+        `(() => {
+          try {
+            if (window.api && window.api.app && typeof window.api.app.quit === 'function') {
+              window.api.app.quit();
+              return 'api.app.quit';
+            }
+          } catch {}
+          try { window.close(); } catch {}
+          return 'window.close';
+        })()`,
+        false,
+        3000
+      )
+      .catch(() => {});
+    await session.send('Page.close', {}, 3000).catch(() => {});
+    try {
+      session.close?.();
+    } catch {}
+  }
+
+  if (proc) {
+    info.gracefulExited = await waitForProcExit(proc, 9000);
+  }
+
+  // 2) Stop any sandbox-recorded child daemon PIDs strictly inside dirs.base
+  if (dirs?.base) {
+    info.sandboxChildPidsStopped.push(...killSandboxRecordedPids(dirs.base, mainPid));
+  }
+
+  // 3) Hard-kill main process if it did not exit gracefully, then wait for exit
+  if (proc && proc.exitCode === null && proc.signalCode === null) {
+    info.forcedKill = true;
+    terminateProc(proc);
+    await waitForProcExit(proc, 5000);
+  } else if (activeProc === proc) {
+    activeProc = null;
+  }
+
+  info.finalExitCode = proc?.exitCode ?? null;
+  info.finalSignalCode = proc?.signalCode ?? null;
+  return info;
+}
+
+export async function removeDirWithRetry(dir, { retries = 24, delayMs = 500, onRetry = null } = {}) {
+  let lastError = null;
   for (let i = 0; i < retries; i += 1) {
     try {
       fs.rmSync(dir, { recursive: true, force: true });
-    } catch {}
-    if (!fs.existsSync(dir)) return true;
-    terminateProc(activeProc);
-    await sleep(450);
+      lastError = null;
+    } catch (err) {
+      lastError = String(err?.message || err);
+    }
+    if (!fs.existsSync(dir)) return { removed: true, attempts: i + 1, lastError: null };
+    if (typeof onRetry === 'function') {
+      try {
+        await onRetry(i);
+      } catch {}
+    }
+    await sleep(delayMs);
   }
-  return !fs.existsSync(dir);
+  const exists = fs.existsSync(dir);
+  return {
+    removed: !exists,
+    attempts: retries,
+    lastError: exists ? (lastError || `Directory still exists after ${retries} attempts`) : null,
+  };
+}
+
+export function enforceCleanupOutcome(report, cleanupResult, currentCode = 0) {
+  const removed = Boolean(cleanupResult?.removed);
+  let nextCode = currentCode;
+  if (!removed) {
+    const detail = cleanupResult?.lastError ? ` (${cleanupResult.lastError})` : '';
+    const msg = `Sandbox cleanup failed: ${report.cleanup?.sandboxBase || 'sandbox directory'} was not removed${detail}`;
+    if (!Array.isArray(report.errors)) report.errors = [];
+    report.errors.push(msg);
+    nextCode = 1;
+  }
+  return nextCode;
 }
 
 async function launchIsolatedOrca(orcaExe, dirs) {
@@ -105,7 +280,7 @@ async function launchIsolatedOrca(orcaExe, dirs) {
   const stderrLines = [];
   activeProc = proc;
   proc.stderr?.on('data', (d) => {
-    if (stderrLines.length < 80) stderrLines.push(String(d).trim());
+    if (stderrLines.length < 120) stderrLines.push(String(d).trim());
   });
 
   const portFile = path.join(dirs.userDataDir, 'DevToolsActivePort');
@@ -197,6 +372,44 @@ const dismissOnboarding = async (session) => {
   return history;
 };
 
+const dismissCoachmarks = async (session) => {
+  const dismissed = [];
+  for (let i = 0; i < 4; i += 1) {
+    const res = await session
+      .evaluate(
+        `(() => {
+          const overlays = Array.from(document.querySelectorAll('[data-contextual-tour-overlay], [role="dialog"]')).filter((el) => {
+            const r = el.getBoundingClientRect();
+            if (r.width <= 0 || r.height <= 0) return false;
+            const txt = (el.textContent || '').trim();
+            return el.hasAttribute('data-contextual-tour-overlay') || /从这里启动新智能体|Start a new agent|1\\s*\\/\\s*3/i.test(txt);
+          });
+          if (!overlays.length) return 'none';
+          const ov = overlays[overlays.length - 1];
+          const btns = Array.from(ov.querySelectorAll('button')).filter((b) => {
+            const r = b.getBoundingClientRect();
+            return r.width > 0 && r.height > 0;
+          });
+          const closeBtn = btns.find((b) => {
+            const aria = (b.getAttribute('aria-label') || '').trim();
+            const txt = (b.textContent || '').trim();
+            return /^(?:关闭|Close|Dismiss|跳过|Skip)$/i.test(aria) || /^(?:×|✕|跳过|Skip)$/i.test(txt) || (!txt && b.querySelector('svg'));
+          });
+          if (!closeBtn) return 'no-close-btn';
+          closeBtn.click();
+          return 'closed:' + ((closeBtn.getAttribute('aria-label') || closeBtn.textContent || 'icon').trim());
+        })()`,
+        false,
+        8000
+      )
+      .catch((e) => 'error:' + String(e?.message || e));
+    dismissed.push(res);
+    if (res === 'none' || res === 'no-close-btn') break;
+    await sleep(600);
+  }
+  return dismissed;
+};
+
 const openFirstWorktree = async (session) => {
   const clicked = await session
     .evaluate(
@@ -226,6 +439,14 @@ const openFirstWorktree = async (session) => {
   return clicked;
 };
 
+function detectVersionFromStderr(lines) {
+  const joined = Array.isArray(lines) ? lines.join('\n') : '';
+  const m =
+    joined.match(/appVersion:\s*['"](\d+\.\d+\.\d+)['"]/) ||
+    joined.match(/daemon-host-profiles[\\/][^\\/]+[\\/](\d+\.\d+\.\d+)[\\/]/);
+  return m ? m[1] : '';
+}
+
 async function main() {
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const orcaExe = resolveOrcaBinary();
@@ -240,6 +461,7 @@ async function main() {
     probePostInjection: null,
     settingsCheck: null,
     settingsLightCheck: null,
+    botNewMenuCheck: null,
     domFacts: {},
     errors: [],
   };
@@ -263,23 +485,46 @@ async function main() {
     report.steps.push({ step: 'app-ready', ok: Boolean(appReady) });
 
     report.domFacts.userAgent = await session.evaluate('navigator.userAgent', false, 8000).catch(() => '');
-    report.domFacts.hostVersion = await session
+    const versionProbe = await session
       .evaluate(
         `(async () => {
-          try {
-            if (window.api && window.api.app && typeof window.api.app.getVersion === 'function') {
-              const v = await window.api.app.getVersion();
-              if (v) return String(v);
+          const attempts = [];
+          const tryFn = async (label, fn) => {
+            if (typeof fn !== 'function') return null;
+            try {
+              const v = await fn();
+              if (typeof v === 'string' && v.trim()) return { version: v.trim(), source: label };
+              if (v && typeof v === 'object') {
+                const candidate = v.version || v.appVersion || v.result?.version || v.result?.appVersion;
+                if (typeof candidate === 'string' && candidate.trim()) return { version: candidate.trim(), source: label };
+              }
+            } catch (e) {
+              attempts.push(label + ':' + String(e?.message || e));
             }
-          } catch {}
+            return null;
+          };
+          const hits = [
+            await tryFn('window.api.app.getVersion', window.api?.app?.getVersion),
+            await tryFn('window.api.app.getAppVersion', window.api?.app?.getAppVersion),
+            await tryFn('window.api.getAppVersion', window.api?.getAppVersion),
+            await tryFn('window.api.getVersion', window.api?.getVersion),
+            await tryFn('window.api.ui.getAppVersion', window.api?.ui?.getAppVersion),
+          ].filter(Boolean);
+          if (hits.length) return { ...hits[0], apiKeys: window.api ? Object.keys(window.api) : [] };
           const el = document.querySelector('[data-orca-version], [data-app-version]');
-          if (el) return el.getAttribute('data-orca-version') || el.getAttribute('data-app-version');
-          return '';
+          if (el) {
+            const v = (el.getAttribute('data-orca-version') || el.getAttribute('data-app-version') || '').trim();
+            if (v) return { version: v, source: 'dom-attr', apiKeys: window.api ? Object.keys(window.api) : [] };
+          }
+          return { version: '', source: 'none', apiKeys: window.api ? Object.keys(window.api) : [], attempts };
         })()`,
         true,
         10000
       )
-      .catch(() => '');
+      .catch(() => ({ version: '', source: 'error' }));
+    report.domFacts.hostVersion = versionProbe.version || '';
+    report.domFacts.hostVersionSource = versionProbe.source || 'none';
+    report.domFacts.windowApiKeys = versionProbe.apiKeys || [];
 
     await sleep(6000);
 
@@ -319,13 +564,13 @@ async function main() {
       )
       .catch((e) => ({ error: String(e?.message || e) }));
 
-    // 1) Pre-injection selector probe
+    // 1) Pre-injection selector probe (on initial shell before onboarding dismissal)
     const probeExpr = selectorsMod.buildLiveProbeExpression(selectorsMod.ORCA_SELECTOR_CONTRACTS, {});
     report.probePreInjection = await session.evaluate(probeExpr, false, 20000).catch((e) => ({
       error: String(e?.message || e),
     }));
 
-    // 1b) Dismiss onboarding so real workspace renders, open worktree + tab
+    // 1b) Dismiss onboarding + coachmarks so real workspace renders cleanly, open worktree + tab
     await waitFor(session, `!!document.querySelector('[data-onboarding-overlay], [data-slot="dialog-content"]')`, 15000);
     report.onboarding = await dismissOnboarding(session);
     await sleep(1500);
@@ -352,7 +597,9 @@ async function main() {
         .catch(() => {});
       await sleep(2500);
     }
-    await sleep(2500);
+    await sleep(2000);
+    report.coachmarksDismissed = await dismissCoachmarks(session);
+    await sleep(800);
 
     report.domFacts.hostShell = await session
       .evaluate(
@@ -376,6 +623,7 @@ async function main() {
           hasWindowControlsInset: !!document.querySelector('[data-window-controls-inset]'),
           rootClasses: document.documentElement.className,
           onboardingModalOpen: !!document.querySelector('[data-onboarding-overlay]'),
+          coachmarkOpen: !!document.querySelector('[data-contextual-tour-overlay]'),
         }))()`,
         false,
         15000
@@ -418,7 +666,7 @@ async function main() {
     // Shot 1: Obsidian Dark + Lotus Pond
     report.screenshots.push(await capturePng(session, path.join(OUT_DIR, '01-obsidian-dark-lotus-pond.png')));
 
-    // 3) Model/Agent launch picker popover (.bg-panel-surface / [data-agent-launch-card])
+    // 3) Composer model/agent picker popover
     const pickerShot = async (label, file, selector) => {
       const openedPicker = await session
         .evaluate(
@@ -442,6 +690,7 @@ async function main() {
         .evaluate(
           `(() => {
             const pick = document.querySelector('[data-agent-launch-picker], [data-agent-launch-card]');
+            const popper = document.querySelector('[data-radix-popper-content-wrapper] > *');
             const panel = document.querySelector('.bg-panel-surface');
             const read = (el) => {
               if (!el) return null;
@@ -450,6 +699,7 @@ async function main() {
             };
             return {
               picker: read(pick),
+              popperChild: read(popper),
               panelSurface: read(panel),
               panelCount: document.querySelectorAll('.bg-panel-surface').length,
               launchCardCount: document.querySelectorAll('[data-agent-launch-card]').length,
@@ -460,18 +710,44 @@ async function main() {
         )
         .catch((e) => ({ error: String(e?.message || e) }));
       report.pickers = report.pickers || {};
-      report.pickers[label] = { openedPicker, mounted: Boolean(mounted), surface };
+      report.pickers[label] = { selector, openedPicker, mounted: Boolean(mounted), surface };
       report.screenshots.push(await capturePng(session, path.join(OUT_DIR, file)));
       await session
         .evaluate(`(() => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true; })()`, false, 8000)
         .catch(() => {});
       await sleep(700);
     };
-    // Shot 2: Agent/model picker dark
+    // Shot 2: Composer model/agent picker dark
     await pickerShot('obsidian-dark', '02-agent-launch-picker-obsidian-dark.png', '[data-composer-control="model"] button');
-    if (!report.pickers['obsidian-dark'].mounted) {
-      await pickerShot('obsidian-dark-new-menu', '02b-bot-new-menu-obsidian-dark.png', '[data-bot-new-menu]');
-    }
+
+    // Probe v1.4.315+ Bot "+" menu (New bot / group chat / folder)
+    const botMenuOpened = await session
+      .evaluate(
+        `(() => {
+          const btn = document.querySelector('[data-bot-new-menu]');
+          if (!btn) return { clicked: false };
+          btn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+          btn.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
+          btn.click();
+          return { clicked: true };
+        })()`,
+        false,
+        8000
+      )
+      .catch((e) => ({ error: String(e?.message || e) }));
+    await sleep(700);
+    const botMenuItems = await session
+      .evaluate(
+        `(() => Array.from(document.querySelectorAll('[role="menuitem"]')).map((el) => (el.textContent || '').replace(/\\s+/g, ' ').trim()).filter(Boolean))()`,
+        false,
+        8000
+      )
+      .catch(() => []);
+    report.botNewMenuCheck = { ...botMenuOpened, menuItems: botMenuItems };
+    await session
+      .evaluate(`(() => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true; })()`, false, 8000)
+      .catch(() => {});
+    await sleep(500);
 
     // 4) Status-bar quick popover (Shot 3)
     const openedPopover = await session
@@ -597,7 +873,7 @@ async function main() {
     // Shot 4: Settings Appearance dark + grouped unmount check
     report.settingsCheck = await openSettingsAndVerify('04-settings-appearance-dark.png', true);
 
-    // 6) Light theme (crystal-light) + lotus-pond (Shot 5) + model picker (Shot 6) + Settings Appearance light (Shot 7)
+    // 6) Light theme (crystal-light) + lotus-pond (Shot 5) + composer model picker (Shot 6) + Settings Appearance light (Shot 7)
     const lightCfg = { ...darkCfg, theme: 'crystal-light' };
     await session.evaluate(bundleMod.buildConfigApplyExpression(lightCfg), false, 20000);
     await waitFor(session, `document.documentElement.getAttribute('data-orca-prism-theme') === 'crystal-light'`, 15000);
@@ -630,30 +906,56 @@ async function main() {
     report.errors.push(String(err?.stack || err));
     code = 1;
   } finally {
-    try {
-      session?.close?.();
-    } catch {}
-    terminateProc(launched?.proc);
-    await sleep(900);
-    const removed = await removeDirWithRetry(dirs.base);
-    report.cleanup = { sandboxBase: dirs.base, removed, stderrTail: launched?.stderrLines?.slice(-8) || [] };
+    const teardown = await shutdownSandboxProcessTree(launched, session, dirs);
+    session = null;
+    if (!report.domFacts.hostVersion) {
+      const stderrVersion = detectVersionFromStderr(launched?.stderrLines);
+      if (stderrVersion) {
+        report.domFacts.hostVersion = stderrVersion;
+        report.domFacts.hostVersionSource = 'main-process-stderr';
+      }
+    }
+    const rmResult = await removeDirWithRetry(dirs.base, {
+      retries: 24,
+      delayMs: 500,
+      onRetry: () => {
+        killSandboxRecordedPids(dirs.base, launched?.proc?.pid || null);
+        terminateProc(launched?.proc);
+      },
+    });
+    report.cleanup = {
+      sandboxBase: dirs.base,
+      removed: rmResult.removed,
+      attempts: rmResult.attempts,
+      lastError: rmResult.lastError,
+      teardown,
+      stderrTail: launched?.stderrLines?.slice(-8) || [],
+    };
+    code = enforceCleanupOutcome(report, rmResult, code);
     fs.writeFileSync(path.join(OUT_DIR, 'isolated-sandbox-report.json'), JSON.stringify(report, null, 2));
   }
 
   const pre = report.probePreInjection?.overallStatus || 'n/a';
   const post = report.probePostInjection?.overallStatus || 'n/a';
-  console.log(`[verify-1.4.317] host=${orcaExe} version=${report.domFacts.hostVersion || 'unknown'}`);
+  console.log(
+    `[verify-1.4.317] host=${orcaExe} version=${report.domFacts.hostVersion || 'unknown'} (${report.domFacts.hostVersionSource || 'none'})`
+  );
   console.log(`[verify-1.4.317] probe pre-injection=${pre} post-injection=${post}`);
-  console.log(`[verify-1.4.317] screenshots=${report.screenshots.length} cleanupRemoved=${report.cleanup?.removed}`);
+  console.log(
+    `[verify-1.4.317] screenshots=${report.screenshots.length} cleanupRemoved=${report.cleanup?.removed} gracefulExited=${report.cleanup?.teardown?.gracefulExited}`
+  );
   console.log(`[verify-1.4.317] report=${path.join(OUT_DIR, 'isolated-sandbox-report.json')}`);
-  if (report.errors.length) {
-    console.error(report.errors.join('\n'));
-    process.exit(1);
+  if (report.errors.length || code !== 0) {
+    if (report.errors.length) console.error(report.errors.join('\n'));
+    process.exit(code || 1);
   }
-  process.exit(code);
+  process.exit(0);
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === __filename;
+if (isMain) {
+  main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}
