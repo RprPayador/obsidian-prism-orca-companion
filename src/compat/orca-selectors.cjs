@@ -316,11 +316,15 @@ const ORCA_SELECTOR_CONTRACTS = Object.freeze([
     ['[data-shell-card] [data-workspace-shell-content], #root', 'Shell content / root structural fallback']
   ),
   // ---------------------------------------------------------------------------------------------
-  // Orca Desktop v1.4.318-v1.4.322 additions (user-bubble embedded code/table wrapper
-  // [data-native-chat-user-bubble], tinted-frame shell [data-frame-tinted] / [data-shell-card-slot],
-  // customizable sidebar sections viewport [data-sidebar-content-viewport] / [data-sidebar-section-sized],
-  // and cross-window drag highlight [data-window-drop-highlight]). All stay `optional` so
-  // v1.4.287-v1.4.322 shells probe OK (brokenCritical 0).
+  // Orca Desktop v1.4.318-v1.4.322 additions. `sinceOrcaVersion` records the release where the
+  // companion-relevant host rule or layout contract surfaced:
+  //   - v1.4.318: user-bubble table/code CSS isolation rule on [data-native-chat-user-bubble]
+  //     .native-chat-markdown (attribute itself already existed in v1.4.317)
+  //   - v1.4.320: tinted-frame shell (.app-layout[data-frame-tinted] / [data-shell-card-slot]) and
+  //     customizable sidebar sections ([data-sidebar-section-sized] added in v1.4.320;
+  //     [data-sidebar-content-viewport] already existed in v1.4.317 SidebarContentViewport.tsx)
+  //   - v1.4.322: cross-window drag drop-target overlay ([data-window-drop-highlight])
+  // All stay `optional` so v1.4.287-v1.4.322 shells probe OK (brokenCritical 0).
   // ---------------------------------------------------------------------------------------------
   mkContract(
     'frameTintedShell',
@@ -338,7 +342,7 @@ const ORCA_SELECTOR_CONTRACTS = Object.freeze([
     'shell',
     '1.4.320',
     ['orca-glass.css'],
-    ['[data-sidebar-content-viewport], [data-sidebar-section-sized]', 'v1.4.320 customizable sidebar sections viewport & user-resized section marker'],
+    ['[data-sidebar-content-viewport], [data-sidebar-section-sized]', 'v1.4.320 customizable sidebar sections ([data-sidebar-section-sized] added in v1.4.320; [data-sidebar-content-viewport] present since v1.4.317)'],
     ['[data-sidebar-projects-list], [data-sidebar-bots-split], [data-sidebar-threads-split]', 'Sidebar projects / bots / threads split fallback'],
     ['[data-worktree-sidebar-container], [data-app-left-column]', 'Worktree sidebar / left column structural fallback']
   ),
@@ -358,7 +362,7 @@ const ORCA_SELECTOR_CONTRACTS = Object.freeze([
     'conversation',
     '1.4.318',
     ['orca-glass.css'],
-    ['[data-native-chat-user-bubble] .native-chat-markdown', 'v1.4.318 user-bubble markdown container isolating tables & code blocks from bubble tint'],
+    ['[data-native-chat-user-bubble] .native-chat-markdown', 'v1.4.318 user-bubble table/code CSS isolation rule on [data-native-chat-user-bubble] .native-chat-markdown (attribute present since v1.4.317)'],
     ['[data-native-chat-root] .bg-chat-user-surface, [data-native-chat-dock-transcript]', 'User bubble surface / native chat dock transcript fallback'],
     ['[data-native-chat-root], #root main', 'Native chat root / main structural fallback']
   ),

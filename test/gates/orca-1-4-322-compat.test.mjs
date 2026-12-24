@@ -1,20 +1,24 @@
 // Gate 29: Orca Desktop v1.4.318-v1.4.322 Compatibility Regression Suite
 // Covers the upstream v1.4.317..v1.4.322 delta that can reach the companion:
-// - v1.4.318 user-bubble embedded table & code block isolation ([data-native-chat-user-bubble])
+// - v1.4.318 user-bubble embedded table & code block CSS isolation on [data-native-chat-user-bubble]
+//   .native-chat-markdown (attribute already present in v1.4.317; host CSS rule added in v1.4.318)
 //   and dock fade GPU scroll-layer promotion ([data-bot-item-scroll])
 // - v1.4.320-v1.4.322 tinted-frame shell (.app-layout[data-frame-tinted], [data-shell-card-slot])
 //   keeping [data-right-sidebar-open] and narrow .settings-view-shell:has(> [data-settings-card])
 //   transparent, clearing [data-window-material]/[data-theme-background] workspace spread box-shadow
 //   and syncing ::after hairlines, plus clearing [data-flush-edges] split-pane 1px top border
-// - v1.4.320 customizable sidebar sections ([data-sidebar-content-viewport], [data-sidebar-section-sized])
-//   and v1.4.322 cross-window drag drop-target overlay ([data-window-drop-highlight])
-// - v1.4.322 Muse Code (muse / muse-code / museCode / muse-1.5) & Claude Opus 5.6 ([1m]) model
-//   family mapping, plus conversation commandOnly (/compact) bridge classification
+// - v1.4.320 customizable sidebar sections ([data-sidebar-section-sized] added in v1.4.320 alongside
+//   existing v1.4.317 [data-sidebar-content-viewport]) and v1.4.322 cross-window drag drop-target
+//   overlay ([data-window-drop-highlight])
+// - v1.4.322 Muse Code (muse / muse-code / museCode / muse-1.5), v1.4.320 AgentStatusEntry.commandOnly
+//   (/compact) bridge classification (note: hasEarlierTurns was added in v1.4.322), and closing a
+//   pre-existing companion regex gap for bare Claude Fable labels (fable / Fable 5.2, already present
+//   in the v1.4.317 host catalog)
 // - v1.4.322 roaming desktop pet window (pet-window.html) strict CDP target rejection while
 //   preserving in-window PetOverlay selector anchor
-// - Backward compatibility: v1.4.304, v1.4.310, v1.4.314 and v1.4.317 shells stay OK
-//   (brokenCritical 0), static redlines stay unbroken, Lotus Pond long-uptime fixes stay intact,
-//   and 5/5 frozen core SHA-256 hashes remain byte-identical.
+// - Backward compatibility: realistic v1.4.304, v1.4.310, v1.4.314 and v1.4.317 shells stay OK
+//   (brokenCritical 0), static redlines stay unbroken, Lotus Pond long-uptime fixes (2bf4de5 &
+//   b460bd9) stay strictly intact, and 5/5 frozen core SHA-256 hashes remain byte-identical.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -153,17 +157,19 @@ const HTML_317_SHELL = `<!doctype html><html class="native-shell dark"><body dat
       <div class="app-shell-frame" data-shell-card="" data-workspace-window="">
         <div data-app-left-column="" data-sidebar-tinted="">
           <aside data-worktree-sidebar-container="" class="bg-worktree-sidebar">
-            <div data-bot-sidebar-list="">
-              <div data-bot-folder="folder-1"><div data-bot-folder-header="">Work</div></div>
-              <div data-bot-no-folder="" class="sticky bottom-0 z-10 bg-worktree-sidebar">No folder</div>
-            </div>
-            <div data-sidebar-threads-split="">
-              <div class="worktree-sidebar-scrollbar">
-                <button type="button" data-thread-target="" data-current="true"></button>
-                <div class="sticky top-0 bottom-0 z-10 bg-worktree-sidebar"></div>
+            <div data-sidebar-content-viewport="">
+              <div data-bot-sidebar-list="">
+                <div data-bot-folder="folder-1"><div data-bot-folder-header="">Work</div></div>
+                <div data-bot-no-folder="" class="sticky bottom-0 z-10 bg-worktree-sidebar">No folder</div>
               </div>
+              <div data-sidebar-threads-split="">
+                <div class="worktree-sidebar-scrollbar">
+                  <button type="button" data-thread-target="" data-current="true"></button>
+                  <div class="sticky top-0 bottom-0 z-10 bg-worktree-sidebar"></div>
+                </div>
+              </div>
+              <div data-worktree-window-marker=""></div><div data-project-window-marker=""></div><div data-window-number="2"></div>
             </div>
-            <div data-worktree-window-marker=""></div><div data-project-window-marker=""></div><div data-window-number="2"></div>
           </aside>
         </div>
         <main data-workspace-shell-content="" data-shell-card-below-header="" data-shell-card-page="">
@@ -175,6 +181,9 @@ const HTML_317_SHELL = `<!doctype html><html class="native-shell dark"><body dat
             </div>
           </div>
           <div data-native-chat-root="true" data-native-chat-scheme="dark">
+            <div data-native-chat-user-bubble="" class="bg-chat-user-surface">
+              <div class="native-chat-markdown"><p>Existing v1.4.317 user bubble</p></div>
+            </div>
             <div data-native-chat-dock="true">
               <div data-native-chat-composer-tray-stack="">
                 <div data-native-chat-composer-tray-frame="">
@@ -312,6 +321,11 @@ test('Gate 29.1: v1.4.318-v1.4.322 optional selector contracts resolve via prima
     assert.equal(row?.matchedLayer, 'primary', `${id} must resolve via primary selector on v1.4.322 shell`);
   }
 
+  // Attributes genuinely introduced after v1.4.317 (frameTintedShell in v1.4.320, windowDropHighlight in v1.4.322)
+  // vs optional contracts whose host DOM attributes already existed in v1.4.317 (sidebarSectionsViewport via
+  // [data-sidebar-content-viewport], userBubbleCodeSurface via [data-native-chat-user-bubble] .native-chat-markdown).
+  const PRESENT_IN_317 = new Set(['sidebarSectionsViewport', 'userBubbleCodeSurface']);
+
   for (const [label, html] of [
     ['v1.4.317', HTML_317_SHELL],
     ['v1.4.314', HTML_314_SHELL],
@@ -325,12 +339,17 @@ test('Gate 29.1: v1.4.318-v1.4.322 optional selector contracts resolve via prima
       const row = probe.results.find((r) => r.id === id);
       assert.ok(row, `${id} must be evaluated on ${label} shell`);
       assert.notEqual(row.status, 'BROKEN_CRITICAL', `${id} must never be BROKEN_CRITICAL on ${label}`);
-      assert.notEqual(row.matchedLayer, 'primary', `${id} must not falsely hit primary on ${label}`);
+      if (label === 'v1.4.317' && PRESENT_IN_317.has(id)) {
+        assert.equal(row.status, 'OK', `${id} must match cleanly on realistic v1.4.317 shell`);
+        assert.equal(row.matchedLayer, 'primary', `${id} primary selector exists in realistic v1.4.317 DOM`);
+      } else {
+        assert.notEqual(row.matchedLayer, 'primary', `${id} must not falsely hit primary on ${label}`);
+      }
     }
   }
 });
 
-test('Gate 29.2: v1.4.318-v1.4.322 Muse Code model/agent mapping, Claude Opus 5.6 [1m] & commandOnly (/compact) bridge classification', () => {
+test('Gate 29.2: v1.4.318-v1.4.322 Muse Code mapping, v1.4.320 commandOnly (/compact) classification & pre-existing Claude Fable bare-label gap fix', () => {
   // Muse Code model IDs & agent hints resolve to Llama / Meta family cleanly
   const museModel = insigniaMod.resolveModelFamily('muse-1.5');
   assert.equal(museModel.id, 'llama', 'muse-1.5 model ID must resolve to llama (Llama / Meta)');
@@ -347,7 +366,7 @@ test('Gate 29.2: v1.4.318-v1.4.322 Muse Code model/agent mapping, Claude Opus 5.
   assert.equal(museAgentCamel.id, 'llama');
   assert.equal(museAgentCamel.matchedBy, 'agentHint');
 
-  // Claude Opus 5.6, Fable 5.2 & [1m] suffix remain clean
+  // Claude Opus 5.6 [1m] & pre-existing companion regex gap for bare Fable labels (already in v1.4.317 catalog)
   const opus56 = insigniaMod.resolveModelFamily('claude-opus-5-6[1m]', 'claude');
   assert.equal(opus56.id, 'claude');
   assert.equal(opus56.shortModelDisplay, 'claude-opus-5-6');
@@ -360,7 +379,7 @@ test('Gate 29.2: v1.4.318-v1.4.322 Muse Code model/agent mapping, Claude Opus 5.
   assert.equal(fable1m.id, 'claude');
   assert.equal(fable1m.shortModelDisplay, 'claude-fable-5-2');
 
-  // v1.4.322 AgentStatusEntry.commandOnly (e.g. /compact without toolName) maps to compacting
+  // v1.4.320 AgentStatusEntry.commandOnly (e.g. /compact without toolName) maps to compacting
   const compactPhase = bridgeMod.classifyWorkPhase({ state: 'working', commandOnly: true });
   assert.equal(compactPhase.phase, 'working');
   assert.equal(compactPhase.subPhase, 'compacting');
@@ -457,13 +476,21 @@ test('Gate 29.4: v1.4.318-v1.4.322 glass CSS adaptations, static redlines, bundl
   }
 });
 
-test('Gate 29.5: 5/5 frozen core files remain byte-identical (SHA-256) & Lotus Pond long-uptime fixes stay intact', () => {
+test('Gate 29.5: 5/5 frozen core files remain byte-identical (SHA-256) & Lotus Pond long-uptime fixes (2bf4de5/b460bd9) stay strictly intact', () => {
   for (const [rel, expectedSha] of FROZEN_CORE) {
     assert.equal(sha256File(path.join(ROOT, rel)), expectedSha, `Frozen SHA-256 mismatch for ${rel}`);
   }
   const lotusSrc = fs.readFileSync(LOTUS_BG_PATH, 'utf8');
   assert.ok(
-    lotusSrc.includes('WAVE_TIME_WRAP') || lotusSrc.includes('TAU') || /%\s*\(?\s*Math\.PI\s*\*\s*2/.test(lotusSrc),
-    'Lotus Pond long-uptime wave phase bounding (2bf4de5/b460bd9) must remain intact'
+    lotusSrc.includes('const WAVE_LOOP_MS =') &&
+      /animMs\s*%\s*WAVE_LOOP_MS/.test(lotusSrc) &&
+      lotusSrc.includes('u_ecoParams.x * (TAU_VAL / ${WAVE_LOOP_MS.toFixed(1)})'),
+    'Lotus Pond wave phase bounding (2bf4de5) must remain intact (WAVE_LOOP_MS modulo before GPU upload)'
+  );
+  assert.ok(
+    lotusSrc.includes('function createMotionUpload()') &&
+      lotusSrc.includes('uniform vec4 u_motion[8];') &&
+      lotusSrc.includes('float harmonicPhase('),
+    'Lotus Pond long-uptime stream & stardust continuity (b460bd9) must remain intact'
   );
 });

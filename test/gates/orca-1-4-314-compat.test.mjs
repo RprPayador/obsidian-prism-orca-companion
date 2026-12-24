@@ -436,5 +436,16 @@ test('Gate 27.5: 5/5 frozen core files remain byte-identical (SHA-256) & Lotus P
     assert.equal(sha256File(path.join(ROOT, rel)), expectedSha, `Frozen SHA-256 mismatch for ${rel}`);
   }
   const lotusSrc = fs.readFileSync(LOTUS_BG_PATH, 'utf8');
-  assert.ok(lotusSrc.includes('WAVE_TIME_WRAP') || lotusSrc.includes('TAU') || /%\s*\(?\s*Math\.PI\s*\*\s*2/.test(lotusSrc), 'Lotus Pond long-uptime wave phase bounding (2bf4de5/b460bd9) must remain intact');
+  assert.ok(
+    lotusSrc.includes('const WAVE_LOOP_MS =') &&
+      /animMs\s*%\s*WAVE_LOOP_MS/.test(lotusSrc) &&
+      lotusSrc.includes('u_ecoParams.x * (TAU_VAL / ${WAVE_LOOP_MS.toFixed(1)})'),
+    'Lotus Pond wave phase bounding (2bf4de5) must remain intact (WAVE_LOOP_MS modulo before GPU upload)'
+  );
+  assert.ok(
+    lotusSrc.includes('function createMotionUpload()') &&
+      lotusSrc.includes('uniform vec4 u_motion[8];') &&
+      lotusSrc.includes('float harmonicPhase('),
+    'Lotus Pond long-uptime stream & stardust continuity (b460bd9) must remain intact'
+  );
 });
