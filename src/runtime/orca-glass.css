@@ -1,5 +1,5 @@
-/* Obsidian Prism Route B-CDP — Zero-Veil Obsidian/Crystal Glass Surface System for Orca Desktop v1.4.287-v1.4.317
- * Calibrated directly against Orca v1.4.287, v1.4.294, v1.4.295, v1.4.297, v1.4.299, v1.4.300-v1.4.301, v1.4.302-v1.4.304, v1.4.305-v1.4.310, v1.4.311-v1.4.314 and v1.4.315-v1.4.317 renderer CSS/JSX (shell-card data attributes, below-header collapsed-sidebar card mode & non-workspace [data-shell-card-page] / [data-main-settings] transparency, floating workspace shared tab strips & splits, pane-matched rounded pill tabs, inline borderless tab rename, auto-hide app rail, Bot Folders & sticky [data-bot-no-folder] drop bar, Sidebar Threads [data-sidebar-threads-split] sticky Done header & scroll layer, redesigned [data-agent-launch-card], split terminal status pills, lazy xterm CSS resilience, unified composer tray stack & tucked opaque composer card, composer-surface question cards & worker dock pill, unified browser import modal, redesigned workspace cleanup settings & review dialog, grouped resumed-agents toast, media & video-notes viewer scrim, file explorer flashing-row contrast, Settings card, @pierre/highlights / @pierre/diffs syntax surfaces, and v1.4.305-v1.4.317 main-owned multi-window markers/tab window chips, usage machine picker popover and the curated --panel-surface token for .bg-panel-surface popovers).
+/* Obsidian Prism Route B-CDP — Zero-Veil Obsidian/Crystal Glass Surface System for Orca Desktop v1.4.287-v1.4.322
+ * Calibrated directly against Orca v1.4.287, v1.4.294, v1.4.295, v1.4.297, v1.4.299, v1.4.300-v1.4.301, v1.4.302-v1.4.304, v1.4.305-v1.4.310, v1.4.311-v1.4.314, v1.4.315-v1.4.317 and v1.4.318-v1.4.322 renderer CSS/JSX (shell-card data attributes, [data-frame-tinted] right-sidebar/settings frame transparency, [data-window-material]/[data-theme-background] shell-card spread shadow & [data-flush-edges] split-pane border clearing, below-header collapsed-sidebar card mode & non-workspace [data-shell-card-page] / [data-main-settings] transparency, floating workspace shared tab strips & splits, pane-matched rounded pill tabs, inline borderless tab rename, auto-hide app rail, customizable sidebar sections, Bot Folders & sticky [data-bot-no-folder] drop bar, Sidebar Threads [data-sidebar-threads-split] sticky Done header & scroll layer, redesigned [data-agent-launch-card], split terminal status pills, lazy xterm CSS resilience, unified composer tray stack & tucked opaque composer card, user-bubble markdown table/code isolation ([data-native-chat-user-bubble]), dock fade scrollers ([data-bot-item-scroll]), composer-surface question cards & worker dock pill, unified browser import modal, redesigned workspace cleanup settings & review dialog, grouped resumed-agents toast, media & video-notes viewer scrim, file explorer flashing-row contrast, Settings card, @pierre/highlights / @pierre/diffs syntax surfaces, and v1.4.305-v1.4.322 main-owned multi-window markers/tab window chips, usage machine picker popover and the curated --panel-surface token for .bg-panel-surface popovers).
  * Performance Iron Law: ZERO blur filters on scrolling or full-window containers.
  * Security Iron Law: NEVER touches security-dialog custom properties, --discord-mention*, or .plugin-security-chrome; modals and popovers stay opaque.
  */
@@ -791,6 +791,7 @@ html[data-orca-prism="1"] [data-room-overlay-tab-id] {
 
 /* Promote primary transparent scroll containers to independent GPU scroll layers so scrolling over WebGL2 never forces full-viewport main-thread repaints */
 html[data-orca-prism="1"] [data-native-chat-scroll],
+html[data-orca-prism="1"] [data-bot-item-scroll],
 html[data-orca-prism="1"] [data-worktree-sidebar],
 html[data-orca-prism="1"] [data-bot-sidebar-list],
 html[data-orca-prism="1"] [data-sidebar-threads-split] .worktree-sidebar-scrollbar {
@@ -813,6 +814,14 @@ html[data-orca-prism="1"] .pane-manager-root .terminal.xterm,
 html[data-orca-prism="1"] .pane-manager-root .xterm-viewport,
 html[data-orca-prism="1"] .pane-manager-root .xterm-scrollable-element {
   background-color: transparent !important;
+}
+
+/* Orca v1.4.320+ [data-flush-edges] split-pane 1px opaque host-tinted top border clearing under theme-background / window-material */
+html[data-orca-prism="1"]:is([data-theme-background], [data-window-material]) [data-flush-edges] :is(
+  .terminal-pane-root.has-multiple-panes:not([data-pane-zoomed], [data-terminal-chat-pane]),
+  [data-terminal-chat-pane]:not([data-pane-zoomed])
+) {
+  border-top-color: transparent !important;
 }
 
 /* Real Orca v1.4.295 split terminal inactive pane status pills (Needs input / Failed) — synchronized WCAG AA contrast without leaking into .plugin-security-chrome */
@@ -856,9 +865,15 @@ html[data-orca-prism="1"] [data-shell-card] [data-creation-surface] {
   background-color: transparent !important;
 }
 
-/* Orca v1.4.302-v1.4.304 (#61348): docked rail + collapsed sidebar below-header card frame keeps hairline synchronized */
-html[data-orca-prism="1"] [data-shell-card] [data-workspace-shell-content][data-shell-card-below-header]::after {
+/* Orca v1.4.302-v1.4.322: docked rail, below-header & window-material workspace card frames keep hairline synchronized and clear opaque spread frame shadows */
+html[data-orca-prism="1"] [data-shell-card] [data-workspace-shell-content][data-shell-card-below-header]::after,
+html[data-orca-prism="1"]:is([data-window-material], [data-theme-background]) [data-shell-card] [data-workspace-shell-content]:not([data-shell-card-settings])::after {
   border-color: var(--op-hairline) !important;
+}
+
+html[data-orca-prism="1"]:is([data-window-material], [data-theme-background]) [data-shell-card] [data-workspace-shell-content]:not([data-shell-card-settings]),
+html[data-orca-prism="1"]:is([data-window-material], [data-theme-background]) [data-shell-card] [data-workspace-shell-content][data-shell-card-below-header]::before {
+  box-shadow: none !important;
 }
 
 /* Orca v1.4.294-v1.4.299 (#59985): clear tinted left-sidebar box-shadow bleed behind rounded workspace corners */
@@ -868,9 +883,11 @@ html[data-orca-prism="1"] [data-shell-card] [data-app-left-column]:has([data-sid
   box-shadow: none !important;
 }
 
-/* Real Orca v1.4.294 Settings card & sidebar shell (translucent glass without double-stacking) */
+/* Real Orca v1.4.294-v1.4.322 Settings card & sidebar shell (translucent glass without double-stacking, incl. narrow [data-frame-tinted] sheet mode) */
 html[data-orca-prism="1"] #root [data-shell-card] .settings-view-shell,
-html[data-orca-prism="1"] #root [data-shell-card] .settings-view-shell:has(> [data-settings-sidebar]) {
+html[data-orca-prism="1"] #root [data-shell-card] .settings-view-shell:has(> [data-settings-sidebar]),
+html[data-orca-prism="1"] #root [data-shell-card] .settings-view-shell:has(> [data-settings-card]),
+html[data-orca-prism="1"] #root .app-layout[data-frame-tinted] .settings-view-shell:has(> [data-settings-card]) {
   background-color: transparent !important;
 }
 
@@ -1022,7 +1039,13 @@ html[data-orca-prism="1"] #root .bg-sidebar:not([data-shell-card] [data-right-si
   background-color: var(--op-right-sidebar) !important;
 }
 
-/* Unify v1.4.294-v1.4.304 right sidebar header (0..36px) + panel card without alpha double-stacking (#60182 adds [data-right-sidebar-panel-column]) */
+/* Orca v1.4.320-v1.4.322 [data-frame-tinted] paints opaque --background on [data-right-sidebar-open]: keep outer container transparent so WebGL2 flows cleanly behind glass right sidebar */
+html[data-orca-prism="1"] #root [data-shell-card] [data-right-sidebar-open],
+html[data-orca-prism="1"] #root .app-layout[data-frame-tinted] [data-right-sidebar-open] {
+  background-color: transparent !important;
+}
+
+/* Unify v1.4.294-v1.4.322 right sidebar header (0..36px) + panel card without alpha double-stacking (#60182 adds [data-right-sidebar-panel-column]) */
 html[data-orca-prism="1"] #root [data-shell-card] [data-right-sidebar-open] > :has(> [data-right-sidebar-panel-card]),
 html[data-orca-prism="1"] #root [data-shell-card] [data-right-sidebar-panel-column] {
   background-color: var(--op-right-sidebar) !important;
@@ -1086,6 +1109,21 @@ html[data-orca-prism="1"] [data-native-chat-root] code:not(pre code):not(.plugin
   border: 1px solid var(--op-hairline);
   border-radius: 6px;
   text-shadow: none;
+}
+
+/* Orca v1.4.318+ [data-native-chat-user-bubble] embedded tables & code blocks: strip opaque host --chat-canvas + linear-gradient overlay so theme-synced glass surfaces stay crisp across all 4 themes & cross-host polarity */
+html[data-orca-prism="1"] [data-native-chat-root] [data-native-chat-user-bubble] .native-chat-markdown :is(
+  table,
+  [data-native-chat-code-block],
+  pre:not([data-native-chat-code-content])
+):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  background-color: var(--op-code-block) !important;
+  background-image: none !important;
+  border-color: var(--op-hairline);
+}
+
+html[data-orca-prism="1"] [data-native-chat-root] [data-native-chat-user-bubble] .native-chat-markdown th:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  background-color: var(--op-inline-code) !important;
 }
 
 /* Single crisp composer surface — never double-box [data-native-chat-dock] + [data-native-chat-prompt-editor] */
@@ -1572,6 +1610,7 @@ html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca
  * .bg-status-warning.text-black badges with #FFFFFF (5.02:1 WCAG AA) while strictly excluding .plugin-security-chrome. */
 html[data-orca-prism="1"]:is([data-orca-prism-theme="crystal-light"], [data-orca-prism-theme="alabaster-light"]) :is(
   .text-status-warning,
+  .dark\:text-status-warning,
   .data-\[tone\=warning\]\:text-status-warning[data-tone="warning"]
 ):not(.plugin-security-chrome):not(.plugin-security-chrome *) {
   color: var(--op-warning);

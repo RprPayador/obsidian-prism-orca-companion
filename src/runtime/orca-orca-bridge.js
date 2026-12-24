@@ -1,4 +1,4 @@
-// Obsidian Prism Orca Companion — Verified Orca Desktop v1.4.287-v1.4.317 Live Data & Interaction Bridge
+// Obsidian Prism Orca Companion — Verified Orca Desktop v1.4.287-v1.4.322 Live Data & Interaction Bridge
 // Zero external dependencies. Dual Node (CommonJS module.exports) + Browser/Electron (window.__ORCA_PRISM_BRIDGE__).
 // Event-driven subscriptions ONLY (zero per-frame DOM polling). Never calls popout-gated revealAgent.
 (function (root) {
@@ -791,6 +791,8 @@
         ? 'searching'
         : READ_TOOL_RE.test(tool)
         ? 'reading'
+        : entry.commandOnly === true
+        ? 'compacting'
         : 'thinking';
       if (!tool && subPhase === 'thinking') {
         const domAct =
@@ -809,6 +811,7 @@
       return {
         phase: 'working',
         subPhase,
+        ...(entry.commandOnly === true ? { commandOnly: true } : {}),
         toolName: tool || null,
         progress: typeof prog?.progress === 'number' ? prog.progress : null,
         error: null,
@@ -1776,11 +1779,11 @@
         };
       }
 
-      if (domActivityLine && /compact/i.test(domActivityLine)) {
+      if ((domActivityLine && /compact/i.test(domActivityLine)) || entry.commandOnly === true) {
         return {
           actionKind: 'compacting',
           actionLabelCn: ACTION_LABEL_CN.compacting,
-          actionTarget: sanitizeTargetText(domActivityLine, 44),
+          actionTarget: sanitizeTargetText(domActivityLine, 44) || (entry.commandOnly === true ? '压缩上下文' : ''),
           thinkingText,
           thinkingObservedAt,
           slashCommand: slashCommand || '/compact',

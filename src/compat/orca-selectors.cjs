@@ -1,4 +1,4 @@
-// Centralized 3-tier resilient selector registry for Orca Desktop v1.4.287-v1.4.317 (L0 readonly data + evaluator, zero deps)
+// Centralized 3-tier resilient selector registry for Orca Desktop v1.4.287-v1.4.322 (L0 readonly data + evaluator, zero deps)
 'use strict';
 
 const CONTRACT_TIERS = Object.freeze({
@@ -314,6 +314,53 @@ const ORCA_SELECTOR_CONTRACTS = Object.freeze([
     ['.app-layout[data-main-settings], [data-settings-navigation-sheet]', 'v1.4.317 main-window Settings layout attribute & navigation sheet marker'],
     ['[data-settings-active-section], .settings-view-shell', 'Settings active section / view shell fallback'],
     ['[data-shell-card] [data-workspace-shell-content], #root', 'Shell content / root structural fallback']
+  ),
+  // ---------------------------------------------------------------------------------------------
+  // Orca Desktop v1.4.318-v1.4.322 additions (user-bubble embedded code/table wrapper
+  // [data-native-chat-user-bubble], tinted-frame shell [data-frame-tinted] / [data-shell-card-slot],
+  // customizable sidebar sections viewport [data-sidebar-content-viewport] / [data-sidebar-section-sized],
+  // and cross-window drag highlight [data-window-drop-highlight]). All stay `optional` so
+  // v1.4.287-v1.4.322 shells probe OK (brokenCritical 0).
+  // ---------------------------------------------------------------------------------------------
+  mkContract(
+    'frameTintedShell',
+    'optional',
+    'shell',
+    '1.4.320',
+    ['orca-glass.css'],
+    ['.app-layout[data-frame-tinted], [data-shell-card-slot]', 'v1.4.320-v1.4.322 tinted frame root & shell card clip slot'],
+    ['[data-shell-card] [data-workspace-shell-content][data-shell-card-right-connected], .app-layout[data-main-settings]', 'Right-connected shell card / main settings layout fallback'],
+    ['[data-shell-card], #root > .app-layout', 'Shell card / app layout structural fallback']
+  ),
+  mkContract(
+    'sidebarSectionsViewport',
+    'optional',
+    'shell',
+    '1.4.320',
+    ['orca-glass.css'],
+    ['[data-sidebar-content-viewport], [data-sidebar-section-sized]', 'v1.4.320 customizable sidebar sections viewport & user-resized section marker'],
+    ['[data-sidebar-projects-list], [data-sidebar-bots-split], [data-sidebar-threads-split]', 'Sidebar projects / bots / threads split fallback'],
+    ['[data-worktree-sidebar-container], [data-app-left-column]', 'Worktree sidebar / left column structural fallback']
+  ),
+  mkContract(
+    'windowDropHighlight',
+    'optional',
+    'overlay',
+    '1.4.322',
+    ['orca-glass.css'],
+    ['[data-window-drop-highlight]', 'v1.4.322 cross-window drag drop-target highlight overlay'],
+    ['[data-tab-id][data-pane-drop-tab], [data-worktree-drag-left-window]', 'Terminal pane-to-tab drop / cross-window worktree drag fallback'],
+    ['body', 'Document body structural fallback']
+  ),
+  mkContract(
+    'userBubbleCodeSurface',
+    'optional',
+    'conversation',
+    '1.4.318',
+    ['orca-glass.css'],
+    ['[data-native-chat-user-bubble] .native-chat-markdown', 'v1.4.318 user-bubble markdown container isolating tables & code blocks from bubble tint'],
+    ['[data-native-chat-root] .bg-chat-user-surface, [data-native-chat-dock-transcript]', 'User bubble surface / native chat dock transcript fallback'],
+    ['[data-native-chat-root], #root main', 'Native chat root / main structural fallback']
   ),
 ]);
 
