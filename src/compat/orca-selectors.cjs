@@ -411,8 +411,8 @@ const ORCA_SELECTOR_CONTRACTS = Object.freeze([
     'shell',
     '1.4.324',
     ['orca-glass.css'],
-    ['[data-tab-strip-slot][data-agent-driving]', 'v1.4.324 #83401 agent-controlled browser tab slot with violet --ai-action-accent inner glow'],
-    ['[data-agent-driving], [data-tab-group-strip-id] [data-testid="sortable-tab"]', 'Agent-driving marker / sortable tab fallback'],
+    ['[data-tab-strip-slot][data-agent-driving]', 'v1.4.324 #83401 agent-controlled browser tab slot wrapping div[data-tab-id][data-active] with violet --ai-action-accent inner glow'],
+    ['[data-agent-driving], [data-tab-group-strip-id] [data-tab-id], [data-tab-group-strip-id] [data-testid="sortable-tab"]', 'Agent-driving marker / browser or sortable tab fallback'],
     ['[data-tab-group-strip-id], #root header', 'Tab group strip / header structural fallback']
   ),
 ]);

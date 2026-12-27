@@ -234,7 +234,8 @@ const HTML_324_SHELL = `<!doctype html><html class="native-shell dark"><body dat
           <main data-workspace-shell-content="" data-shell-card-below-header="" data-shell-card-page="" data-shell-card-right-connected="">
             <div data-shell-top-strip="" data-window-controls-inset="">
               <div data-tab-group-strip-id="grp-1">
-                <div data-tab-strip-slot="" data-agent-driving=""><div data-testid="sortable-tab" data-active="true"></div></div>
+                <div data-tab-strip-slot="browser-1" data-active-tab-dock="" data-agent-driving=""><div data-tab-id="browser-1" data-active="true" data-closes-on-middle-click="true" data-pinned="false"></div></div>
+                <div data-tab-strip-slot="term-1"><div data-testid="sortable-tab" data-tab-id="term-1" data-active="false"></div></div>
                 <div data-tab-window-chip="w1"></div>
                 <div data-window-marker-badge="w1"></div>
                 <div data-window-marker-avatar="w1"></div>
@@ -389,6 +390,44 @@ test('Gate 30.1: v1.4.323-v1.4.324 optional selector contracts resolve via prima
     assert.equal(row?.matchedLayer, 'primary', `${id} must resolve via primary selector on v1.4.324 shell`);
   }
 
+  // Verify real BrowserTab.tsx DOM contract: [data-agent-driving] wraps div[data-tab-id][data-active="true"]
+  // (NOT [data-testid="sortable-tab"], which only exists on SortableTab.tsx).
+  const browserTabProbe = runHtmlStringProbe(HTML_324_SHELL, {
+    strictAll: true,
+    contracts: [
+      {
+        id: 'realBrowserTabActive',
+        tier: 'optional',
+        scope: 'shell',
+        sinceOrcaVersion: '1.4.324',
+        affectedModules: ['orca-glass.css'],
+        primary: { selector: '[data-tab-group-strip-id]:not(.bg-tab-bar) [data-agent-driving] [data-tab-id][data-active="true"]', description: 'Real BrowserTab.tsx active agent-driving tabRoot' },
+        fallback: { selector: '[data-agent-driving]', description: 'Fallback' },
+        structural: { selector: '[data-tab-group-strip-id]', description: 'Structural', fragile: true },
+      },
+      {
+        id: 'deadSortableTabContract',
+        tier: 'optional',
+        scope: 'shell',
+        sinceOrcaVersion: '1.4.324',
+        affectedModules: ['orca-glass.css'],
+        primary: { selector: '[data-tab-group-strip-id]:not(.bg-tab-bar) [data-agent-driving] [data-testid="sortable-tab"][data-active="true"]', description: 'Invalid SortableTab testid inside BrowserTab agent-driving slot' },
+        fallback: { selector: '[data-agent-driving]', description: 'Fallback' },
+        structural: { selector: '[data-tab-group-strip-id]', description: 'Structural', fragile: true },
+      },
+    ],
+  });
+  assert.equal(
+    browserTabProbe.results.find((r) => r.id === 'realBrowserTabActive')?.matchedLayer,
+    'primary',
+    'Real BrowserTab.tsx selector [data-agent-driving] [data-tab-id][data-active="true"] must match HTML_324_SHELL'
+  );
+  assert.notEqual(
+    browserTabProbe.results.find((r) => r.id === 'deadSortableTabContract')?.matchedLayer,
+    'primary',
+    'HTML_324_SHELL BrowserTab must NOT carry fabricated data-testid="sortable-tab" inside [data-agent-driving]'
+  );
+
   for (const [label, html] of [
     ['v1.4.322', HTML_322_SHELL],
     ['v1.4.317', HTML_317_SHELL],
@@ -451,7 +490,9 @@ test('Gate 30.3: v1.4.323-v1.4.324 glass CSS adaptations, security-chrome token 
   const requiredCssFragments = [
     ':not([data-native-chat-subagent-sheet])',
     '[data-native-chat-root] [data-native-chat-subagent-sheet]:not(.plugin-security-chrome):not(.plugin-security-chrome *)',
-    '[data-agent-driving] [data-testid="sortable-tab"][data-active="true"]',
+    '[data-tab-group-strip-id]:not(.bg-tab-bar) [data-agent-driving] [data-tab-id][data-active="true"]',
+    '[data-tab-group-strip-id]:not(.bg-tab-bar)[data-unfocused-split-group] [data-agent-driving] [data-tab-id][data-active="true"]',
+    '[data-unfocused-split-group] [data-tab-group-strip-id]:not(.bg-tab-bar) [data-agent-driving] [data-tab-id][data-active="true"]',
     '--chat-mention-foreground:',
     '--chat-mention-surface:',
     '--question-answer-surface-mix:',
@@ -460,6 +501,11 @@ test('Gate 30.3: v1.4.323-v1.4.324 glass CSS adaptations, security-chrome token 
   for (const frag of requiredCssFragments) {
     assert.ok(css.includes(frag), `orca-glass.css must include v1.4.324 rule fragment: ${frag}`);
   }
+  assert.equal(
+    css.includes('[data-agent-driving] [data-testid="sortable-tab"]'),
+    false,
+    'orca-glass.css must NEVER gate #83401 BrowserTab [data-agent-driving] styling on data-testid="sortable-tab"'
+  );
 
   // Exact 6 definitions per new scoped host token: 4 explicit themes + dark security-chrome + light security-chrome
   for (const tok of [
