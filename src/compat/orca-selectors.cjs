@@ -1,4 +1,4 @@
-// Centralized 3-tier resilient selector registry for Orca Desktop v1.4.287-v1.4.322 (L0 readonly data + evaluator, zero deps)
+// Centralized 3-tier resilient selector registry for Orca Desktop v1.4.287-v1.4.324 (L0 readonly data + evaluator, zero deps)
 'use strict';
 
 const CONTRACT_TIERS = Object.freeze({
@@ -365,6 +365,55 @@ const ORCA_SELECTOR_CONTRACTS = Object.freeze([
     ['[data-native-chat-user-bubble] .native-chat-markdown', 'v1.4.318 user-bubble table/code CSS isolation rule on [data-native-chat-user-bubble] .native-chat-markdown (attribute present since v1.4.317)'],
     ['[data-native-chat-root] .bg-chat-user-surface, [data-native-chat-dock-transcript]', 'User bubble surface / native chat dock transcript fallback'],
     ['[data-native-chat-root], #root main', 'Native chat root / main structural fallback']
+  ),
+  // ---------------------------------------------------------------------------------------------
+  // Orca Desktop v1.4.323-v1.4.324 additions:
+  //   - v1.4.323: collapsible Pinned Bots section header ([data-bot-pins-header], #81647) and
+  //     sent desktop user-bubble bot mention chip ([data-native-chat-user-bubble] [data-orca-mention="bot"], #81754)
+  //   - v1.4.324: full-pane read-only Claude subagent sheet ([data-native-chat-subagent-sheet], #83714,
+  //     switched from bg-chat-sheet to bg-chat-canvas inside [data-native-chat-root]) and agent-driven
+  //     browser tab highlight ([data-tab-strip-slot][data-agent-driving], #83401)
+  // All stay `optional` so v1.4.287-v1.4.322 shells probe OK (brokenCritical 0).
+  // ---------------------------------------------------------------------------------------------
+  mkContract(
+    'botPinsHeader',
+    'optional',
+    'shell',
+    '1.4.323',
+    ['orca-glass.css'],
+    ['[data-bot-pins-header]', 'v1.4.323 #81647 collapsible Pinned Bots section header at top of Bots sidebar'],
+    ['[data-bot-filed-in], [data-bot-sidebar-list] [data-bot-row]', 'Pinned bot filed-in marker / bot sidebar row fallback'],
+    ['[data-bot-sidebar-list], [data-worktree-sidebar-container]', 'Bot sidebar list / worktree sidebar structural fallback']
+  ),
+  mkContract(
+    'botMentionChip',
+    'optional',
+    'conversation',
+    '1.4.323',
+    ['orca-glass.css'],
+    ['[data-native-chat-user-bubble] [data-orca-mention="bot"]', 'v1.4.323 #81754 sent desktop user-bubble bot mention chip using --chat-mention-foreground/surface'],
+    ['[data-orca-mention="bot"], [data-native-chat-user-bubble] .native-chat-markdown', 'Bot mention span / user bubble markdown fallback'],
+    ['[data-native-chat-root], #root main', 'Native chat root / main structural fallback']
+  ),
+  mkContract(
+    'subagentSheet',
+    'optional',
+    'conversation',
+    '1.4.324',
+    ['orca-glass.css'],
+    ['[data-native-chat-subagent-sheet]', 'v1.4.324 #83714 full-pane read-only Claude subagent sheet (bg-chat-canvas over inert parent chat)'],
+    ['[data-native-chat-root] [role="dialog"][aria-modal="true"]', 'In-pane modal dialog sheet fallback'],
+    ['[data-native-chat-root], #root main', 'Native chat root / main structural fallback']
+  ),
+  mkContract(
+    'agentDrivingTab',
+    'optional',
+    'shell',
+    '1.4.324',
+    ['orca-glass.css'],
+    ['[data-tab-strip-slot][data-agent-driving]', 'v1.4.324 #83401 agent-controlled browser tab slot with violet --ai-action-accent inner glow'],
+    ['[data-agent-driving], [data-tab-group-strip-id] [data-testid="sortable-tab"]', 'Agent-driving marker / sortable tab fallback'],
+    ['[data-tab-group-strip-id], #root header', 'Tab group strip / header structural fallback']
   ),
 ]);
 

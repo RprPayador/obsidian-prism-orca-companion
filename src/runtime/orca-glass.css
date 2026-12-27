@@ -1,5 +1,5 @@
-/* Obsidian Prism Route B-CDP — Zero-Veil Obsidian/Crystal Glass Surface System for Orca Desktop v1.4.287-v1.4.322
- * Calibrated directly against Orca v1.4.287, v1.4.294, v1.4.295, v1.4.297, v1.4.299, v1.4.300-v1.4.301, v1.4.302-v1.4.304, v1.4.305-v1.4.310, v1.4.311-v1.4.314, v1.4.315-v1.4.317 and v1.4.318-v1.4.322 renderer CSS/JSX (shell-card data attributes, [data-frame-tinted] right-sidebar/settings frame transparency, [data-window-material]/[data-theme-background] shell-card spread shadow & [data-flush-edges] split-pane border clearing, below-header collapsed-sidebar card mode & non-workspace [data-shell-card-page] / [data-main-settings] transparency, floating workspace shared tab strips & splits, pane-matched rounded pill tabs, inline borderless tab rename, auto-hide app rail, customizable sidebar sections, Bot Folders & sticky [data-bot-no-folder] drop bar, Sidebar Threads [data-sidebar-threads-split] sticky Done header & scroll layer, redesigned [data-agent-launch-card], split terminal status pills, lazy xterm CSS resilience, unified composer tray stack & tucked opaque composer card, user-bubble markdown table/code isolation ([data-native-chat-user-bubble]), dock fade scrollers ([data-bot-item-scroll]), composer-surface question cards & worker dock pill, unified browser import modal, redesigned workspace cleanup settings & review dialog, grouped resumed-agents toast, media & video-notes viewer scrim, file explorer flashing-row contrast, Settings card, @pierre/highlights / @pierre/diffs syntax surfaces, and v1.4.305-v1.4.322 main-owned multi-window markers/tab window chips, usage machine picker popover and the curated --panel-surface token for .bg-panel-surface popovers).
+/* Obsidian Prism Route B-CDP — Zero-Veil Obsidian/Crystal Glass Surface System for Orca Desktop v1.4.287-v1.4.324
+ * Calibrated directly against Orca v1.4.287, v1.4.294, v1.4.295, v1.4.297, v1.4.299, v1.4.300-v1.4.301, v1.4.302-v1.4.304, v1.4.305-v1.4.310, v1.4.311-v1.4.314, v1.4.315-v1.4.317, v1.4.318-v1.4.322 and v1.4.323-v1.4.324 renderer CSS/JSX (shell-card data attributes, [data-frame-tinted] right-sidebar/settings frame transparency, [data-window-material]/[data-theme-background] shell-card spread shadow & [data-flush-edges] split-pane border clearing, below-header collapsed-sidebar card mode & non-workspace [data-shell-card-page] / [data-main-settings] transparency, floating workspace shared tab strips & splits, pane-matched rounded pill tabs & [data-agent-driving] violet agent-controlled browser tab glow, inline borderless tab rename, auto-hide app rail, customizable sidebar sections, Bot Folders, Pinned Bots & sticky [data-bot-no-folder] drop bar, Sidebar Threads [data-sidebar-threads-split] sticky Done header & scroll layer, redesigned [data-agent-launch-card], split terminal status pills, lazy xterm CSS resilience, unified composer tray stack & tucked opaque composer card, user-bubble markdown table/code isolation ([data-native-chat-user-bubble]) & sent bot mention chip tokens (--chat-mention-foreground/surface), compact question answer surface tokens (--question-answer-surface-mix/placeholder-mix), full-pane read-only Claude subagent sheet ([data-native-chat-subagent-sheet]) opaque occlusion over inert parent chat, dock fade scrollers ([data-bot-item-scroll]), composer-surface question cards & worker dock pill, unified browser import modal, redesigned workspace cleanup settings & review dialog, grouped resumed-agents toast, media & video-notes viewer scrim, file explorer flashing-row contrast, Settings card, @pierre/highlights / @pierre/diffs syntax surfaces, and v1.4.305-v1.4.324 main-owned multi-window markers/tab window chips, usage machine picker popover and the curated --panel-surface token for .bg-panel-surface popovers).
  * Performance Iron Law: ZERO blur filters on scrolling or full-window containers.
  * Security Iron Law: NEVER touches security-dialog custom properties, --discord-mention*, or .plugin-security-chrome; modals and popovers stay opaque.
  */
@@ -467,6 +467,11 @@ html[data-orca-prism="1"][data-orca-prism-theme="obsidian-dark"] body > :is([rol
   --editor-surface: #11141E;
   --tab-active-foreground: #F2F2F5;
   --tab-inactive-foreground: #8A8A98;
+  --question-answer-surface-mix: 5%;
+  --question-answer-placeholder-mix: 78%;
+  --chat-mention-foreground: #85C7FF;
+  --chat-mention-surface: color-mix(in srgb, #4493F8 13%, transparent);
+  --ai-action-accent: #A78BFA;
 }
 
 html[data-orca-prism="1"][data-orca-prism-theme="warm-dark"] #root,
@@ -482,6 +487,11 @@ html[data-orca-prism="1"][data-orca-prism-theme="warm-dark"] body > :is([role="d
   --editor-surface: #181715;
   --tab-active-foreground: #F2EFE9;
   --tab-inactive-foreground: #A39E93;
+  --question-answer-surface-mix: 5%;
+  --question-answer-placeholder-mix: 78%;
+  --chat-mention-foreground: #85C7FF;
+  --chat-mention-surface: color-mix(in srgb, #4493F8 13%, transparent);
+  --ai-action-accent: #A78BFA;
 }
 
 html[data-orca-prism="1"][data-orca-prism-theme="crystal-light"] #root,
@@ -539,7 +549,11 @@ html[data-orca-prism="1"][data-orca-prism-theme="crystal-light"] body > :is([rol
   --chat-selection-mix: 26%;
   --question-card-border-mix: 14%;
   --question-option-border-mix: 16%;
+  --question-answer-surface-mix: 4%;
+  --question-answer-placeholder-mix: 70%;
   --callout-note: #1D4ED8;
+  --chat-mention-foreground: #054A9E;
+  --chat-mention-surface: color-mix(in srgb, #0969DA 11%, transparent);
   --callout-important: #7C3AED;
   --agent-question: #C2410C;
   --agent-question-text: #9A3412;
@@ -623,7 +637,11 @@ html[data-orca-prism="1"][data-orca-prism-theme="alabaster-light"] body > :is([r
   --chat-selection-mix: 26%;
   --question-card-border-mix: 14%;
   --question-option-border-mix: 16%;
+  --question-answer-surface-mix: 4%;
+  --question-answer-placeholder-mix: 70%;
   --callout-note: #1D4ED8;
+  --chat-mention-foreground: #054A9E;
+  --chat-mention-surface: color-mix(in srgb, #0969DA 11%, transparent);
   --callout-important: #7C3AED;
   --agent-question: #B54D28;
   --agent-question-text: #9A3412;
@@ -765,14 +783,22 @@ html[data-orca-prism="1"] #root {
  * Shatter Real Orca v1.4.287 Opaque Shell Wrappers & 80% #161619 Gray Veil (P0-2)
  * ============================================================================ */
 
-/* Center Native Chat outer shell (.native-chat-pane-shell.bg-chat-canvas) and composer gutter (.bg-chat-pane) stay transparent so WebGL2 horizon glow flows cleanly behind the floating composer card */
+/* Center Native Chat outer shell (.native-chat-pane-shell.bg-chat-canvas) and composer gutter (.bg-chat-pane) stay transparent so WebGL2 horizon glow flows cleanly behind the floating composer card; keep v1.4.324 [data-native-chat-subagent-sheet] opaque over the inert parent transcript */
 html[data-orca-prism="1"] .native-chat-pane-shell,
 html[data-orca-prism="1"] .native-chat-pane-shell.bg-chat-canvas,
 html[data-orca-prism="1"] [data-terminal-chat-pane] .native-chat-pane-shell,
-html[data-orca-prism="1"] [data-native-chat-root] .bg-chat-canvas:not(.native-chat-question-card-surface):not([data-worker-dock-pill]):not([data-native-chat-worker-dock] *):where(:not([data-worker-dock-chip]):not([data-worker-dock-panel])),
+html[data-orca-prism="1"] [data-native-chat-root] .bg-chat-canvas:not(.native-chat-question-card-surface):not([data-worker-dock-pill]):not([data-native-chat-worker-dock] *):where(:not([data-worker-dock-chip]):not([data-worker-dock-panel])):not([data-native-chat-subagent-sheet]),
 html[data-orca-prism="1"] [data-native-chat-root] .bg-chat-pane,
 html[data-orca-prism="1"] [data-native-chat-root] [data-composer-field] {
   background-color: transparent !important;
+}
+
+/* Orca v1.4.324 (#83714) full-pane read-only Claude subagent sheet sits inset-0 z-40 over the inert parent conversation: keep solid theme-synced backing without an outer modal frame */
+html[data-orca-prism="1"] [data-native-chat-root] [data-native-chat-subagent-sheet]:not(.plugin-security-chrome):not(.plugin-security-chrome *) {
+  background-color: var(--op-modal-solid) !important;
+  color: var(--op-fg);
+  border: 0;
+  box-shadow: none;
 }
 
 html[data-orca-prism="1"] [data-native-chat-root],
@@ -1032,6 +1058,13 @@ html[data-orca-prism="1"] [data-tab-group-strip-id]:not(.bg-tab-bar)[data-unfocu
 html[data-orca-prism="1"] [data-unfocused-split-group] [data-tab-group-strip-id]:not(.bg-tab-bar) [data-testid="sortable-tab"][data-active="true"] {
   background-color: var(--op-shell-bg) !important;
   border: 1px solid var(--op-hairline);
+}
+
+/* Orca v1.4.324 (#83401) agent-driven browser tabs: preserve soft violet --ai-action-accent border & inner glow on active/unfocused-split pill tabs */
+html[data-orca-prism="1"] [data-tab-group-strip-id]:not(.bg-tab-bar) [data-agent-driving] [data-testid="sortable-tab"][data-active="true"],
+html[data-orca-prism="1"] [data-unfocused-split-group] [data-tab-group-strip-id]:not(.bg-tab-bar) [data-agent-driving] [data-testid="sortable-tab"][data-active="true"] {
+  border-color: color-mix(in srgb, var(--ai-action-accent) 55%, transparent);
+  box-shadow: inset 0 0 8px color-mix(in srgb, var(--ai-action-accent) 38%, transparent);
 }
 
 /* Real Orca right sidebar wrapper (.bg-sidebar) + v1.4.294 shell-card right column + side activity bar */
@@ -1421,7 +1454,11 @@ html.dark[data-orca-prism="1"] #root .plugin-security-chrome {
   --chat-selection-mix: 40%;
   --question-card-border-mix: 16%;
   --question-option-border-mix: 12%;
+  --question-answer-surface-mix: 5%;
+  --question-answer-placeholder-mix: 78%;
   --callout-note: #4493f8;
+  --chat-mention-foreground: #85c7ff;
+  --chat-mention-surface: color-mix(in srgb, #4493f8 13%, transparent);
   --callout-important: #ab7df8;
   --agent-question: var(--color-orange-500);
   --agent-question-text: var(--color-orange-300);
@@ -1503,7 +1540,11 @@ html:not(.dark)[data-orca-prism="1"] #root .plugin-security-chrome {
   --chat-selection-mix: 30%;
   --question-card-border-mix: 14%;
   --question-option-border-mix: 16%;
+  --question-answer-surface-mix: 4%;
+  --question-answer-placeholder-mix: 70%;
   --callout-note: #0969da;
+  --chat-mention-foreground: #054a9e;
+  --chat-mention-surface: color-mix(in srgb, #0969da 11%, transparent);
   --callout-important: #8250df;
   --agent-question: var(--color-orange-600);
   --agent-question-text: var(--color-orange-700);
